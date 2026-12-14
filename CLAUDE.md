@@ -1,0 +1,60 @@
+# Tromostovje: notes for editing
+
+Top-down local multiplayer tank game on real Ljubljana data, in the browser (Three.js, plain ES modules,
+no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game/tanks.py`) at
+10 Arena pixels per metre.
+
+## Files
+- `index.html`: page, HUD styles. `src/main.js`: HUD and boot. `src/game.js`: everything in play.
+- `src/world.js`: ground (`data/ortho.jpg`), drivable-area overlay (shader on `collision.png`), buildings
+  extruded to `buildingHeight()` with orthophoto roofs and sun-shaded walls. `Z` holds layer heights.
+- `src/facades.js`: generated facades: a canvas atlas (6 old-town plaster styles, concrete strip, glass; an
+  upper-floor bay and ground-floor shop/door bays each) and the wall shader that fits whole bays along each wall
+  and whole floors up it. Tall buildings (>= 15 m) whose roof isn't clay tiles get one of 8 modern styles,
+  neighbours (within 90 m) different where possible; Ljubljana Castle (`k: 'castle'` from `fetch_map.py`) gets
+  stone, arched windows and battlements on a parapet above its roof.
+- `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
+  `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
+- `src/race.js`: tracks from `data/tracks.json`, their ground markings (`TrackMarks`), laps and checkpoints (`Race`).
+  `game.mode` is 'battle' or 'race'; a race goes lobby -> countdown -> racing -> done. While racing,
+  `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
+- `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
+- `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Block/open areas and building
+  heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
+  Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
+  `collision.png`, so refetching OSM keeps them.
+- `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections`.
+- `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`.
+- `src/sprites.js`: tank sprites drawn on canvas (port of `make_tank_sprites`). `src/audio.js`: synthesised sounds, and an `Engine`
+  voice per tank (rumble + tread rattle from its speed, panned by screen position; `Game.updateEngines`).
+- `vendor/three.module.js`: Three.js r160, vendored so it works offline.
+- `tools/fetch_map.py`: GURS WMS orthophoto tiles (stitched into `data/ortho.jpg`) and Overpass OSM data
+  (cached in `data/osm_raw.json`, `--refresh` to redownload) -> `data/map.json`. Buildings carry `h` from OSM
+  height/levels when known (~36%).
+- `tools/roof_colors.py`: share of each roof in clay tiles on the orthophoto -> `rt` per building in `map.json`
+  (run by `fetch_map.py`, or on its own).
+- `tools/build_collision.py`: rasterises obstacles at 0.5 m and stores signed distance fields in `collision.png`
+  (R tanks = buildings, G shells = buildings, B water; 128 + 10 * metres; row 0 north). Computing them in the
+  browser took ~2 s per field. First widens narrow streets (passages near an OSM street that open into drivable
+  space at both ends) by carving buildings back to `CLEAR`; only collision changes, not the 3D buildings.
+- `tools/build_tracks.py`: race loops along `data/streets.json` (OSM centrelines, written by `fetch_map.py`),
+  kept where a bot lap simulated with the game's driving model takes `LAP_TIME`, scored mostly on corners per km.
+  Loops may cross themselves (a junction passed twice, never a street twice); the start goes on a straight. Rerun after changing
+  `collision.png` or the tank speed/size (its constants mirror `game.js`).
+- `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
+  for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
+  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s).
+
+## Conventions
+- World units are metres, x east, y north, (0, 0) the map's SW corner. Pads report y down; the game flips it.
+- Perspective camera looking straight down (`FOV`); height set so the shorter screen side shows `cam.view` metres
+  of ground. Everything is depth-tested so buildings hide what's behind them; flat layers sit at `Z` heights and
+  are ordered by `renderOrder` (`L`). A tank under a building shows as a `GreaterDepth` ghost.
+- Water is not a wall: a tank whose centre goes 0.2 m over it sinks (`SINK_TIME`) and respawns at `t.safe`, the
+  last spot it was more than `TANK_R + 0.6` from the water, facing away from it.
+- Building heights: LiDAR `hl` (planned: nDMP sheets from clss.si, D96/TM km sheets E461-462 x N100-101),
+  else OSM `h`, else a 12-14 m guess.
+- On-screen text is Slovenian; code, comments and docs English.
+- Must work in Safari on iPad: no APIs newer than Safari 16, controllers via `navigator.getGamepads()` only.
+- Run `python3 tools/browser_test.py` after changes; it must print OK. It runs on a software renderer
+  (~20 FPS), so it waits on `game.time` rather than wall-clock time.

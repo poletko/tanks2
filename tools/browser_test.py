@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Headless browser test: runs the game in Chrome via the DevTools protocol.
+
+Checks that the game loads without errors, that demo bots drive and shoot for a while without ever
+ending up inside a building, that a keyboard player can join and drive, that a (simulated) controller can
+join, drive and aim, the editor, falling into the river, and a bot lap of every race track.
+Prints OK at the end, or exits with an error.
+
+    python3 tools/browser_test.py [--shots DIR] [--seconds 20] [--only SECTION]
+"""
+import argparse
+import asyncio
+import base64
+import functools
+import http.server
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+import websockets
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+TANK_R = 1.5 * 0.7   # src/game.js TANK_R
+
+# a fake controller in the W3C standard layout, driven from window.__pad
+FAKE_PAD = """
+window.__pad = null;
+navigator.getGamepads = () => {
+  const p = window.__pad;
+  if (!p) return [];
+  return [{ index: 0, id: 'Test Xbox Controller', connected: true, mapping: 'standard', axes: p.axes,
+            buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: !!p.buttons[i], value: p.buttons[i] ? 1 : 0 })) }];
+};
+"""
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+CORRECTIONS = os.path.join(tempfile.mkdtemp(prefix='tank-corrections-'), 'corrections.json')
+
+
+def serve(port):
+    """the game's own server (tools/server.py), saving editor corrections to a temporary file"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import server
+    srv = server.make_server(port, CORRECTIONS, quiet=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+class Page:
+    def __init__(self, ws):
+        self.ws = ws
+        self.next_id = 0
+        self.errors = []
+        self.logs = []
+        self.pending = {}
+        self.reader = asyncio.create_task(self.read())
+
+    async def read(self):
+        async for raw in self.ws:
+            msg = json.loads(raw)
+            if 'id' in msg and msg['id'] in self.pending:
+                self.pending.pop(msg['id']).set_result(msg)
+            elif msg.get('method') == 'Runtime.exceptionThrown':
+                d = msg['params']['exceptionDetails']
+                self.errors.append(d.get('exception', {}).get('description') or d.get('text'))
+            elif msg.get('method') == 'Runtime.consoleAPICalled':
+                p = msg['params']
+                text = ' '.join(str(a.get('value', a.get('description', ''))) for a in p['args'])
+                (self.errors if p['type'] == 'error' else self.logs).append(text)
+
+    async def send(self, method, **params):
+        self.next_id += 1
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[self.next_id] = fut
+        await self.ws.send(json.dumps({'id': self.next_id, 'method': method, 'params': params}))
+        msg = await asyncio.wait_for(fut, 60)
+        if 'error' in msg:
+            raise RuntimeError(f"{method}: {msg['error']}")
+        return msg['result']
+
+    async def eval(self, expr):
+        r = await self.send('Runtime.evaluate', expression=expr, returnByValue=True, awaitPromise=True)
+        if 'exceptionDetails' in r:
+            raise RuntimeError(f"eval failed: {expr}: {r['exceptionDetails']}")
+        return r['result'].get('value')
+
+    async def wait_for(self, expr, timeout=30):
+        end = time.time() + timeout
+        while time.time() < end:
+            if await self.eval(expr):
+                return
+            await asyncio.sleep(0.2)
+        raise AssertionError(f'timed out waiting for {expr}; errors: {self.errors}')
+
+    async def key(self, code, key, vk, down):
+        await self.send('Input.dispatchKeyEvent', type='keyDown' if down else 'keyUp', code=code, key=key,
+                        windowsVirtualKeyCode=vk)
+
+    async def advance(self, seconds):
+        """wait until the game has simulated this many seconds (the software renderer is slow)"""
+        start = await self.eval('window.game.time')
+        await self.wait_for(f'window.game.time >= {start + seconds}', timeout=60)
+
+    async def mouse(self, x, y, button='left', kind='click'):
+        for t in (['mousePressed', 'mouseReleased'] if kind == 'click' else [kind]):
+            await self.send('Input.dispatchMouseEvent', type=t, x=x, y=y, button=button, clickCount=1,
+                            buttons=1 if button == 'left' else 2)
+
+    async def press(self, code, key, vk=0):
+        await self.key(code, key, vk, True)
+        await self.key(code, key, vk, False)
+
+    async def shot(self, path):
+        r = await self.send('Page.captureScreenshot', format='png')
+        with open(path, 'wb') as f:
+            f.write(base64.b64decode(r['data']))
+
+
+STATS = """(() => {
+  const g = window.game, ts = g.players.map(p => p.tank).filter(t => t && t.alive);
+  return { fps: g.fps, shots: g.shots, tanks: ts.length, bullets: g.bullets.length, particles: g.particles.length,
+           clear: ts.length ? Math.min(...ts.map(t => g.map.tank.at(t.x, t.y))) : 99,
+           scores: g.players.map(p => p.score), pos: ts.map(t => [t.x, t.y, t.angle, t.turret]) };
+})()"""
+
+
+async def open_page(cdp_port, url):
+    req = urllib.request.Request(f'http://127.0.0.1:{cdp_port}/json/new?about:blank', method='PUT')
+    target = json.load(urllib.request.urlopen(req))
+    ws = await websockets.connect(target['webSocketDebuggerUrl'], max_size=64 * 2 ** 20)
+    page = Page(ws)
+    await page.send('Runtime.enable')
+    await page.send('Page.enable')
+    await page.send('Page.addScriptToEvaluateOnNewDocument', source=FAKE_PAD)
+    await page.send('Page.bringToFront')
+    await page.send('Page.navigate', url=url)
+    await page.wait_for('window.game && window.game.fps > 0 && !document.querySelector("#loading")', timeout=60)
+    return page
+
+
+async def destruction(args, base, cdp_port):
+    """8. destruction: shells wear a house down until it collapses into rubble; everything comes back"""
+    page = await open_page(cdp_port, base + '?demo=0')
+    await page.wait_for('!!(window.game && window.game.destruction)')
+    # a free-standing house near Tromostovje: 80-400 m2, its centroid inside its own outer ring
+    # (window.__house is reused by the later steps of this section)
+    r = await page.eval("""(() => { const g = window.game, d = g.destruction, B = g.map.buildings;
+      const area = r => Math.abs(r.reduce((s, p, k) => k ? s + r[k - 1][0] * p[1] - p[0] * r[k - 1][1] : s, 0) / 2);
+      const cen = r => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+      const i = B.findIndex(b => !b.k && area(b.o[0]) > 80 && area(b.o[0]) < 400 &&
+                                 Math.hypot(cen(b.o[0])[0] - 490, cen(b.o[0])[1] - 555) < 200 &&
+                                 g.map.tank.at(...cen(b.o[0])) < -1);
+      const [cx, cy] = cen(B[i].o[0]);
+      window.__house = { i, cx, cy };
+      const castle = B.findIndex(b => b.k === 'castle');
+      return { i, found: d.buildingAt(cx, cy, 0), none: d.buildingAt(10, 10, 0),
+               hp: d.state[i].hp, max: d.state[i].max, castleSafe: d.state[castle].max === Infinity }; })()""")
+    print(f"destruction: house {r['i']}, {r['max']} hit points")
+    assert r['i'] >= 0 and r['found'] == r['i'] and r['none'] == -1, r
+    assert 2 <= r['max'] <= 30 and r['hp'] == r['max'] and r['castleSafe'], r
+
+    # a tank 5-10 m from the house with a clear line to it; the game stands still apart from what we step
+    spot = await page.eval("""(() => { const g = window.game, d = g.destruction, h = window.__house;
+      g.updateDemoPads = () => {};
+      g.addDemoPlayer();
+      for (let r = 5; r <= 10; r += 0.5) for (let a = 0; a < 6.3; a += 0.05) {
+        const x = h.cx + Math.cos(a) * 30, y = h.cy + Math.sin(a) * 30;
+        // walk in from 30 m out until the street gets narrow, then look along the ray
+        for (let s = 30; s > 2; s -= 0.5) {
+          const px = h.cx + Math.cos(a) * s, py = h.cy + Math.sin(a) * s;
+          if (g.map.tank.at(px, py) < 2.5 || d.distance(h.i, px, py) > r) continue;
+          let k = 0, qx = px, qy = py;
+          while (k++ < 60 && g.map.shot.at(qx, qy) > 0.4) { qx -= Math.cos(a) * 0.3; qy -= Math.sin(a) * 0.3; }
+          if (d.buildingAt(qx, qy) === h.i) return [px, py, a + Math.PI];
+          break;
+        } } })()""")
+    assert spot, 'no spot to shoot the house from'
+    window_tank = "(() => { const t = window.game.players[0].tank; t.x = %f; t.y = %f; t.turret = %f; t.invuln = 99; return true; })()" % tuple(spot)
+    fire = """(() => { const g = window.game, t = g.players[0].tank; t.ammo = 5; g.fire(t);
+      for (let k = 0; k < 60 * 5 && (k < 60 || g.bullets.length); k++) g.update(1 / 60);   // until it is gone
+      return g.destruction.state[window.__house.i].hp; })()"""
+    await page.eval(window_tank)
+    hp1 = await page.eval(fire)
+    await page.eval("window.game.setMode('race')")
+    await page.eval(window_tank)
+    hp2 = await page.eval(fire)
+    await page.eval("window.game.setMode('battle')")
+    print(f"destruction: one shell -> {hp1}/{r['max']} hit points, in a race still {hp2}")
+    assert 1 <= r['max'] - hp1 <= 2 and hp2 == hp1, (hp1, hp2)   # it bounces once: the house may take both
+    # the shared wall of two houses: a hit there counts for one of them only
+    r2 = await page.eval("""(() => { const g = window.game, d = g.destruction, B = g.map.buildings, seen = new Map();
+      for (let i = 0; i < B.length; i++) {
+        if (B[i].k || i === window.__house.i || d.state[i].max < 2) continue;
+        for (const [x, y] of B[i].o[0]) {
+          const key = x.toFixed(2) + ',' + y.toFixed(2), j = seen.get(key);
+          if (j != null && j !== i) {
+            const a = d.state[i].hp, b = d.state[j].hp;
+            d.hit(x, y);
+            return { lost: (a - d.state[i].hp) + (b - d.state[j].hp), i, j };
+          }
+          seen.set(key, i);
+        } } })()""")
+    print(f"destruction: shared wall of {r2['i']} and {r2['j']}: {r2['lost']} hit point lost")
+    assert r2['lost'] == 1, r2
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
+async def run(args, base, cdp_port):
+    want = lambda name: not args.only or args.only == name
+    if want('demo'):
+        # 1. demo bots: drive and shoot, never inside walls
+        page = await open_page(cdp_port, base + '?demo=4')
+        worst, samples = 99, []
+        end = time.time() + args.seconds
+        while time.time() < end:
+            s = await page.eval(STATS)
+            samples.append(s)
+            worst = min(worst, s['clear'])
+            await asyncio.sleep(0.25)
+        if args.shots:
+            await page.shot(os.path.join(args.shots, 'demo.png'))
+        fps = [s['fps'] for s in samples if s['fps']] or [0]
+        moved = samples[0]['pos'] != samples[-1]['pos']
+        print(f"demo: {len(samples)} samples, fps {min(fps):.0f}-{max(fps):.0f}, min wall clearance {worst:.2f} m, "
+              f"max bullets {max(s['bullets'] for s in samples)}, scores {samples[-1]['scores']}")
+        assert moved, 'demo tanks did not move'
+        assert worst >= TANK_R - 0.15, f'a tank got inside a wall (clearance {worst:.2f})'
+        assert max(s['bullets'] for s in samples) > 0, 'nobody fired'
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('keyboard'):
+        # 2. keyboard player joins with Space and drives with D (east), then Q turns the turret
+        page = await open_page(cdp_port, base)
+        await page.key('Space', ' ', 32, True)
+        await page.wait_for('window.game.players.length === 1')
+        await page.key('Space', ' ', 32, False)
+        await asyncio.sleep(0.3)
+        a = await page.eval(STATS)
+        for code, key, vk in (('KeyD', 'd', 68), ('KeyW', 'w', 87)):
+            await page.key(code, key, vk, True)
+            await page.advance(1.0)
+            await page.key(code, key, vk, False)
+        await page.key('KeyQ', 'q', 81, True)
+        await page.advance(0.5)
+        await page.key('KeyQ', 'q', 81, False)
+        b = await page.eval(STATS)
+        dist = ((a['pos'][0][0] - b['pos'][0][0]) ** 2 + (a['pos'][0][1] - b['pos'][0][1]) ** 2) ** 0.5
+        print(f"keyboard: moved {dist:.1f} m, turret {a['pos'][0][3]:.2f} -> {b['pos'][0][3]:.2f}, clearance {b['clear']:.2f}")
+        assert dist > 3, 'keyboard tank did not move'
+        assert abs(a['pos'][0][3] - b['pos'][0][3]) > 0.5, 'keyboard turret did not turn'
+        assert b['clear'] >= TANK_R - 0.15
+        if args.shots:
+            await page.shot(os.path.join(args.shots, 'keyboard.png'))
+
+        # 3. controller: A joins as a second player, left stick drives, right stick aims, RT fires
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: { 0: true } }")
+        await page.wait_for('window.game.players.length === 2')
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        await asyncio.sleep(0.3)
+        a = await page.eval(STATS)
+        # stick down = south on screen; right stick right = aim east (angle 0)
+        await page.eval("window.__pad = { axes: [0, 1, 1, 0], buttons: { 7: true } }")
+        await page.advance(1.2)
+        b = await page.eval(STATS)
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        p0, p1 = a['pos'][1], b['pos'][1]
+        dist = ((p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2) ** 0.5
+        print(f"controller: moved {dist:.1f} m (dy {p1[1] - p0[1]:.1f}), turret {p1[3]:.2f}, "
+              f"bullets {b['bullets']}, clearance {b['clear']:.2f}")
+        assert dist > 1, 'controller tank did not move'
+        assert abs(p1[3]) < 0.05, 'right stick did not aim the turret east'
+        assert b['shots'] > a['shots'], 'controller did not fire'
+        # B leaves
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: { 1: true } }")
+        await page.wait_for('window.game.players.length === 1')
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        if args.shots:
+            await page.shot(os.path.join(args.shots, 'controller.png'))
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('editor'):
+        # 4. editor: block an area on an open street, then delete it; raise a building, then reset it
+        page = await open_page(cdp_port, base)
+        await page.wait_for('window.game.editor.available')
+        await page.press('F2', 'F2', 113)
+        await page.wait_for('window.game.editor.active')
+        # an open spot near the middle of the screen
+        spot = await page.eval("""(() => { const g = window.game, f = g.map.tank;
+          for (let r = 0; r < 400; r += 4) for (let a = 0; a < 6.3; a += 0.5) {
+            const x = g.cam.x + Math.cos(a) * r * 0.25, y = g.cam.y + Math.sin(a) * r * 0.25;
+            if (f.at(x, y) > 6) return [x, y]; } })()""")
+        x, y = spot
+        before = await page.eval('window.game.corrections.areas.length')   # the user's own corrections, if any
+        corners = [[x - 3, y - 3], [x + 3, y - 3], [x + 3, y + 3], [x - 3, y + 3]]
+        for cx, cy in corners:
+            sx, sy = await page.eval(f'window.game.editor.screen({cx}, {cy})')
+            await page.mouse(sx, sy)
+        await page.press('Enter', 'Enter', 13)
+        blocked = await page.eval(f'window.game.map.tank.at({x}, {y})')
+        await asyncio.sleep(1.0)
+        saved = json.load(open(CORRECTIONS))
+        print(f"editor: blocked area, field at centre {blocked:.2f} m, saved {len(saved['areas'])} area(s)")
+        assert blocked < 0, 'the drawn area did not block tanks'
+        assert len(saved['areas']) == before + 1 and saved['areas'][-1]['kind'] == 'block', saved
+        sx, sy = await page.eval(f'window.game.editor.screen({x}, {y})')
+        await page.mouse(sx, sy, 'right')
+        await asyncio.sleep(1.0)
+        free = await page.eval(f'window.game.map.tank.at({x}, {y})')
+        saved = json.load(open(CORRECTIONS))
+        assert free > 5 and len(saved['areas']) == before, (free, saved)
+        print(f"editor: deleted area, field at centre {free:.2f} m")
+        # height tool: click a roof near the centre of the screen
+        await page.press('Digit3', '3')
+        target = await page.eval("""(() => { const e = window.game.editor;
+          for (let r = 0; r < 300; r += 10) for (let a = 0; a < 6.3; a += 0.4) {
+            const sx = innerWidth / 2 + Math.cos(a) * r, sy = innerHeight / 2 + Math.sin(a) * r;
+            const i = e.pickBuilding(sx, sy); if (i >= 0) return [sx, sy, i]; } })()""")
+        sx, sy, idx = target
+        await page.mouse(sx, sy)
+        await page.wait_for(f'window.game.editor.selected === {idx}')
+        h0 = await page.eval('window.game.editor.selectedInfo()[1]')
+        await page.press('NumpadAdd', '+')
+        await page.press('NumpadAdd', '+')
+        await asyncio.sleep(1.0)
+        saved = json.load(open(CORRECTIONS))
+        bid = await page.eval(f'window.game.map.buildings[{idx}].id')
+        roof = await page.eval(f'window.game.world.city.roofs.geometry.attributes.position.getZ('
+                               f'window.game.world.city.ranges[{idx}].roofStart)')
+        print(f"editor: building {bid} {h0:.1f} m -> saved {saved['heights'].get(bid)} m, roof at {roof:.1f} m")
+        assert saved['heights'].get(bid) == round((h0 + 2) * 2) / 2 and abs(roof - (h0 + 2)) < 0.6
+        if args.shots:
+            await page.shot(os.path.join(args.shots, 'editor.png'))
+        await page.press('Digit0', '0')
+        await asyncio.sleep(1.0)
+        saved = json.load(open(CORRECTIONS))
+        assert bid not in saved['heights'], saved
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('river'):
+        # 5. the river: a controller drives off the bank, sinks, and comes back on the same bank where it fell in
+        page = await open_page(cdp_port, base)
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: { 0: true } }")
+        await page.wait_for('window.game.players.length === 1')
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        # a spot on land 5 m from the water with room to drive, facing the river
+        spot = await page.eval("""(() => { const g = window.game, m = g.map;
+          for (let r = 5; r < 300; r += 2) for (let a = 0; a < 6.3; a += 0.1) {
+            const x = 490 + Math.cos(a) * r, y = 555 + Math.sin(a) * r, w = m.water.at(x, y);
+            if (w > 4.5 && w < 5.5 && m.tank.at(x, y) > 4) {
+              const [nx, ny] = m.water.normal(x, y);
+              if (m.tank.at(x - nx * 5, y - ny * 5) > 2) return [x, y, nx, ny];
+            } } })()""")
+        x, y, nx, ny = spot
+        await page.eval(f"(() => {{ const t = window.game.players[0].tank; t.x = {x}; t.y = {y}; t.safe = [{x}, {y}]; }})()")
+        await page.eval(f"window.__pad = {{ axes: [{-nx}, {ny}, 0, 0], buttons: {{}} }}")   # stick y is down
+        await page.wait_for('window.game.splashes >= 1', timeout=30)
+        await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        await page.wait_for('window.game.players[0].tank.alive && !window.game.players[0].tank.sinking '
+                            '&& window.game.players[0].tank.invuln > 0', timeout=30)
+        back = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
+          return [t.x, t.y, g.map.water.at(t.x, t.y), g.map.tank.at(t.x, t.y)]; })()""")
+        d = ((back[0] - x) ** 2 + (back[1] - y) ** 2) ** 0.5
+        print(f"river: fell in, back on the bank {d:.1f} m from the start of the run, "
+              f"{back[2]:.1f} m from the water, {back[3]:.1f} m from walls")
+        assert d < 6 and back[2] > TANK_R and back[3] > TANK_R - 0.15, back
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('races'):
+        # 6. races: a bot drives one lap of every track (simulated at 60 Hz without drawing)
+        page = await open_page(cdp_port, base + '?race=1&demo=1&laps=1')
+        n = await page.eval('window.game.race.tracks.length')
+        assert n == 10, f'{n} tracks'
+        times = []
+        for k in range(n):
+            r = await page.eval(f"""(() => {{ const g = window.game, p = g.players[0];
+              g.abortRace(); g.selectTrack({k}); g.startRace(); g.splashes = 0;
+              let steps = 0, worst = 99;
+              while (p.race.finished == null && steps < 60 * 200) {{
+                g.update(1 / 60); steps++;
+                if (p.tank && p.tank.alive) worst = Math.min(worst, g.map.tank.at(p.tank.x, p.tank.y));
+              }}
+              return [p.race.finished, g.splashes, worst, g.race.track.name, g.race.track.length]; }})()""")
+            lap, splashes, worst, name, length = r
+            times.append(lap)
+            print(f"race {k + 1:2d}: {length} m, bot lap {lap if lap is None else round(lap, 1)} s, "
+                  f"{splashes} falls, clearance {worst:.2f} m · {name}")
+            assert lap is not None and 50 <= lap <= 95, f'track {k + 1}: lap {lap}'
+            assert worst >= TANK_R - 0.15 and splashes == 0
+        picked = await page.eval('window.game.powerups.picked')
+        print(f"power-ups picked up by the bot: {picked}")
+        assert picked > 0, 'the bot never drove over a power-up box'
+
+        # 7. ammo and catch-up: two bots, the second held on the grid; the first fires all the time
+        r = await page.eval("""(() => { const g = window.game;
+          g.abortRace(); g.selectTrack(0); g.addDemoPlayer();
+          const [a, b] = g.players;
+          const orig = g.updateDemoPads.bind(g);
+          g.updateDemoPads = dt => { orig(dt); g.fakePads[0].held = new Set(['fire']); };
+          g.startRace();
+          for (const x of g.powerups.boxes) g.scene.remove(x.mesh);
+          g.powerups.boxes = [];   // no refills from power-ups here
+          const s0 = g.shots;
+          for (let i = 0; i < 60 * 3; i++) g.update(1 / 60);   // the countdown
+          const hold = [b.tank.x, b.tank.y];
+          let shots1 = 0;
+          for (let i = 0; i < 60 * 12; i++) {
+            g.update(1 / 60);
+            if (b.tank) [b.tank.x, b.tank.y] = hold;
+            if (i === 60 * 4) shots1 = g.shots - s0;
+          }
+          const out = { shots: g.shots - s0 + 0, first4: shots1, boostA: a.boost, boostB: b.boost,
+                        gap: g.race.metres(a, a.tank.x, a.tank.y) - g.race.metres(b, b.tank.x, b.tank.y), ammo: a.tank.ammo };
+          g.updateDemoPads = orig;
+          return out; })()""")
+        print(f"ammo: {r['first4']} shells in 4 s, {r['shots']} in 12 s with fire held; "
+              f"catch-up {r['gap']:.0f} m behind: boost {r['boostB']:.2f} (leader {r['boostA']:.2f})")
+        # 5 shells, then one every 5 s (at 5 s and 10 s), unless a bounced shell destroyed the leader
+        assert r['first4'] == 5 and 7 <= r['shots'] <= 8, r
+        assert r['boostA'] == 0 and r['boostB'] > 0.8 and r['gap'] > 150, r
+        if args.shots:
+            await page.eval('window.game.abortRace(); window.game.selectTrack(0)')
+            await page.advance(0.5)
+            await page.shot(os.path.join(args.shots, 'race.png'))
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('destruction'):
+        await destruction(args, base, cdp_port)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--shots', help='directory for screenshots')
+    ap.add_argument('--seconds', type=float, default=20)
+    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction'],
+                    help='run one section (keyboard includes the controller, races the ammo check)')
+    args = ap.parse_args()
+    if args.shots:
+        os.makedirs(args.shots, exist_ok=True)
+    http_port, cdp_port = free_port(), free_port()
+    srv = serve(http_port)
+    profile = tempfile.mkdtemp(prefix='tank-test-')
+    chrome = subprocess.Popen(['google-chrome', '--headless=new', '--no-sandbox', '--use-angle=swiftshader',
+                               '--enable-unsafe-swiftshader', '--window-size=1280,720', '--mute-audio',
+                               '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+                               '--disable-backgrounding-occluded-windows',
+                               f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}', 'about:blank'],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f'http://127.0.0.1:{cdp_port}/json/version')
+                break
+            except OSError:
+                time.sleep(0.1)
+        asyncio.run(run(args, f'http://127.0.0.1:{http_port}/', cdp_port))
+    finally:
+        chrome.terminate()
+        chrome.wait()
+        srv.shutdown()
+    print('OK')
+
+
+if __name__ == '__main__':
+    main()

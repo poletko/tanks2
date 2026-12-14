@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tromostovje">
+<title>Tromostovje</title>
+<style>
+  :root { --fg: #f4f1e8; --shade: rgba(14, 15, 12, 0.72); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1c18; color: var(--fg);
+               font: 600 15px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #view, #view canvas { position: fixed; inset: 0; display: block; }
+  #players { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+             display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 120px); }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+          background: var(--shade); border: 2px solid var(--c); }
+  .chip .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+  .chip .score { font-size: 18px; min-width: 1ch; text-align: center; }
+  .chip .hp { color: var(--c); letter-spacing: 1px; font-size: 13px; }
+  #prompt { position: fixed; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none;
+            padding: 12px 20px; border-radius: 14px; background: var(--shade); max-width: calc(100% - 32px); }
+  #prompt:empty { display: none; }
+  #prompt.big { top: 50%; transform: translate(-50%, -50%); font-size: 18px; padding: 22px 30px; }
+  #prompt.small { bottom: max(34px, env(safe-area-inset-bottom)); font-size: 13px; opacity: 0.85; }
+  #prompt .title { font-size: 44px; font-weight: 800; letter-spacing: 6px; margin-bottom: 10px; }
+  #prompt .hint { margin-top: 10px; font-size: 14px; font-weight: 500; opacity: 0.85; }
+  #prompt .count { font-size: 96px; font-weight: 800; line-height: 1; padding: 4px 18px; }
+  #prompt .row { font-size: 20px; margin: 4px 0; }
+  .chip .lap { font-size: 13px; opacity: 0.9; }
+  .chip .ammo { font-size: 11px; letter-spacing: -1px; opacity: 0.85; }
+  .chip .boost { font-size: 12px; color: #7fd0ff; font-weight: bold; }
+  .chip .pickup { font-size: 12px; color: #ffd23a; font-weight: bold; }
+  #minimap { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top));
+             border-radius: 12px; background: var(--shade); pointer-events: none; }
+  body.editing #minimap { display: none; }
+  #prompt .warn { margin-top: 10px; color: #ffb36b; font-size: 14px; }
+  #fullscreen { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+                width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
+                font-size: 22px; cursor: pointer; }
+  #credit { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom));
+            font-size: 10px; font-weight: 400; opacity: 0.7; text-shadow: 0 1px 2px #000; }
+  #fps { position: fixed; left: 10px; bottom: 6px; font-size: 12px; text-shadow: 0 1px 2px #000; }
+  #editbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 52px);
+             width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
+             font-size: 20px; cursor: pointer; }
+  #editlayer { position: fixed; inset: 0; width: 100%; height: 100%; display: none; cursor: crosshair; touch-action: none; }
+  #editbar { position: fixed; top: 10px; left: 10px; max-width: calc(100% - 140px); display: none; padding: 10px 12px;
+             border-radius: 12px; background: var(--shade); font-size: 13px; font-weight: 500; }
+  #editbar .tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  #editbar button { border: 1px solid rgba(255,255,255,0.25); background: transparent; color: var(--fg); padding: 6px 10px;
+                    border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+  #editbar button.on { background: #f4f1e8; color: #1a1c18; }
+  #editbar .status { margin-top: 6px; opacity: 0.8; }
+  body.editing #editlayer, body.editing #editbar { display: block; }
+  body.editing #prompt, body.editing #players { display: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 20px; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="players"></div>
+<div id="prompt"></div>
+<canvas id="minimap" hidden></canvas>
+<canvas id="editlayer"></canvas>
+<div id="editbar"></div>
+<button id="editbtn" hidden title="Urejevalnik (F2)" aria-label="Urejevalnik">✎</button>
+<button id="fullscreen" title="Celozaslonski način" aria-label="Celozaslonski način">⛶</button>
+<div id="credit"></div>
+<div id="fps"></div>
+<div id="loading">Nalagam Ljubljano …</div>
+<script>
+  // Browsers block modules, data and WebGL textures on file:// pages: say how to start the game instead.
+  if (location.protocol === 'file:') {
+    document.getElementById('loading').innerHTML =
+      '<div style="max-width:560px;padding:16px;text-align:center">Igre ni mogoče odpreti neposredno iz datoteke.<br><br>' +
+      'V terminalu v mapi igre zaženi <code>./run.sh</code><br>in odpri <b>http://localhost:8000</b></div>';
+  }
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

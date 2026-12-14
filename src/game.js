@@ -1,0 +1,925 @@
+// Tromostovje tanks: top-down local multiplayer on the real Ljubljana old town.
+// Tuning follows Tank Arena at 10 Arena pixels per metre (a tank is 4 m across).
+import * as THREE from '../vendor/three.module.js';
+import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.js';
+import { Input } from './input.js';
+import { makeTankTextures, makeGlowTexture, makeScorchTexture } from './sprites.js';
+import { sound } from './audio.js';
+import { buildWorld, updateFieldTexture, Z } from './world.js';
+import { Editor } from './editor.js';
+import { loadTracks, Race, TrackMarks, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
+import { PowerUps, POWERUPS } from './powerups.js';
+import { Destruction } from './destruction.js';
+
+const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
+const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
+const TANK_R = 1.5 * TANK_SCALE;
+const TANK_SPEED = 24.375;    // m/s (Tank Arena's 15, +25%, +30%)
+const TURN_SPEED = 7.0;       // rad/s
+const TURRET_SPEED = 14.0;
+const KB_TURRET_SPEED = 3.5;
+const BULLET_SPEED = 48;
+const BULLET_R = 0.4;
+const BULLET_LIFE = 4.0;
+const BULLET_BOUNCES = 1;
+const FIRE_COOLDOWN = 0.35;
+const AMMO_MAX = 5;           // shells a tank carries
+const AMMO_TIME = 5.0;        // seconds to get one back
+// Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
+// truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
+// metres behind. That keeps the pack together.
+const CATCHUP = 2.0;
+const CATCHUP_FROM = 15;
+const CATCHUP_FULL = 200;
+const SPREAD = 0.1;
+const TURBO_TIME = 3.0;       // power-ups
+const TURBO_SPEED = 1.5;
+const MAX_SPEED = 2.2;        // speed multiplier never over this, catch-up and turbo together
+const SHIELD_TIME = 5.0;
+const TRIPLE_SHOTS = 3;
+const TRIPLE_ANGLE = 0.16;
+const TANK_HP = 3;
+const HIT_INVULN = 1.0;
+const RESPAWN_TIME = 3.0;
+const RACE_RESPAWN_TIME = 1.5;
+const SINK_TIME = 1.0;        // seconds a tank takes to go under after driving into the river
+const SPLASH_RESPAWN = 0.6;   // then this long until it is back on the bank
+const VIEW_MIN = 120;         // shorter screen side in metres, close up
+const VIEW_MAX = 380;         // furthest the shared camera zooms out
+const VIEW_MARGIN = 30;       // room kept around the tanks
+const SPAWN_CENTER = [490, 555];   // Tromostovje in map metres
+const SPAWN_RADIUS = 140;
+const SHADOW_OFFSET = [-0.35 * TANK_SCALE, -0.45 * TANK_SCALE];
+const MAX_WRECKS = 24;
+const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
+const FOV = 40;                // vertical field of view: how strongly walls lean out toward the screen edges
+
+export const PLAYER_COLORS = [
+  [[90, 200, 90], 'ZELENI'],
+  [[70, 140, 240], 'MODRI'],
+  [[240, 150, 40], 'ORANŽNI'],
+  [[220, 80, 200], 'ROZA'],
+  [[225, 65, 60], 'RDEČI'],
+  [[230, 210, 60], 'RUMENI'],
+];
+
+const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+function approachAngle(a, target, step) {
+  const d = angleDiff(a, target);
+  return Math.abs(d) <= step ? target : a + Math.sign(d) * step;
+}
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// one flat textured quad lying on the map (buildings hide it through the depth test)
+function quad(w, h, map, opts = {}) {
+  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...opts });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  return m;
+}
+
+// draw order of the transparent layers, bottom to top (ground and buildings are opaque and go first)
+const L = { overlay: 1, marks: 1.5, treads: 2, scorch: 3, wreck: 4, shadow: 5, body: 6, turret: 7, ghost: 8, bullet: 9, fx: 10 };
+
+class Pool {
+  // instanced quads with a ring buffer (treads, scorches) or free slots (particles)
+  constructor(scene, count, map, layer, z, blending, opacity = 1) {
+    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending, opacity });
+    this.height = z;
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, count);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.renderOrder = layer;
+    this.mesh.frustumCulled = false;
+    this.count = count;
+    this.next = 0;
+    this.m = new THREE.Matrix4();
+    this.q = new THREE.Quaternion();
+    this.z = new THREE.Vector3(0, 0, 1);
+    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < count; i++) this.mesh.setMatrixAt(i, this.zero);
+    scene.add(this.mesh);
+  }
+
+  set(i, x, y, angle, sx, sy) {
+    this.q.setFromAxisAngle(this.z, angle);
+    this.m.compose(new THREE.Vector3(x, y, this.height), this.q, new THREE.Vector3(sx, sy, 1));
+    this.mesh.setMatrixAt(i, this.m);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  add(x, y, angle, sx, sy) {
+    this.set(this.next, x, y, angle, sx, sy);
+    this.next = (this.next + 1) % this.count;
+  }
+}
+
+class Tank {
+  constructor(game, player, x, y, angle) {
+    this.player = player;
+    this.x = x;
+    this.y = y;
+    this.angle = angle ?? Math.atan2(SPAWN_CENTER[1] - y, SPAWN_CENTER[0] - x);
+    this.safe = [x, y];   // last spot firmly on land: where it comes back after falling into the river
+    this.sinking = 0;
+    this.turret = this.angle;
+    this.hp = TANK_HP;
+    this.cooldown = 0;
+    this.ammo = AMMO_MAX;
+    this.reload = 0;
+    this.turbo = 0;
+    this.shield = 0;
+    this.triple = 0;
+    this.invuln = HIT_INVULN;
+    this.flash = 0;
+    this.tread = 0;
+    this.treadPhase = 0;
+    this.alive = true;
+    const tex = player.tex;
+    this.shadow = quad(TANK_SIZE, TANK_SIZE, tex.shadow, { opacity: 0.35 });
+    this.body = quad(TANK_SIZE, TANK_SIZE, tex.bodies[0]);
+    this.top = quad(TANK_SIZE * 1.5, TANK_SIZE * 1.5, tex.turret);
+    // seen through buildings (passages, or walls leaning over it near the screen edge) as a faint silhouette
+    this.ghost = quad(TANK_SIZE, TANK_SIZE, tex.bodyWhite, { depthFunc: THREE.GreaterDepth, opacity: 0.45 });
+    this.ghost.material.color.setRGB(...player.color.map(v => v / 255));
+    this.ghost.renderOrder = L.ghost;
+    // glow under a tank with a shield (cyan) or turbo (orange)
+    this.aura = quad(TANK_SIZE * 2.2, TANK_SIZE * 2.2, game.glow, { blending: THREE.AdditiveBlending });
+    this.aura.renderOrder = L.shadow;
+    this.shadow.renderOrder = L.shadow;
+    this.body.renderOrder = L.body;
+    this.top.renderOrder = L.turret;
+    game.scene.add(this.shadow, this.body, this.top, this.ghost, this.aura);
+    this.sync();
+  }
+
+  sync() {
+    const tex = this.player.tex, white = this.flash > 0;
+    this.body.material.map = white ? tex.bodyWhite : tex.bodies[Math.floor(this.treadPhase / 0.4) % 4];
+    this.top.material.map = white ? tex.turretWhite : tex.turret;
+    const blink = this.invuln > 0 && Math.floor(this.invuln * 12) % 2 === 0 && !this.sinking;
+    this.body.visible = this.top.visible = !blink;
+    // going under: shrinks and fades into the water
+    const k = this.sinking > 0 ? this.sinking / SINK_TIME : 1;
+    for (const m of [this.body, this.top]) {
+      m.scale.setScalar(0.5 + 0.5 * k);
+      m.material.opacity = k;
+    }
+    this.shadow.visible = this.ghost.visible = k === 1;
+    this.body.position.set(this.x, this.y, Z.body);
+    this.body.rotation.z = this.angle;
+    this.ghost.position.set(this.x, this.y, Z.body);
+    this.ghost.rotation.z = this.angle;
+    this.shadow.position.set(this.x + SHADOW_OFFSET[0], this.y + SHADOW_OFFSET[1], Z.shadow);
+    this.shadow.rotation.z = this.angle;
+    this.top.position.set(this.x, this.y, Z.turret);
+    this.top.rotation.z = this.turret;
+    const glow = this.shield > 0 ? [0.3, 0.8, 1] : this.turbo > 0 ? [1, 0.55, 0.15] : null;
+    this.aura.visible = !!glow && k === 1 && (this.shield > 1 || this.turbo > 0 || Math.floor(this.shield * 8) % 2 === 0);
+    if (glow) this.aura.material.color.setRGB(...glow.map(v => v * 0.8));
+    this.aura.position.set(this.x, this.y, Z.shadow);
+  }
+
+  silence() {
+    this.engine?.stop();
+    this.engine = null;
+  }
+
+  remove(scene) {
+    this.silence();
+    scene.remove(this.shadow, this.body, this.top, this.ghost, this.aura);
+  }
+}
+
+class Player {
+  constructor(padId, slot) {
+    this.padId = padId;
+    this.slot = slot;
+    const [color, name] = PLAYER_COLORS[slot];
+    this.color = color;
+    this.name = name;
+    this.tex = makeTankTextures(color);
+    this.score = 0;
+    this.tank = null;
+    this.respawn = 0;
+    this.boost = 0;       // catch-up, 0 (leading) to 1 (CATCHUP_FULL metres behind)
+    this.label = null;    // power-up just taken, shown on the player's chip: { text, time }
+  }
+}
+
+export class Game {
+  constructor(container, hud) {
+    this.container = container;
+    this.hud = hud;
+    this.input = new Input();
+    this.players = [];
+    this.bullets = [];
+    this.particles = [];
+    this.wrecks = [];
+    this.shots = 0;       // shells fired, for the browser test
+    this.time = 0;        // simulated seconds
+    this.fakePads = [];   // demo bots for testing (?demo=N)
+    this.cam = { x: SPAWN_CENTER[0], y: SPAWN_CENTER[1], view: VIEW_MIN * 1.6, t: 0 };
+    this.mode = 'battle';   // or 'race'
+  }
+
+  async start() {
+    this.map = await loadMap('data/');
+    // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
+    this.corrections = await fetch('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+    this.corrections.areas = this.corrections.areas || [];
+    this.corrections.heights = this.corrections.heights || {};
+    for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
+    this.updateReach();
+
+    // no MSAA: every sprite is an alpha-textured quad, so it smooths nothing and cost 25% of the frame at 4K
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setClearColor(0x1a1c18);
+    this.container.appendChild(renderer.domElement);
+    this.scene = new THREE.Scene();
+    // looking straight down, with perspective so buildings lean out toward the screen edges
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 5, 3000);
+    this.world = await buildWorld(this.scene, this.map, renderer, this.corrections.heights);
+    this.editor = new Editor(this);
+    this.destruction = new Destruction(this);
+
+    const glow = makeGlowTexture();
+    this.treads = new Pool(this.scene, 6000, null, L.treads, Z.treads, THREE.NormalBlending, 0.12);
+    this.treads.mesh.material.color.set(0x15120e);
+    this.scorches = new Pool(this.scene, 80, makeScorchTexture(), L.scorch, Z.scorch, THREE.NormalBlending);
+    this.fx = new Pool(this.scene, 500, glow, L.fx, Z.fx, THREE.AdditiveBlending);
+    this.fx.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(500 * 3), 3);
+    this.fxFree = [...Array(500).keys()];
+    this.glow = glow;
+
+    const params = new URLSearchParams(location.search);
+    this.race = new Race(await loadTracks(), +params.get('laps') || LAPS);
+    this.marks = new TrackMarks(this.scene, L.marks);
+    this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
+    addEventListener('keydown', e => this.onKey(e));
+    if (params.has('race') && this.race.tracks.length) {
+      this.setMode('race');
+      this.selectTrack(+params.get('race') - 1);
+    }
+    const demo = +params.get('demo') || 0;
+    for (let i = 0; i < demo; i++) this.addDemoPlayer();
+    if (demo && this.mode === 'race') this.startRace();
+
+    addEventListener('resize', () => this.resize());
+    this.resize();
+    this.last = performance.now();
+    this.frames = 0;
+    this.fpsTime = 0;
+    this.fps = 0;
+    renderer.setAnimationLoop(now => this.frame(now));
+    window.game = this;   // for debugging and the browser test
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    // The orthophoto has 4 px per metre and a close view shows 60 m, so pixels beyond ~1080p add no detail.
+    // Rendering 4K on integrated graphics dropped to 19 FPS with frames queueing up: visible controller lag.
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MAX_RENDER_PIXELS / (w * h)));
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+    this.aspect = w / h;
+  }
+
+  // ------------------------------------------------------------------ players
+
+  freeSlot() {
+    const used = new Set(this.players.map(p => p.slot));
+    return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
+  }
+
+  join(padId) {
+    const slot = this.freeSlot();
+    if (slot < 0) return;
+    const p = new Player(padId, slot);
+    this.players.push(p);
+    this.race.reset(p);
+    if (this.mode === 'race') {
+      const [x, y, a] = this.race.gridSpot(this.players.length - 1, (x, y) => this.map.tank.at(x, y));
+      p.tank = new Tank(this, p, x, y, a);
+    } else {
+      this.spawn(p);
+    }
+    sound.join();
+  }
+
+  leave(p) {
+    if (p.tank) p.tank.remove(this.scene);
+    this.players = this.players.filter(q => q !== p);
+  }
+
+  addDemoPlayer() {
+    const pad = { id: 'demo' + this.fakePads.length, move: [0, 0], aim: null, turretRot: 0, held: new Set(),
+                  pressed: new Set(), connected: true, t: 0, rumble() {} };
+    this.fakePads.push(pad);
+    this.join(pad.id);
+  }
+
+  spawnPoint() {
+    const others = this.players.filter(p => p.tank && p.tank.alive).map(p => p.tank);
+    let best = null, bestD = -1;
+    for (let i = 0; i < 300; i++) {
+      const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * SPAWN_RADIUS;
+      const x = SPAWN_CENTER[0] + Math.cos(a) * r, y = SPAWN_CENTER[1] + Math.sin(a) * r;
+      const cell = Math.floor(y / GRID_RES) * this.map.tank.n + Math.floor(x / GRID_RES);
+      if (!this.reach[cell] || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
+      const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
+      if (d > 30) return [x, y];
+      if (d > bestD) { bestD = d; best = [x, y]; }
+    }
+    return best || SPAWN_CENTER;
+  }
+
+  spawn(p) {
+    let spot = p.respawnAt;   // back on the bank after the river
+    p.respawnAt = null;
+    if (!spot && this.mode === 'race') spot = this.race.respawnSpot(p);
+    const [x, y, angle] = spot || this.spawnPoint();
+    p.tank = new Tank(this, p, x, y, angle);
+  }
+
+  // ------------------------------------------------------------------ modes and races
+
+  onKey(e) {
+    if (this.editor?.active) return;
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      this.setMode(this.mode === 'race' ? 'battle' : 'race');
+    } else if (this.mode === 'race') {
+      const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
+      if (digit) this.selectTrack((+digit[2] + 9) % 10);
+      else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
+      else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
+      else if (e.code === 'Escape') this.abortRace();
+    }
+  }
+
+  // buttons any controller may press, joined or not: Y mode, LB/RB track, Start race, Back abort
+  handleMenu(pad) {
+    const pr = pad.pressed;
+    if (pr.has('y')) this.setMode(this.mode === 'race' ? 'battle' : 'race');
+    if (this.mode !== 'race') return;
+    if (pr.has('lb')) this.selectTrack(this.race.index - 1);
+    if (pr.has('rb')) this.selectTrack(this.race.index + 1);
+    if (pr.has('start')) this.startRace();
+    if (pr.has('back')) this.abortRace();
+  }
+
+  setMode(mode) {
+    if (mode === this.mode || (mode === 'race' && !this.race.tracks.length)) return;
+    this.mode = mode;
+    this.race.state = 'lobby';
+    this.showTrack(mode === 'race' ? this.race.track : null);
+    if (mode === 'race') this.toGrid();
+    sound.join();
+  }
+
+  selectTrack(i) {
+    const r = this.race, n = r.tracks.length;
+    if (this.mode !== 'race' || !n || (r.state !== 'lobby' && r.state !== 'done')) return;
+    r.index = ((i % n) + n) % n;
+    r.state = 'lobby';
+    this.showTrack(r.track);
+    this.toGrid();
+  }
+
+  showTrack(track) {
+    this.marks.show(track);
+    this.powerups.show(track, (x, y) => this.map.tank.at(x, y));
+  }
+
+  // everyone back behind the start line
+  toGrid() {
+    for (const b of this.bullets) this.scene.remove(b.mesh);
+    this.bullets = [];
+    this.powerups.reset();
+    this.players.forEach((p, k) => {
+      if (p.tank) p.tank.remove(this.scene);
+      this.race.reset(p);
+      p.boost = 0;
+      p.label = null;
+      p.respawnAt = null;
+      const [x, y, a] = this.race.gridSpot(k, (x, y) => this.map.tank.at(x, y));
+      p.tank = new Tank(this, p, x, y, a);
+    });
+  }
+
+  startRace() {
+    const r = this.race;
+    if (this.mode !== 'race' || !this.players.length || (r.state !== 'lobby' && r.state !== 'done')) return;
+    this.toGrid();
+    r.state = 'countdown';
+    r.timer = COUNTDOWN;
+    r.clock = 0;
+    sound.join();
+  }
+
+  abortRace() {
+    if (this.mode === 'race' && this.race.state !== 'lobby') {
+      this.race.state = 'lobby';
+      this.toGrid();
+    }
+  }
+
+  updateRace(dt) {
+    const r = this.race;
+    if (this.mode !== 'race') return;
+    if (r.state === 'countdown') {
+      const before = Math.ceil(r.timer);
+      r.timer -= dt;
+      if (Math.ceil(r.timer) !== before) sound.join();
+      if (r.timer <= 0) {
+        r.state = 'racing';
+        r.clock = 0;
+        r.finishTimer = null;
+      }
+    } else if (r.state === 'racing') {
+      r.clock += dt;
+      for (const p of this.players) {
+        if (p.tank && p.tank.alive && !p.tank.sinking && r.progress(p, p.tank.x, p.tank.y)) {
+          p.race.place = this.players.filter(q => q.race.finished != null).length;
+          if (p.race.place === 1) {
+            p.score++;
+            r.finishTimer = FINISH_WAIT;
+          }
+          sound.join();
+        }
+      }
+      if (r.finishTimer != null) r.finishTimer -= dt;
+      const allIn = this.players.every(p => p.race.finished != null);
+      if (allIn || (r.finishTimer != null && r.finishTimer <= 0)) r.state = 'done';
+      // catch-up: the further behind the leader, the bigger the boost
+      const at = new Map(this.players.map(p => [p, p.tank ? r.metres(p, p.tank.x, p.tank.y) : 0]));
+      const lead = Math.max(...at.values());
+      for (const p of this.players) {
+        const behind = lead - at.get(p);
+        const goal = p.race.finished != null ? 0
+          : Math.min(1, Math.max(0, (behind - CATCHUP_FROM) / (CATCHUP_FULL - CATCHUP_FROM)));
+        p.boost += (goal - p.boost) * Math.min(1, dt * 2);
+      }
+    }
+    if (r.state !== 'racing') for (const p of this.players) p.boost = 0;
+    // standings: finished by time, the rest by distance covered
+    const order = this.players.filter(p => p.race)
+      .map(p => [p, p.tank ? r.distance(p, p.tank.x, p.tank.y) : -1e9]).sort((a, b) => b[1] - a[1]);
+    order.forEach(([p], k) => { p.race.position = k + 1; });
+  }
+
+  pad(p) {
+    return this.input.pads.get(p.padId) || this.fakePads.find(f => f.id === p.padId);
+  }
+
+  handleJoins() {
+    for (const pad of this.input.pads.values()) {
+      this.handleMenu(pad);
+      const p = this.players.find(q => q.padId === pad.id);
+      if (!p && pad.pressed.has('a')) this.join(pad.id);
+      else if (p && pad.pressed.has('b')) this.leave(p);
+    }
+  }
+
+  updateDemoPads(dt) {
+    for (const pad of this.fakePads) {
+      if (this.mode === 'race') {   // follow the track a few metres ahead
+        const p = this.players.find(q => q.padId === pad.id), t = p?.tank;
+        if (!t || !t.alive) continue;
+        const tr = this.race.track, n = tr.n;
+        if (pad.tank !== t) {   // new tank (respawned): start from the checkpoint it comes back at, not the
+          pad.tank = t;         // nearest point, which may be the other way through a crossing
+          const cps = tr.checkpoints;
+          pad.ti = p.race.lap < 0 ? null : cps[(p.race.next - 1 + cps.length) % cps.length];
+        }
+        let bi = -1, best = 400;
+        if (pad.ti != null) {
+          for (let k = -3; k < 20; k++) {
+            const i = (pad.ti + k + n) % n, d = (tr.pts[i][0] - t.x) ** 2 + (tr.pts[i][1] - t.y) ** 2;
+            if (d < best) { best = d; bi = i; }
+          }
+        }
+        if (bi < 0) {   // lost (just respawned): nearest point anywhere
+          best = 1e18;
+          tr.pts.forEach(([x, y], i) => {
+            const d = (x - t.x) ** 2 + (y - t.y) ** 2;
+            if (d < best) { best = d; bi = i; }
+          });
+        }
+        pad.ti = bi;
+        const [tx, ty] = tr.pts[(bi + 4) % n], a = Math.atan2(ty - t.y, tx - t.x);
+        pad.move = [Math.cos(a), -Math.sin(a)];
+        pad.aim = null;
+        pad.held = new Set();
+        continue;
+      }
+      pad.t -= dt;
+      if (pad.t <= 0) {
+        pad.t = rand(0.5, 2);
+        const a = rand(0, Math.PI * 2);
+        pad.move = Math.random() < 0.85 ? [Math.cos(a), Math.sin(a)] : [0, 0];
+        pad.aim = rand(-Math.PI, Math.PI);
+        pad.held = Math.random() < 0.5 ? new Set(['fire']) : new Set();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ simulation
+
+  updateReach() {
+    this.reach = reachable(this.map.tank, this.map.water, SPAWN_CENTER[0], SPAWN_CENTER[1], TANK_R + 0.3);
+  }
+
+  // re-run the corrections over a changed area (metres) and refresh what depends on the field
+  refreshArea(bounds) {
+    const range = applyAreas(this.map.tank, this.corrections.areas, bounds);
+    updateFieldTexture(this.world.fieldTex, this.map, range);
+    this.updateReach();
+  }
+
+  update(dt) {
+    if (this.editor.active) {   // the game holds still while editing
+      this.editor.update(dt);
+      this.updateEngines(true);
+      return;
+    }
+    this.time += dt;
+    this.input.poll();
+    this.updateDemoPads(dt);
+    this.handleJoins();
+    this.updateRace(dt);
+    const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
+    const bounds = this.viewBounds();
+    // before the start of a race everyone waits on the grid
+    const held = this.mode === 'race' && this.race.state !== 'racing';
+    for (const t of this.players.map(p => p.tank)) {
+      if (t && t.alive && t.sinking) this.sink(t, dt);
+    }
+    for (const t of tanks) {
+      const pad = this.pad(t.player);
+      const boost = 1 + (CATCHUP - 1) * t.player.boost;   // 1 to CATCHUP
+      t.cooldown -= dt;
+      t.flash -= dt;
+      t.invuln -= dt;
+      t.turbo -= dt;
+      t.shield -= dt;
+      if (t.ammo < AMMO_MAX) {
+        t.reload += dt * boost;
+        if (t.reload >= AMMO_TIME) {
+          t.ammo++;
+          t.reload = 0;
+        }
+      } else {
+        t.reload = 0;
+      }
+      t.speedNow = 0;
+      if (!pad) continue;
+      const [mx, my] = held ? [0, 0] : pad.move;
+      if (mx || my) {
+        const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
+        t.angle = approachAngle(t.angle, target, TURN_SPEED * boost * dt);
+        const speed = TANK_SPEED * Math.min(MAX_SPEED, boost * (t.turbo > 0 ? TURBO_SPEED : 1));
+        const fwd = speed * Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
+        const ox = t.x, oy = t.y;
+        // in steps of at most 0.4 m, so a fast tank can't pass through a corner or jump the river bank
+        const dist = fwd * dt, steps = Math.max(1, Math.ceil(dist / 0.4));
+        const sx = Math.cos(t.angle) * dist / steps, sy = Math.sin(t.angle) * dist / steps;
+        for (let k = 0; k < steps; k++) {
+          [t.x, t.y] = this.map.tank.collideCircle(t.x + sx, t.y + sy, TANK_R);
+          if (bounds) {   // camera fully zoomed out: keep everyone on screen
+            t.x = Math.min(Math.max(t.x, bounds[0]), bounds[2]);
+            t.y = Math.min(Math.max(t.y, bounds[1]), bounds[3]);
+          }
+          // the river: firmly on land remembers the spot, the centre over the water means falling in
+          const wet = this.map.water.at(t.x, t.y);
+          if (wet > TANK_R + 0.6) t.safe = [t.x, t.y];
+          else if (wet < -0.2) {
+            this.fallIn(t);
+            break;
+          }
+        }
+        if (fwd > TANK_SPEED * 1.15 && Math.random() < dt * 30) {   // exhaust when going faster than normal
+          const c = Math.cos(t.angle), s = Math.sin(t.angle);
+          this.burst(t.x - c * 1.6, t.y - s * 1.6, 1, t.turbo > 0 ? [255, 150, 50] : [120, 190, 255], 3, 0.35, 1.4);
+        }
+        const moved = Math.hypot(t.x - ox, t.y - oy);
+        t.speedNow = moved / dt;
+        t.tread += moved;
+        t.treadPhase += moved;
+        if (t.tread > 0.6 * TANK_SCALE) {
+          t.tread = 0;
+          const c = Math.cos(t.angle), s = Math.sin(t.angle);
+          for (const side of [-1.35 * TANK_SCALE, 1.35 * TANK_SCALE]) {
+            this.treads.add(t.x - s * side, t.y + c * side, t.angle, 0.7 * TANK_SCALE, 0.9 * TANK_SCALE);
+          }
+        }
+      }
+      if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
+      else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
+      if (!held && !t.sinking && pad.held.has('fire') && t.cooldown <= 0) {
+        if (t.ammo > 0) this.fire(t, boost);
+        else if (!t.clicked) sound.wall();   // empty
+        t.clicked = true;
+      }
+      if (!pad.held.has('fire')) t.clicked = false;
+    }
+    if (this.mode === 'race' && this.race.state === 'racing') {
+      for (const [t, type] of this.powerups.update(dt, this.time, tanks, t => t.player.boost)) this.powerUp(t, type);
+    } else {
+      this.powerups.update(dt, this.time, [], () => 0);
+    }
+    // keep tanks from overlapping each other
+    for (let i = 0; i < tanks.length; i++) {
+      for (let j = i + 1; j < tanks.length; j++) {
+        const a = tanks[i], b = tanks[j];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d > 0 && d < TANK_R * 2) {
+          const push = (TANK_R * 2 - d) / 2, nx = dx / d, ny = dy / d;
+          [a.x, a.y] = this.map.tank.collideCircle(a.x - nx * push, a.y - ny * push, TANK_R);
+          [b.x, b.y] = this.map.tank.collideCircle(b.x + nx * push, b.y + ny * push, TANK_R);
+        }
+      }
+    }
+    for (const p of this.players) {
+      if (!p.tank || !p.tank.alive) {
+        p.respawn -= dt;
+        if (p.respawn <= 0) this.spawn(p);
+      }
+    }
+    this.updateBullets(dt);
+    this.updateParticles(dt);
+    this.updateCamera(dt);
+    this.updateEngines(false);
+  }
+
+  // engine sound for every tank on the road: pitch from its speed, panned by where it is on screen
+  updateEngines(mute) {
+    const live = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
+    const [hw] = this.halfView(this.cam.view);
+    for (const t of live) {
+      if (!t.engine) t.engine = sound.engine();
+      t.engine?.update((t.speedNow || 0) / TANK_SPEED, (t.x - this.cam.x) / hw, mute ? 0 : 1 / live.length);
+    }
+  }
+
+  // boost: the catch-up multiplier, 1 to CATCHUP: quicker to fire again, and a truer aim in a race
+  fire(t, boost = 1) {
+    t.cooldown = FIRE_COOLDOWN / boost;
+    t.ammo--;
+    this.shots++;
+    const racing = this.mode === 'race' && this.race.state === 'racing';
+    const stray = racing ? SPREAD * (1 - t.player.boost) * (Math.random() + Math.random() - 1) : 0;
+    const spread = t.triple > 0 ? [-TRIPLE_ANGLE, 0, TRIPLE_ANGLE] : [0];
+    if (t.triple > 0) t.triple--;
+    const c0 = Math.cos(t.turret), s0 = Math.sin(t.turret);
+    let x = t.x + c0 * 2.4 * TANK_SCALE, y = t.y + s0 * 2.4 * TANK_SCALE;
+    if (this.map.shot.at(x, y) < BULLET_R) { x = t.x; y = t.y; }   // barrel inside a wall
+    for (const da of spread) {
+      const a = t.turret + stray + da, c = Math.cos(a), s = Math.sin(a);
+      const mesh = quad(1.8 * TANK_SCALE, 1.8 * TANK_SCALE, this.glow, { blending: THREE.AdditiveBlending });
+      mesh.material.color.setRGB(...t.player.color.map(v => Math.min(1, v / 255 + 0.45)));
+      mesh.renderOrder = L.bullet;
+      this.scene.add(mesh);
+      this.bullets.push({ x, y, vx: c * BULLET_SPEED, vy: s * BULLET_SPEED, life: BULLET_LIFE,
+                          bounces: BULLET_BOUNCES, owner: t, bounced: false, mesh });
+    }
+    this.burst(x, y, 4, t.player.color, 6, 0.15, 1.2);
+    sound.shot();
+    this.pad(t.player)?.rumble(0.2, 0.4, 60);
+  }
+
+  updateBullets(dt) {
+    const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
+    const steps = Math.ceil(BULLET_SPEED * dt / 0.3);
+    for (const b of this.bullets) {
+      b.life -= dt;
+      if (b.life <= 0) b.dead = true;
+      for (let k = 0; k < steps && !b.dead; k++) {
+        b.x += b.vx * dt / steps;
+        b.y += b.vy * dt / steps;
+        if (this.map.shot.at(b.x, b.y) < BULLET_R) {
+          if (b.bounces-- > 0) {
+            const [nx, ny] = this.map.shot.normal(b.x, b.y);
+            const dot = b.vx * nx + b.vy * ny;
+            if (dot < 0) { b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny; }
+            [b.x, b.y] = this.map.shot.collideCircle(b.x, b.y, BULLET_R);
+            b.bounced = true;
+            sound.wall();
+            this.destruction.hit(b.x, b.y);
+          } else {
+            b.dead = true;
+            this.burst(b.x, b.y, 8, [255, 200, 120], 10, 0.25, 0.9);
+            this.destruction.hit(b.x, b.y);
+          }
+        }
+        for (const t of tanks) {
+          if (b.dead || (t === b.owner && !b.bounced) || !t.alive) continue;
+          if (Math.hypot(t.x - b.x, t.y - b.y) < TANK_R + BULLET_R) {
+            b.dead = true;
+            this.hitTank(t, b.owner);
+          }
+        }
+      }
+      b.mesh.position.set(b.x, b.y, Z.bullet);
+    }
+    for (const b of this.bullets.filter(b => b.dead)) this.scene.remove(b.mesh);
+    this.bullets = this.bullets.filter(b => !b.dead);
+  }
+
+  powerUp(t, type) {
+    if (type === 'turbo') t.turbo = TURBO_TIME;
+    else if (type === 'shield') t.shield = SHIELD_TIME;
+    else if (type === 'triple') t.triple = TRIPLE_SHOTS;
+    else if (type === 'repair') t.hp = TANK_HP;
+    else if (type === 'ammo') t.ammo = AMMO_MAX;
+    if (type === 'triple' || type === 'ammo') t.ammo = Math.max(t.ammo, TRIPLE_SHOTS);
+    t.player.label = { text: POWERUPS[type].label, time: this.time };
+    this.burst(t.x, t.y, 18, [255, 210, 80], 10, 0.4, 1.6);
+    sound.join();
+    this.pad(t.player)?.rumble(0.3, 0.5, 120);
+  }
+
+  hitTank(t, by) {
+    this.burst(t.x, t.y, 10, [255, 220, 150], 12, 0.3, 1.2);
+    if (t.invuln > 0 || t.shield > 0) return;
+    t.hp--;
+    t.flash = 0.1;
+    t.invuln = HIT_INVULN;
+    this.pad(t.player)?.rumble(0.6, 0.8, 200);
+    sound.hit();
+    if (t.hp > 0) return;
+    t.alive = false;
+    t.remove(this.scene);
+    if (this.mode === 'race') {   // no points for kills in a race, only lost time
+      t.player.respawn = RACE_RESPAWN_TIME;
+    } else {
+      t.player.respawn = RESPAWN_TIME;
+      if (by && by !== t) by.player.score++;
+      else t.player.score = Math.max(0, t.player.score - 1);
+    }
+    this.explode(t);
+  }
+
+  fallIn(t) {
+    t.sinking = SINK_TIME;
+    t.silence();
+    this.splashes = (this.splashes || 0) + 1;
+    this.burst(t.x, t.y, 30, [150, 200, 255], 9, 0.6, 2.2);
+    this.burst(t.x, t.y, 14, [235, 245, 255], 4, 0.9, 3);
+    sound.splash();
+    this.pad(t.player)?.rumble(0.5, 0.3, 300);
+  }
+
+  // going under; then back on the same bank, where it drove in, facing away from the water
+  sink(t, dt) {
+    t.sinking -= dt;
+    if (t.sinking > 0) return;
+    t.alive = false;
+    t.remove(this.scene);
+    const [x, y] = t.safe, [nx, ny] = this.map.water.normal(x, y);
+    t.player.respawnAt = [x, y, Math.atan2(ny, nx)];
+    t.player.respawn = SPLASH_RESPAWN;
+  }
+
+  explode(t) {
+    sound.boom();
+    this.burst(t.x, t.y, 40, [255, 160, 60], 22, 0.7, 3.5);
+    this.burst(t.x, t.y, 20, [255, 240, 200], 9, 0.35, 5);
+    this.scorches.add(t.x, t.y, rand(0, 6.3), 9, 9);
+    const tex = t.player.tex;
+    const wreck = new THREE.Group();
+    for (const [map, size, rot] of [[tex.wreck, TANK_SIZE, t.angle], [tex.wreckTurret, TANK_SIZE * 1.5, t.turret + rand(-1, 1)]]) {
+      const m = quad(size, size, map);
+      m.rotation.z = rot;
+      m.renderOrder = L.wreck;
+      wreck.add(m);
+    }
+    wreck.position.set(t.x, t.y, Z.wreck);
+    this.scene.add(wreck);
+    this.wrecks.push(wreck);
+    if (this.wrecks.length > MAX_WRECKS) this.scene.remove(this.wrecks.shift());
+  }
+
+  // additive sparks: n particles of a colour, speed in m/s, life in s, size in m
+  burst(x, y, n, color, speed, life, size) {
+    for (let i = 0; i < n && this.fxFree.length; i++) {
+      const a = rand(0, Math.PI * 2), v = speed * rand(0.2, 1);
+      this.particles.push({ i: this.fxFree.pop(), x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+                            life: life * rand(0.6, 1.2), max: life * 1.2, size: size * rand(0.6, 1.3),
+                            color: color.map(c => c / 255) });
+    }
+  }
+
+  updateParticles(dt) {
+    const col = this.fx.mesh.instanceColor;
+    for (const p of this.particles) {
+      p.life -= dt;
+      const k = Math.max(0, p.life / p.max);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 1 - 3 * dt;
+      p.vy *= 1 - 3 * dt;
+      if (p.life <= 0) {
+        this.fx.mesh.setMatrixAt(p.i, this.fx.zero);
+        this.fxFree.push(p.i);
+        continue;
+      }
+      const s = p.size * (0.5 + k);
+      this.fx.set(p.i, p.x, p.y, 0, s, s);
+      col.setXYZ(p.i, p.color[0] * k, p.color[1] * k, p.color[2] * k);
+    }
+    col.needsUpdate = true;
+    this.fx.mesh.instanceMatrix.needsUpdate = true;
+    this.particles = this.particles.filter(p => p.life > 0);
+  }
+
+  // ------------------------------------------------------------------ camera
+
+  // the rectangle tanks must stay in, or null while the camera can still zoom out
+  viewBounds() {
+    if (this.cam.view < VIEW_MAX - 0.5) return null;
+    const [hw, hh] = this.halfView(this.cam.view);
+    const m = TANK_R + 2;
+    return [this.cam.x - hw + m, this.cam.y - hh + m, this.cam.x + hw - m, this.cam.y + hh - m];
+  }
+
+  halfView(view) {
+    return this.aspect >= 1 ? [view * this.aspect / 2, view / 2] : [view / 2, view / this.aspect / 2];
+  }
+
+  updateCamera(dt) {
+    const tanks = this.players.map(p => p.tank).filter(t => t && t.alive);
+    let tx, ty, view;
+    if (tanks.length) {
+      const xs = tanks.map(t => t.x), ys = tanks.map(t => t.y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      tx = (x0 + x1) / 2;
+      ty = (y0 + y1) / 2;
+      const needW = x1 - x0 + VIEW_MARGIN * 2, needH = y1 - y0 + VIEW_MARGIN * 2;
+      // view is the shorter screen side
+      view = this.aspect >= 1 ? Math.max(needW / this.aspect, needH) : Math.max(needW, needH * this.aspect);
+      view = Math.min(VIEW_MAX, Math.max(VIEW_MIN, view));
+    } else if (this.mode === 'race') {   // nobody playing yet: fly along the selected track
+      const tr = this.race.track;
+      this.cam.t = (this.cam.t + dt * 25 / tr.step) % tr.n;
+      [tx, ty] = tr.pts[Math.floor(this.cam.t)];
+      view = VIEW_MIN * 1.6;
+    } else {   // attract mode: drift slowly around Tromostovje
+      this.cam.t += dt * 0.05;
+      tx = SPAWN_CENTER[0] + Math.cos(this.cam.t) * 60;
+      ty = SPAWN_CENTER[1] + Math.sin(this.cam.t * 1.3) * 40;
+      view = VIEW_MIN * 1.8;
+    }
+    const k = 1 - Math.exp(-dt * 4);
+    this.cam.x += (tx - this.cam.x) * k;
+    this.cam.y += (ty - this.cam.y) * k;
+    this.cam.view += (view - this.cam.view) * (view > this.cam.view ? 1 - Math.exp(-dt * 8) : k * 0.5);
+    this.applyCamera();
+  }
+
+  applyCamera() {
+    // never show beyond the edge of the map
+    const [hw, hh] = this.halfView(this.cam.view), S = this.map.size;
+    this.cam.x = hw * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.x, hw), S - hw);
+    this.cam.y = hh * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.y, hh), S - hh);
+    const c = this.camera;
+    c.aspect = this.aspect;
+    c.position.set(this.cam.x, this.cam.y, hh / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+    c.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------------ frame
+
+  frame(now) {
+    const gap = now - this.last;
+    const dt = Math.min(0.05, gap / 1000);
+    this.last = now;
+    const t0 = performance.now();
+    this.update(dt);
+    for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
+    const t1 = performance.now();
+    this.renderer.render(this.scene, this.camera);
+    const t2 = performance.now();
+    // profile for ?fps: worst frame gap, update and render CPU time over the last second
+    const pr = this.prof || (this.prof = { gap: 0, upd: 0, ren: 0 });
+    pr.gap = Math.max(pr.gap, gap);
+    pr.upd = Math.max(pr.upd, t1 - t0);
+    pr.ren = Math.max(pr.ren, t2 - t1);
+    this.frames++;
+    this.fpsTime += dt;
+    if (this.fpsTime >= 1) {
+      this.fps = this.frames / this.fpsTime;
+      this.profile = this.prof;
+      this.prof = null;
+      this.frames = 0;
+      this.fpsTime = 0;
+      if (this.fakePads.length) {   // demo bots: report whether any tank ended up inside a wall
+        const tanks = this.players.map(p => p.tank).filter(t => t && t.alive);
+        const clear = Math.min(...tanks.map(t => this.map.tank.at(t.x, t.y)));
+        console.log(`[demo] fps=${this.fps.toFixed(0)} tanks=${tanks.length} bullets=${this.bullets.length} ` +
+                    `particles=${this.particles.length} minClear=${clear.toFixed(2)} ` +
+                    `scores=${this.players.map(p => p.score).join(',')}`);
+      }
+    }
+    this.hud.update(this);
+  }
+}

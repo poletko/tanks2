@@ -1,0 +1,9 @@
+# download caches (tools/fetch_map.py rebuilds them; --refresh to redownload)
+data/osm_raw.json
+data/osm_streets_raw.json
+data/tiles/
+# debug output
+data/tracks_debug.png
+__pycache__/
+.claude/
+.superpowers/

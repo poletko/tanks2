@@ -1,0 +1,219 @@
+// Race mode: ten loops through the city from data/tracks.json (tools/build_tracks.py), painted on the ground
+// at the corners and now and then along the straights, raced over LAPS laps. A lap counts once every checkpoint (one each 50 m, the first on the
+// start line) has been driven past in order, so cutting through other streets doesn't pay.
+import * as THREE from '../vendor/three.module.js';
+import { Z } from './world.js';
+
+export const LAPS = 3;
+export const COUNTDOWN = 3;
+export const FINISH_WAIT = 25;   // seconds the others get after the winner crosses the line
+const GRID_GAP = 6;       // metres between grid rows
+const MID_GAP = 45;       // metres between the markings along a straight
+
+export async function loadTracks() {
+  const data = await fetch('data/tracks.json').then(r => (r.ok ? r.json() : { tracks: [] }), () => ({ tracks: [] }));
+  return data.tracks.map((t, i) => {
+    const pts = t.pts, n = pts.length;
+    // unit direction of travel at every point
+    const dir = pts.map((p, k) => {
+      const a = pts[(k + n - 1) % n], b = pts[(k + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1;
+      return [dx / m, dy / m];
+    });
+    return { ...t, number: i + 1, n, dir, step: data.step };
+  });
+}
+
+export function formatTime(s) {
+  if (s == null) return '–';
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`;
+}
+
+// painted chevron pointing along +x, white so materials can tint it
+function chevronTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#fff';
+  g.lineWidth = 26;
+  g.lineJoin = 'miter';
+  g.lineCap = 'butt';
+  g.beginPath();
+  g.moveTo(38, 18);
+  g.lineTo(88, 64);
+  g.lineTo(38, 110);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function checkerTexture() {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 64;
+  const g = c.getContext('2d');
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 2; x++) {
+      g.fillStyle = (x + y) % 2 ? '#111' : '#f4f1e8';
+      g.fillRect(x * 8, y * 8, 8, 8);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// ground markings of one track: chevrons through every corner (amber for sharp ones), a faint pair every
+// MID_GAP metres along the straights in between, and a chequered start line
+export class TrackMarks {
+  constructor(scene, renderOrder) {
+    this.scene = scene;
+    this.renderOrder = renderOrder;
+    this.chevron = chevronTexture();
+    this.checker = checkerTexture();
+    this.group = new THREE.Group();
+    scene.add(this.group);
+  }
+
+  show(track) {
+    for (const m of this.group.children) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.group.clear();
+    if (!track) return;
+    const n = track.n, spots = [], bend = new Uint8Array(n);
+    for (const c of track.corners) {
+      const kind = Math.abs(c.turn) > 1.3 ? 1 : 0;   // 1: sharp
+      // from a little before the bend to a little after it, one chevron every 6 m
+      for (let k = c.from - 3; k <= c.to + 3; k += 3) spots.push([(k + n) % n, kind]);
+      for (let k = c.from - 10; k <= c.to + 10; k++) bend[(k + n) % n] = 1;
+    }
+    // the straights: a small double chevron every MID_GAP metres, kept clear of the bends and the start
+    const gap = Math.round(MID_GAP / track.step);
+    for (let i = Math.round(20 / track.step); i < n - 10; i++) {
+      if (bend[i]) continue;
+      let run = 0;
+      while (i + run < n && !bend[i + run]) run++;
+      const count = Math.floor(run / gap);
+      for (let k = 1; k <= count; k++) {
+        const j = i + Math.round(k * run / (count + 1));
+        if (j < n - 10) spots.push([j, 2], [j + 1, 2]);
+      }
+      i += run;
+    }
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const looks = [[0xffffff, 0.85, 1], [0xffb020, 0.85, 1], [0xffffff, 0.5, 0.6]];
+    for (const [kind, [color, opacity, scale]] of looks.entries()) {
+      const list = spots.filter(s => s[1] === kind);
+      if (!list.length) continue;
+      const mat = new THREE.MeshBasicMaterial({ map: this.chevron, transparent: true, depthWrite: false, opacity, color });
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+      list.forEach(([i], k) => {
+        const [x, y] = track.pts[i], [dx, dy] = track.dir[i];
+        q.setFromAxisAngle(zAxis, Math.atan2(dy, dx));
+        const size = Math.min(4.5, Math.max(2.6, track.clear[i] * 0.9)) * scale;
+        m.compose(new THREE.Vector3(x, y, Z.marks), q, new THREE.Vector3(size, size, 1));
+        mesh.setMatrixAt(k, m);
+      });
+      mesh.renderOrder = this.renderOrder;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+    }
+    const [x, y] = track.pts[0], [dx, dy] = track.dir[0];
+    const width = Math.min(14, track.clear[0] * 2);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(1.6, width),
+                                new THREE.MeshBasicMaterial({ map: this.checker, transparent: true, depthWrite: false,
+                                                              opacity: 0.85 }));
+    this.checker.repeat.set(1, Math.max(1, Math.round(width / 3)));
+    this.checker.wrapT = THREE.RepeatWrapping;
+    line.position.set(x, y, Z.marks);
+    line.rotation.z = Math.atan2(dy, dx);
+    line.renderOrder = this.renderOrder;
+    this.group.add(line);
+  }
+}
+
+// State of a race on one track. Players carry their progress in p.race.
+export class Race {
+  constructor(tracks, laps = LAPS) {
+    this.tracks = tracks;
+    this.laps = laps;
+    this.index = 0;
+    this.state = 'lobby';   // lobby -> countdown -> racing -> done
+    this.clock = 0;
+    this.timer = 0;
+  }
+
+  get track() {
+    return this.tracks[this.index];
+  }
+
+  // grid spot k behind the start line, two abreast where the street is wide enough: [x, y, angle]
+  gridSpot(k, clearOf) {
+    const t = this.track;
+    const row = Math.floor(k / 2), side = k % 2 ? -1 : 1;
+    const i = (t.n - 2 - Math.round(row * GRID_GAP / t.step)) % t.n;
+    const j = (i + t.n) % t.n;
+    const [x, y] = t.pts[j], [dx, dy] = t.dir[j];
+    const off = Math.max(0, Math.min(2.4, t.clear[j] - 1.6)) * side;
+    let px = x - dy * off, py = y + dx * off;
+    if (clearOf && clearOf(px, py) < 1.4) { px = x; py = y; }
+    return [px, py, Math.atan2(dy, dx)];
+  }
+
+  // where a tank comes back after being destroyed: its last checkpoint, facing on
+  respawnSpot(p) {
+    const t = this.track, r = p.race;
+    if (!r || r.lap < 0) return this.gridSpot(0);
+    const cp = t.checkpoints[(r.next - 1 + t.checkpoints.length) % t.checkpoints.length];
+    const [x, y] = t.pts[cp], [dx, dy] = t.dir[cp];
+    return [x, y, Math.atan2(dy, dx)];
+  }
+
+  reset(p) {
+    p.race = { lap: -1, next: 0, lapStart: 0, best: null, last: null, finished: null, place: 0 };
+  }
+
+  // checkpoints passed, laps counted; returns true when p just finished
+  progress(p, x, y) {
+    const t = this.track, r = p.race;
+    if (this.state !== 'racing' || r.finished != null) return false;
+    const cp = t.checkpoints[r.next];
+    const [cx, cy] = t.pts[cp];
+    if (Math.hypot(x - cx, y - cy) > Math.max(7, t.clear[cp] + 3)) return false;
+    if (r.next === 0) {
+      if (r.lap >= 0) {
+        const lapTime = this.clock - r.lapStart;
+        r.last = lapTime;
+        r.best = r.best == null ? lapTime : Math.min(r.best, lapTime);
+      }
+      r.lap++;
+      r.lapStart = this.clock;
+      if (r.lap >= this.laps) {
+        r.finished = this.clock;
+        return true;
+      }
+    }
+    r.next = (r.next + 1) % t.checkpoints.length;
+    return false;
+  }
+
+  // metres of the race a player has covered (checkpoints passed, less the way to the next one)
+  metres(p, x, y) {
+    const t = this.track, r = p.race, L = t.n * t.step;
+    if (r.finished != null) return this.laps * L;
+    const cp = t.checkpoints[r.next], [cx, cy] = t.pts[cp];
+    const at = r.lap < 0 ? 0 : r.next === 0 ? L : cp * t.step;
+    return Math.max(0, r.lap) * L + at - Math.hypot(x - cx, y - cy);
+  }
+
+  // for the standings: finished by time, the rest by distance covered
+  distance(p, x, y) {
+    return p.race.finished != null ? 1e9 - p.race.finished : this.metres(p, x, y);
+  }
+}

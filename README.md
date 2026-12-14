@@ -1,0 +1,93 @@
+# Tromostovje
+
+A local multiplayer top-down tank game on the real centre of Ljubljana: the map is the GURS orthophoto
+(25 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
+taken from OpenStreetMap. Bridges and passages through buildings are open; narrow streets a tank could
+get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then comes back on the same bank.
+Two modes: a battle, and races on ten loops through the city. On-screen text is in Slovenian.
+
+## Run
+
+    ./run.sh          # then open http://localhost:8000
+
+There is no build step (Three.js is vendored in `vendor/`). `run.sh` starts `tools/server.py`, which also saves
+editor changes; for playing only, any static web server works.
+
+**iPad:** open the page in Safari and pair a Bluetooth Xbox or PlayStation controller. Browsers only expose
+controllers on `https://` pages (or `localhost`), so for an iPad the game must be hosted on https, for example
+on GitHub Pages. "Share → Add to Home Screen" runs it full screen. Sound starts after the first tap.
+
+## Controls
+
+Up to 6 players: any mix of controllers and the two keyboard halves.
+
+| Controller | Action |
+|---|---|
+| A | join / fire |
+| Left stick / D-pad | drive (the tank turns toward the stick and drives) |
+| Right stick | aim turret |
+| RT / RB / A | fire |
+| B | leave |
+| Y | switch battle / race |
+| LB / RB | previous / next track (race) |
+| Start | start the race |
+| Back | abort the race |
+
+- **P1:** WASD drive, Q/E turret, Space join/fire, X leave
+- **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, Delete leave
+- **Both:** Tab battle / race, 1–0 or Page Up/Down track, Enter start, Esc abort the race
+
+Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 5 seconds
+(the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds.
+The camera follows everyone and zooms out as players spread, up to a limit; then the screen edge holds tanks back.
+
+**Races:** three laps of one of ten tracks along real streets (1.5–1.9 km with plenty of corners, roughly 1 to
+1.5 minutes a lap; some cross themselves). Corners are painted on the ground with chevrons (amber for sharp
+ones), the straights get a faint double chevron now and then, and the start is a chequered line; the minimap
+top left shows the whole loop. A lap only counts once every checkpoint (one each 50 m) has been passed in
+order. Shells still fly; a destroyed tank comes back at its last checkpoint after 1.5 s.
+
+- **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to twice as
+  fast 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
+- **? boxes** across the track every ~190 m give a random power-up (more often turbo the further behind):
+  TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
+  POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
+
+## Editor
+
+Press **F2** (or ✎) while the game runs from `./run.sh` to correct the map. Every change is saved at once
+to `data/corrections.json` and applies on top of the OpenStreetMap data, so downloading OSM again keeps it.
+
+| Tool | Use |
+|---|---|
+| 1 Zaprto | draw an area tanks can't drive on (stairs, bollards, market stalls) |
+| 2 Odprto | draw an area tanks can drive on (a passage OSM doesn't have) |
+| 3 Višina | click a building, then + / − (Shift: 0.5 m) to change its height, 0 to go back to automatic |
+
+Click to add points, double-click or Enter to finish, Backspace removes the last point, Esc cancels.
+Right-click an area to delete it. Drag with the right mouse button or use the arrow keys to pan; the wheel zooms.
+The editor only appears with the local server, not on a static host.
+
+## Map data
+
+    python3 tools/fetch_map.py         # orthophoto + OSM buildings, water, bridges, streets -> data/ (--refresh for new OSM)
+    python3 tools/build_collision.py   # data/map.json -> data/collision.png (distance fields), widens narrow streets
+    python3 tools/build_tracks.py      # data/streets.json + collision.png -> data/tracks.json (~3 min)
+
+`build_collision.py --debug` writes `data/narrow_debug.png` (widened spots in red) and `build_tracks.py --debug`
+writes `data/tracks_debug.png`. Widening only changes collision: the buildings still look the same, and a tank
+in a widened spot shows as a silhouette through the wall.
+
+Building walls get generated facades (no real facade photos exist as open data): old-town plaster with
+windows and shop fronts, or one of eight concrete and glass styles for buildings at least 15 m tall whose roof
+on the orthophoto isn't clay tiles (`fetch_map.py` measures that with `tools/roof_colors.py`), varied so
+neighbouring high-rises differ. Ljubljana Castle gets stone walls, arched windows and battlements.
+
+Change `CENTER_LAT`, `CENTER_LON` and `SIZE_M` in `fetch_map.py` for another place in Slovenia
+(then `SPAWN_CENTER` in `src/game.js`). Delete `data/tiles/` first: existing tiles are not downloaded again.
+
+Sources: orthophoto © GURS, DOF025 (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL).
+
+## Test
+
+    python3 tools/browser_test.py --shots /tmp/shots   # headless Chrome; must print OK
