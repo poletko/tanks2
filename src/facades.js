@@ -328,7 +328,7 @@ export function facadeMaterial(tex) {
         vec2 g = vec2(vUv.x / STYLES, z / fh / ROWS);
         vec3 col = textureGrad(atlas, a, dFdx(g), dFdy(g)).rgb;
         // shell damage (destruction.js): darker, and cracked in patches that spread as it wears down
-        col *= 1.0 - 0.35 * vDamage;
+        col *= 1.0 - 0.45 * vDamage;
         if (fract(sin(dot(floor(vec2(vUv.x * 6.0, z * 2.0)), vec2(12.9898, 78.233))) * 43758.5453) < vDamage * 0.5) col *= 0.5;
         gl_FragColor = vec4(col * vShade, 1.0);
         #include <colorspace_fragment>

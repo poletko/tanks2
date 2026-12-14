@@ -9,7 +9,7 @@ import { buildWorld, updateFieldTexture, Z } from './world.js';
 import { Editor } from './editor.js';
 import { loadTracks, Race, TrackMarks, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
 import { PowerUps, POWERUPS } from './powerups.js';
-import { Destruction } from './destruction.js';
+import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
@@ -530,10 +530,14 @@ export class Game {
   }
 
   // re-run the corrections over a changed area (metres) and refresh what depends on the field
-  refreshArea(bounds) {
-    const range = applyAreas(this.map.tank, this.corrections.areas, bounds);
+  // (correction areas first, then rubble from destruction.js; shells see only the rubble). reach: false skips the
+  // full-map flood fill, for changes that only open space (they never make a spawn spot invalid)
+  refreshArea(bounds, { reach = true } = {}) {
+    const rubble = this.destruction.areas();
+    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble], bounds);
+    applyAreas(this.map.shot, rubble, bounds);
     updateFieldTexture(this.world.fieldTex, this.map, range);
-    this.updateReach();
+    if (reach) this.updateReach();
   }
 
   update(dt) {
@@ -646,6 +650,7 @@ export class Game {
       }
     }
     this.updateBullets(dt);
+    this.destruction.update(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
     this.updateEngines(false);
@@ -873,6 +878,7 @@ export class Game {
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
     this.cam.view += (view - this.cam.view) * (view > this.cam.view ? 1 - Math.exp(-dt * 8) : k * 0.5);
+    this.cam.shake = Math.max(0, (this.cam.shake || 0) - dt);
     this.applyCamera();
   }
 
@@ -884,6 +890,11 @@ export class Game {
     const c = this.camera;
     c.aspect = this.aspect;
     c.position.set(this.cam.x, this.cam.y, hh / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+    if (this.cam.shake > 0) {   // a building coming down (destruction.js)
+      const m = SHAKE * this.cam.shake / SHAKE_TIME;
+      c.position.x += rand(-m, m);
+      c.position.y += rand(-m, m);
+    }
     c.updateProjectionMatrix();
   }
 

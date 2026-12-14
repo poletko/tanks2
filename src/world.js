@@ -246,22 +246,25 @@ function wallRuns(ring) {
   return runs;
 }
 
-// move building i's roof and wall tops to height h
-export function setBuildingHeight(city, i, h) {
+// move building i's roof and wall tops to height h, uploading only its own vertices. bounds: false skips
+// the roof bounding sphere when the building only shrinks (a collapse every frame)
+export function setBuildingHeight(city, i, h, bounds = true) {
   const r = city.ranges[i];
   const rp = city.roofs.geometry.attributes.position, wa = city.walls.geometry.attributes;
   const wp = wa.position, wuv = wa.uv, ww = wa.wall;
   const top = h + r.parapet;
   for (let v = r.roofStart; v < r.roofEnd; v++) rp.setZ(v, h);
   for (let v = r.wallStart; v < r.wallEnd; v++) {
-    if (wp.getZ(v) > 0) {
+    const k = (v - r.wallStart) % 6;
+    if (k === 2 || k === 4 || k === 5) {   // each wall quad is bottom, bottom, top, bottom, top, top
       wp.setZ(v, top);
       wuv.setY(v, top);
     }
     ww.setY(v, top);   // floors are fitted to the building's height
   }
-  rp.needsUpdate = wp.needsUpdate = wuv.needsUpdate = ww.needsUpdate = true;
-  city.roofs.geometry.computeBoundingSphere();
+  touch(rp, r.roofStart, r.roofEnd);
+  for (const a of [wp, wuv, ww]) touch(a, r.wallStart, r.wallEnd);
+  if (bounds) city.roofs.geometry.computeBoundingSphere();
 }
 
 // mark only vertices [start, end) of an attribute for upload
@@ -275,7 +278,7 @@ export function setBuildingDamage(city, i, k) {
   const r = city.ranges[i];
   const dmg = city.walls.geometry.attributes.damage, col = city.roofs.geometry.attributes.color;
   for (let v = r.wallStart; v < r.wallEnd; v++) dmg.setX(v, k);
-  const c = 1 - 0.45 * k;
+  const c = 1 - 0.6 * k;
   for (let v = r.roofStart; v < r.roofEnd; v++) col.setXYZ(v, c, c, c);
   touch(dmg, r.wallStart, r.wallEnd);
   touch(col, r.roofStart, r.roofEnd);

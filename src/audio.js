@@ -118,5 +118,6 @@ export const sound = {
   wall() { burst(0.12, 900, 0.15); },
   boom() { burst(0.9, 1200, 0.6, 0.7); thump(0.6, 90, 0.6); },
   join() { thump(0.15, 440, 0.2); },
+  collapse() { burst(1.6, 500, 0.7, 0.6); thump(1.2, 70, 0.7); },
   splash() { burst(0.7, 700, 0.45, 0.5); thump(0.35, 120, 0.3); },
 };

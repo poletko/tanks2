@@ -195,6 +195,7 @@ async def destruction(args, base, cdp_port):
     hp1 = await page.eval(fire)
     await page.eval("window.game.setMode('race')")
     await page.eval(window_tank)
+    assert await page.eval("window.game.mode") == 'race', 'no race tracks loaded'
     hp2 = await page.eval(fire)
     await page.eval("window.game.setMode('battle')")
     print(f"destruction: one shell -> {hp1}/{r['max']} hit points, in a race still {hp2}")
@@ -214,6 +215,26 @@ async def destruction(args, base, cdp_port):
         } } })()""")
     print(f"destruction: shared wall of {r2['i']} and {r2['j']}: {r2['lost']} hit point lost")
     assert r2['lost'] == 1, r2
+    # shoot the house down: it falls in COLLAPSE_TIME, uploading only its own vertices, and leaves open rubble
+    r3 = await page.eval("""(() => { const g = window.game, d = g.destruction, h = window.__house, i = h.i;
+      const ring = g.map.buildings[i].o[0], [x0, y0] = ring[0], [x1, y1] = ring[1];
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
+      let nx = (y1 - y0) / l, ny = -(x1 - x0) / l;
+      if (d.distance(i, mx + nx * 0.3, my + ny * 0.3) === 0) { nx = -nx; ny = -ny; }
+      while (d.state[i].phase === 'standing') d.hit(mx + nx * 0.3, my + ny * 0.3);
+      const city = g.world.city, R = city.ranges[i], pos = city.walls.geometry.attributes.position;
+      g.update(1 / 60);
+      const ranges = pos.updateRanges.map(u => [u.start, u.count]);
+      const inside = ranges.every(([s, c]) => s >= R.wallStart * 3 && s + c <= R.wallEnd * 3);
+      for (let k = 0; k < 120; k++) g.update(1 / 60);
+      return { phase: d.state[i].phase, ranges: ranges.length, inside, tank: g.map.tank.at(h.cx, h.cy),
+               shot: g.map.shot.at(h.cx, h.cy), top: pos.getZ(R.wallStart + 2), rubble: d.areas().length }; })()""")
+    print(f"destruction: collapsed to {r3['phase']}, {r3['ranges']} upload range(s) inside its own, "
+          f"field at the centre {r3['tank']:.1f} m (shells {r3['shot']:.1f} m), wall top {r3['top']:.2f} m")
+    assert r3['phase'] == 'ruin' and r3['ranges'] > 0 and r3['inside'], r3
+    assert r3['tank'] > 0 and r3['shot'] > 0 and r3['top'] == 0 and r3['rubble'] >= 1, r3
+    if args.shots:
+        await page.shot(os.path.join(args.shots, 'rubble.png'))
     assert not page.errors, page.errors
     await page.ws.close()
 

@@ -1,8 +1,10 @@
 // Destructible buildings (battle mode only): shells wear a building down until the whole of it collapses
 // into rubble tanks can drive and shoot over. Nothing here is saved: races, the editor and time bring
 // every building back.
-import { buildingHeight, setBuildingDamage } from './world.js';
-import { pointInPolygon } from './map.js';
+import * as THREE from '../vendor/three.module.js';
+import { buildingHeight, setBuildingDamage, setBuildingHeight, Z } from './world.js';
+import { pointInPolygon, polygonBounds } from './map.js';
+import { sound } from './audio.js';
 
 const HP_PER = 600;          // m3 of building per hit point
 const HP_MIN = 2, HP_MAX = 30;
@@ -11,6 +13,66 @@ export const GROW = 0.35;    // metres a footprint is grown when opened, so no r
 export const REBUILD_TIME = 120;    // seconds after collapse before a ruin rises again
 const HIT_MARGIN = 1.0;      // metres outside a footprint an impact still counts for that building
 const CELL = 32;             // metres, lookup grid
+export const SHAKE = 1.5;           // metres of camera shake as a building comes down
+export const SHAKE_TIME = 0.6;      // seconds it takes to fade
+const RUBBLE_TILE = 6;       // metres the rubble texture repeats over
+
+// broken grey-brown blocks, tiling
+function rubbleTexture() {
+  const n = 256, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6d655a';
+  g.fillRect(0, 0, n, n);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 420; k++) {
+    const x = rnd() * n, y = rnd() * n, r = 4 + rnd() * 14, v = 70 + rnd() * 90, warm = rnd() * 18;
+    g.fillStyle = `rgb(${v + warm},${v + warm * 0.6},${v})`;
+    g.beginPath();
+    const sides = 4 + Math.floor(rnd() * 3), a0 = rnd() * 6.28;
+    for (let j = 0; j < sides; j++) {
+      const a = a0 + j / sides * 6.28, rr = r * (0.6 + rnd() * 0.5);
+      g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(20,16,12,0.5)';
+    g.lineWidth = 1.5;
+    g.stroke();
+  }
+  // copy the middle over the edges' seams: draw the canvas shifted by half onto itself
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = n;
+  const t = tile.getContext('2d');
+  for (const [ox, oy] of [[0, 0], [n / 2, 0], [-n / 2, 0], [0, n / 2], [0, -n / 2]]) {
+    t.globalAlpha = ox || oy ? 0.5 : 1;
+    t.drawImage(c, ox, oy);
+    if (ox) t.drawImage(c, ox - Math.sign(ox) * n, oy);
+    if (oy) t.drawImage(c, ox, oy - Math.sign(oy) * n);
+  }
+  const tex = new THREE.CanvasTexture(tile);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// a ring grown outward by d (mitred corners, capped at 2 d)
+function grow(ring, d) {
+  const pts = ring.slice(0, -1), n = pts.length, sign = ringArea(ring) > 0 ? 1 : -1;
+  const normal = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [dy / l * sign, -dx / l * sign];
+  };
+  return pts.map((p, k) => {
+    const n1 = normal(pts[(k + n - 1) % n], p), n2 = normal(p, pts[(k + 1) % n]);
+    let mx = n1[0] + n2[0], my = n1[1] + n2[1];
+    const ml = Math.hypot(mx, my);
+    if (ml < 1e-6) { mx = n1[0]; my = n1[1]; } else { mx /= ml; my /= ml; }
+    const m = Math.min(2 * d, d / Math.max(0.05, mx * n1[0] + my * n1[1]));
+    return [p[0] + mx * m, p[1] + my * m];
+  });
+}
 
 function ringArea(ring) {
   let a = 0;
@@ -49,6 +111,72 @@ export class Destruction {
         : Math.max(HP_MIN, Math.min(HP_MAX, Math.ceil(area * h / HP_PER)));
       return { hp: max, max, phase: 'standing', t: 0 };
     });
+    this.rubble = new Map();   // building index -> { mesh, areas }
+    this.texture = null;
+  }
+
+  // building i comes down
+  collapse(i) {
+    const s = this.state[i], g = this.game;
+    s.phase = 'collapsing';
+    s.t = 0;
+    s.h0 = buildingHeight(g.map.buildings[i], i, g.corrections.heights);
+    this.addRubble(i);
+    sound.collapse();
+    g.cam.shake = SHAKE_TIME;
+  }
+
+  update(dt) {
+    const g = this.game, B = g.map.buildings;
+    this.state.forEach((s, i) => {
+      if (s.phase === 'standing') return;
+      s.t += dt;
+      if (s.phase !== 'collapsing') return;
+      const k = Math.min(1, s.t / COLLAPSE_TIME);
+      setBuildingHeight(g.world.city, i, s.h0 * (1 - k) ** 2, false);
+      const ring = B[i].o[0], p = ring[Math.floor(Math.random() * (ring.length - 1))];
+      g.burst(p[0], p[1], 3, [150, 140, 125], 5, 0.9, 4);
+      if (k >= 1) this.ruin(i);
+    });
+  }
+
+  // rubble over the grown footprint, hiding the roof the orthophoto shows on the ground (open for driving
+  // only once the building is down: ruin)
+  addRubble(i) {
+    const rings = this.game.map.buildings[i].o.map(r => grow(r, GROW));
+    if (!this.texture) this.texture = rubbleTexture();
+    const geo = new THREE.ShapeGeometry(rings.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y)))));
+    const uv = geo.attributes.uv;
+    for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) / RUBBLE_TILE, uv.getY(v) / RUBBLE_TILE);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.texture, depthWrite: false }));
+    mesh.position.z = Z.overlay - 0.01;
+    mesh.renderOrder = 0.5;
+    this.game.scene.add(mesh);
+    this.rubble.set(i, { mesh, rings, areas: [] });
+  }
+
+  // fallen: the rubble opens for tanks and shells
+  ruin(i) {
+    const g = this.game, s = this.state[i], r = this.rubble.get(i);
+    s.phase = 'ruin';
+    s.t = 0;
+    r.areas = r.rings.map(pts => ({ kind: 'open', pts }));
+    for (let k = 0; k < 8; k++) {
+      const p = r.rings[0][Math.floor(Math.random() * r.rings[0].length)];
+      g.burst(p[0], p[1], 4, [150, 140, 125], 7, 1.2, 5);
+    }
+    g.refreshArea(this.footprint(i), { reach: false });
+  }
+
+  // grown footprint bounds of building i
+  footprint(i) {
+    const [x0, y0, x1, y1] = this.bounds[i];
+    return [x0 - 2 * GROW, y0 - 2 * GROW, x1 + 2 * GROW, y1 + 2 * GROW];
+  }
+
+  // open areas over every ruin, for the tank and shell fields
+  areas() {
+    return [...this.rubble.values()].flatMap(r => r.areas);
   }
 
   // distance from a point to building i's outer rings, 0 inside
