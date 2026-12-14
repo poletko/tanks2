@@ -196,10 +196,11 @@ async def destruction(args, base, cdp_port):
     await page.eval("window.game.setMode('race')")
     await page.eval(window_tank)
     assert await page.eval("window.game.mode") == 'race', 'no race tracks loaded'
+    hp_race = await page.eval('window.game.destruction.state[window.__house.i].hp')   # whole again for the race
     hp2 = await page.eval(fire)
     await page.eval("window.game.setMode('battle')")
     print(f"destruction: one shell -> {hp1}/{r['max']} hit points, in a race still {hp2}")
-    assert 1 <= r['max'] - hp1 <= 2 and hp2 == hp1, (hp1, hp2)   # it bounces once: the house may take both
+    assert 1 <= r['max'] - hp1 <= 2 and hp_race == r['max'] and hp2 == hp_race, (hp1, hp_race, hp2)   # it bounces once: the house may take both
     # the shared wall of two houses: a hit there counts for one of them only
     r2 = await page.eval("""(() => { const g = window.game, d = g.destruction, B = g.map.buildings, seen = new Map();
       for (let i = 0; i < B.length; i++) {
@@ -235,6 +236,44 @@ async def destruction(args, base, cdp_port):
     assert r3['tank'] > 0 and r3['shot'] > 0 and r3['top'] == 0 and r3['rubble'] >= 1, r3
     if args.shots:
         await page.shot(os.path.join(args.shots, 'rubble.png'))
+    # everything comes back: on switching to a race, after REBUILD_TIME with nobody on the rubble, on opening
+    # the editor, and from the middle of a fall
+    await page.eval("""(() => { const g = window.game, d = g.destruction, h = window.__house, i = h.i;
+      const ring = g.map.buildings[i].o[0], [x0, y0] = ring[0], [x1, y1] = ring[1];
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
+      let nx = (y1 - y0) / l, ny = -(x1 - x0) / l;
+      if (d.distance(i, mx + nx * 0.3, my + ny * 0.3) === 0) { nx = -nx; ny = -ny; }
+      window.__down = () => { while (d.state[i].phase === 'standing') d.hit(mx + nx * 0.3, my + ny * 0.3); };
+      window.__step = s => { for (let k = 0; k < s * 60; k++) g.update(1 / 60); };
+      window.__whole = () => { const s = d.state[i], c = g.world.city, R = c.ranges[i];
+        return { phase: s.phase, full: s.hp === s.max, tank: g.map.tank.at(h.cx, h.cy), shot: g.map.shot.at(h.cx, h.cy),
+                 top: c.walls.geometry.attributes.position.getZ(R.wallStart + 2), areas: d.areas().length,
+                 meshes: g.scene.children.filter(m => m.material && m.material.map === d.texture).length }; };
+      return 1; })()""")
+    h = await page.eval('window.game.destruction.state[window.__house.i].h0')   # its height before the fall
+    await page.wait_for('window.game.editor.available')
+    await page.eval("window.game.setMode('race')")
+    a = await page.eval('window.__whole()')
+    await page.eval("window.game.setMode('battle')")
+    b = await page.eval(f"""(() => {{ const g = window.game, h = window.__house, t = g.players[0].tank;
+      window.__down(); window.__step(2);
+      t.x = h.cx; t.y = h.cy; t.invuln = 999;
+      window.__step(121);
+      const parked = window.__whole().phase;
+      t.x = {spot[0]}; t.y = {spot[1]};
+      window.__step(1);
+      return {{ parked, after: window.__whole().phase }}; }})()""")
+    await page.eval('window.__down(); window.__step(2); window.game.editor.toggle()')
+    c = await page.eval('window.__whole()')
+    await page.eval('window.game.editor.toggle()')
+    await page.eval("window.__down(); window.__step(0.5); window.game.setMode('race')")
+    e = await page.eval('window.__whole()')
+    print(f"destruction: race -> {a['phase']}; rubble with a tank on it after 121 s -> {b['parked']}, "
+          f"tank gone -> {b['after']}; editor -> {c['phase']}; race mid-fall -> {e['phase']}, wall top {e['top']:.1f} m")
+    assert a['phase'] == 'standing' and a['full'] and a['tank'] < 0 and a['shot'] < 0 and a['meshes'] == 0, a
+    assert b == {'parked': 'ruin', 'after': 'standing'}, b
+    assert c['phase'] == 'standing' and c['full'] and c['tank'] < 0 and c['areas'] == 0, c
+    assert e['phase'] == 'standing' and e['areas'] == 0 and e['meshes'] == 0 and abs(e['top'] - h) < 0.01, (e, h)
     assert not page.errors, page.errors
     await page.ws.close()
 

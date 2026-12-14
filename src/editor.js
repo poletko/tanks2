@@ -63,6 +63,7 @@ export class Editor {
   toggle() {
     if (!this.available) return;
     this.active = !this.active;
+    if (this.active) this.game.destruction.restoreAll();   // edit the real city, not a battle's ruins
     document.body.classList.toggle('editing', this.active);
     this.draft = [];
     this.selected = -1;

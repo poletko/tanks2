@@ -370,6 +370,7 @@ export class Game {
   setMode(mode) {
     if (mode === this.mode || (mode === 'race' && !this.race.tracks.length)) return;
     this.mode = mode;
+    this.destruction.restoreAll();   // races never see damage, and a battle starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
     if (mode === 'race') this.toGrid();

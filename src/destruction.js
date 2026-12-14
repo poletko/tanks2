@@ -13,6 +13,7 @@ export const GROW = 0.35;    // metres a footprint is grown when opened, so no r
 export const REBUILD_TIME = 120;    // seconds after collapse before a ruin rises again
 const HIT_MARGIN = 1.0;      // metres outside a footprint an impact still counts for that building
 const CELL = 32;             // metres, lookup grid
+const TANK_R = 1.05;         // game.js TANK_R: a ruin waits to rise until no tank is this close to it (plus GROW)
 export const SHAKE = 1.5;           // metres of camera shake as a building comes down
 export const SHAKE_TIME = 0.6;      // seconds it takes to fade
 const RUBBLE_TILE = 6;       // metres the rubble texture repeats over
@@ -131,7 +132,10 @@ export class Destruction {
     this.state.forEach((s, i) => {
       if (s.phase === 'standing') return;
       s.t += dt;
-      if (s.phase !== 'collapsing') return;
+      if (s.phase === 'ruin') {
+        if (s.t >= REBUILD_TIME && !this.occupied(i)) this.restore(i);
+        return;
+      }
       const k = Math.min(1, s.t / COLLAPSE_TIME);
       setBuildingHeight(g.world.city, i, s.h0 * (1 - k) ** 2, false);
       const ring = B[i].o[0], p = ring[Math.floor(Math.random() * (ring.length - 1))];
@@ -166,6 +170,44 @@ export class Destruction {
       g.burst(p[0], p[1], 4, [150, 140, 125], 7, 1.2, 5);
     }
     g.refreshArea(this.footprint(i), { reach: false });
+  }
+
+  // a live tank on or next to building i's rubble (it would be shut inside if the building rose)
+  occupied(i) {
+    return this.game.players.some(p => p.tank && p.tank.alive &&
+                                       this.distance(i, p.tank.x, p.tank.y) <= GROW + TANK_R);
+  }
+
+  // building i whole again. refresh: false leaves the fields to the caller (restoreAll does them at once)
+  restore(i, refresh = true) {
+    const g = this.game, s = this.state[i], city = g.world.city;
+    if (s.phase === 'standing' && s.hp === s.max) return false;
+    if (s.phase !== 'standing') setBuildingHeight(city, i, buildingHeight(g.map.buildings[i], i, g.corrections.heights));
+    setBuildingDamage(city, i, 0);
+    const r = this.rubble.get(i);
+    if (r) {
+      g.scene.remove(r.mesh);
+      r.mesh.geometry.dispose();
+      r.mesh.material.dispose();
+      this.rubble.delete(i);
+    }
+    s.hp = s.max;
+    s.phase = 'standing';
+    s.t = 0;
+    const opened = !!(r && r.areas.length);
+    if (opened && refresh) g.refreshArea(this.footprint(i), { reach: false });
+    return opened;
+  }
+
+  // every building whole: for races and the editor
+  restoreAll() {
+    let box = null;
+    this.state.forEach((s, i) => {
+      if (!this.restore(i, false)) return;
+      const f = this.footprint(i);
+      box = box ? [Math.min(box[0], f[0]), Math.min(box[1], f[1]), Math.max(box[2], f[2]), Math.max(box[3], f[3])] : f;
+    });
+    if (box) this.game.refreshArea(box, { reach: false });
   }
 
   // grown footprint bounds of building i
