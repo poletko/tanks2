@@ -21,7 +21,9 @@ on GitHub Pages. "Share → Add to Home Screen" runs it full screen. Sound start
 
 ## Controls
 
-Up to 6 players: any mix of controllers and the two keyboard halves.
+Up to 5 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple) and
+Filip (blue). Any mix of controllers and the two keyboard halves. A controller or keyboard half joins as the name it
+played as last time; in the race lobby X (F, /) switches to the next free name.
 
 | Controller | Action |
 |---|---|
@@ -29,14 +31,16 @@ Up to 6 players: any mix of controllers and the two keyboard halves.
 | Left stick / D-pad | drive (the tank turns toward the stick and drives) |
 | Right stick | aim turret |
 | RT / RB / A | fire |
+| X / LT | use the selected special weapon (hold for the mortar's range); in the race lobby: next name |
+| LB | next special weapon |
 | B | leave |
 | Y | switch battle / race |
 | LB / RB | previous / next track (race) |
 | Start | start the race |
 | Back | abort the race |
 
-- **P1:** WASD drive, Q/E turret, Space join/fire, X leave
-- **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, Delete leave
+- **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
+- **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
 - **Both:** Tab battle / race, 1–0 or Page Up/Down track, Enter start, Esc abort the race
 
 Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 5 seconds
@@ -54,6 +58,32 @@ order. Shells still fly; a destroyed tank comes back at its last checkpoint afte
 - **? boxes** across the track every ~190 m give a random power-up (more often turbo the further behind):
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
+
+## Math break and shop
+
+After every race each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
+subtracting within 30, and word problems) on two digit wheels: stick or D-pad up/down changes the digit,
+left/right picks the digit, A submits. Keyboard players can also type the digits, Backspace and Enter.
+The game waits until everyone is done. Demo bots don't take part.
+
+- A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
+  and a new question asked.
+- After 3 right answers the **shop** under the question opens: buy weapons and power-ups, answer another
+  question for more coins (B leaves it for the shop), or NAPREJ to finish.
+- Coins and bought items belong to the player's name and are kept in the browser (localStorage), so they last
+  between visits. An item lasts until it is used, in any mode.
+
+| Item | Price | Uses | What it does |
+|---|---|---|---|
+| RAKETA | 4 | 3 | fast rocket that explodes on the first wall or tank: 2 damage within 6 m |
+| MINA | 3 | 3 | dropped behind the tank, armed after 1 s, goes off under the next enemy: 2 damage within 6 m |
+| MINOMET | 5 | 3 | hold to walk the target out (15-80 m), let go to fire over the rooftops: 2 damage within 6 m |
+| TESLA | 5 | 2 | zaps the nearest enemy within 28 m, then jumps to anyone within 9 m of the last one: 1 damage each |
+| LASER | 6 | 2 | an instant beam to the first wall that hits everyone along it: 2 damage each |
+| TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
+
+Special weapons never hurt the one who fired them. In battle, rocket, mine and mortar blasts also wear down
+buildings (3 hits each).
 
 ## Editor
 

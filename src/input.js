@@ -2,13 +2,16 @@
 // Browsers (including Safari on iPad) present controllers in the W3C "standard gamepad" layout:
 // axes 0/1 left stick, 2/3 right stick; buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT,
 // 8 BACK, 9 START, 12-15 D-pad up/down/left/right.
+// Actions: fire, special (bought weapons), cycle (next weapon), a, b, start, back, y, lb, rb, and up/down/left/right
+// from the stick or keys (for menus such as the math break).
 
 export const DEADZONE = 0.25;
 
 const KB_MAPS = {
-  kb1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', ccw: 'KeyQ', cw: 'KeyE', fire: 'Space', leave: 'KeyX' },
+  kb1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', ccw: 'KeyQ', cw: 'KeyE', fire: 'Space', leave: 'KeyX',
+         special: 'KeyF', cycle: 'KeyR' },
   kb2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', ccw: 'Comma', cw: 'Period',
-         fire: 'ControlRight', leave: 'Delete' },
+         fire: 'ControlRight', leave: 'Delete', special: 'Slash', cycle: 'ShiftRight' },
 };
 const KB_LABELS = { kb1: 'Tipkovnica WASD', kb2: 'Tipkovnica puščice' };
 const SONY = /playstation|dualshock|dualsense|054c|wireless controller/i;
@@ -16,7 +19,7 @@ const SONY = /playstation|dualshock|dualsense|054c|wireless controller/i;
 const keys = new Set();
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -69,7 +72,8 @@ export class Pad {
       if (b(9)) held.add('start');
       if (b(8)) held.add('back');
       if (b(3)) held.add('y');
-      if (b(4)) held.add('lb');
+      if (b(4)) { held.add('lb'); held.add('cycle'); }
+      if (b(2) || b(6)) held.add('special');
       if (b(5)) held.add('rb');
     } else {
       const k = KB_MAPS[this.kind], on = c => (keys.has(c) ? 1 : 0);
@@ -78,8 +82,14 @@ export class Pad {
       rot = on(k.cw) - on(k.ccw);
       if (on(k.fire)) { held.add('fire'); held.add('a'); }
       if (on(k.leave)) held.add('b');
+      if (on(k.special)) held.add('special');
+      if (on(k.cycle)) held.add('cycle');
       if (on('Enter')) held.add('start');
     }
+    if (my < -0.5) held.add('up');
+    if (my > 0.5) held.add('down');
+    if (mx < -0.5) held.add('left');
+    if (mx > 0.5) held.add('right');
     this.move = deadzone(mx, my);
     this.aim = aim;
     this.turretRot = rot;

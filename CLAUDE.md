@@ -23,12 +23,20 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
   on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
+- `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
+  name each controller or keyboard half played as last time (`padName`).
+- `src/quiz.js`: the math break after a race (`Quiz`, drawn by `QuizView` as HTML over the game): questions as in
+  `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, then the shop. While `game.quiz` is set,
+  `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
+- `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine, mortar (hold to aim), tesla, laser;
+  power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
 - `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Block/open areas and building
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
   `collision.png`, so refetching OSM keeps them.
 - `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections`.
-- `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`.
+- `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
+  include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus.
 - `src/sprites.js`: tank sprites drawn on canvas (port of `make_tank_sprites`). `src/audio.js`: synthesised sounds, and an `Engine`
   voice per tank (rumble + tread rattle from its speed, panned by screen position; `Game.updateEngines`).
 - `vendor/three.module.js`: Three.js r160, vendored so it works offline.
@@ -47,7 +55,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `collision.png` or the tank speed/size (its constants mirror `game.js`).
 - `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
-  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back.
+  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
+  it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon.
   `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
 
 ## Conventions
@@ -63,6 +72,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   correction areas first, then rubble areas (`destruction.areas()`), to the tank field; the shell field gets rubble only.
   `setBuildingHeight` uploads only that building's vertices (`addUpdateRange`).
 - On-screen text is Slovenian; code, comments and docs English.
+- Players are fixed people (`PLAYER_COLORS` in `game.js`: Klara pink, Žiga red, Tilen green, Eva purple, Filip
+  blue); coins and items belong to the name. The user asked for these names and colours.
+- The browser test drives timing-sensitive steps (keys, the quiz) with `game.update(1/60)` from `page.eval`: on a
+  busy machine the headless renderer can drop to a frame every few seconds.
 - Must work in Safari on iPad: no APIs newer than Safari 16, controllers via `navigator.getGamepads()` only.
 - Run `python3 tools/browser_test.py` after changes; it must print OK. It runs on a software renderer
   (~20 FPS), so it waits on `game.time` rather than wall-clock time.

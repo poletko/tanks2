@@ -46,6 +46,22 @@ function thump(dur, f0, gain) {
   o.stop(t + dur);
 }
 
+// a plain tone sliding from f0 to f1 (type: an OscillatorNode type), starting after delay seconds
+function tone(dur, f0, f1, gain, type = 'sine', delay = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + dur);
+}
+
 // A tank's running engine: a low sawtooth rumble with a chugging beat, and a tread rattle while moving.
 // update(speed, pan, share): speed 0 idle, 1 full normal speed (more when boosted); pan -1..1 from where the
 // tank is on screen; share: 1 / number of tanks, so six engines aren't six times as loud.
@@ -119,5 +135,13 @@ export const sound = {
   boom() { burst(0.9, 1200, 0.6, 0.7); thump(0.6, 90, 0.6); },
   join() { thump(0.15, 440, 0.2); },
   collapse() { burst(1.6, 500, 0.7, 0.6); thump(1.2, 70, 0.7); },
+  tick() { tone(0.06, 900, 900, 0.08, 'square'); },
+  good() { [523, 659, 784].forEach((f, i) => tone(0.25, f, f, 0.15, 'triangle', i * 0.08)); },
+  bad() { tone(0.3, 220, 140, 0.15, 'square'); },
+  buy() { tone(0.12, 988, 988, 0.12, 'triangle'); tone(0.3, 1319, 1319, 0.12, 'triangle', 0.08); },
+  rocket() { burst(0.6, 3200, 0.3, 2); tone(0.5, 300, 900, 0.08, 'sawtooth'); },
+  mortar() { thump(0.35, 140, 0.55); burst(0.3, 1500, 0.25); },
+  zap() { tone(0.35, 120, 90, 0.18, 'sawtooth'); burst(0.3, 5000, 0.25, 3); },
+  laser() { tone(0.35, 1800, 250, 0.15, 'sawtooth'); },
   splash() { burst(0.7, 700, 0.45, 0.5); thump(0.35, 120, 0.3); },
 };

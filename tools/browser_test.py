@@ -308,6 +308,199 @@ async def destruction(args, base, cdp_port):
     await page.ws.close()
 
 
+async def step(page, frames):
+    """run the game this many 1/60 s steps right away (the software renderer can be very slow)"""
+    await page.eval(f'(() => {{ for (let i = 0; i < {frames}; i++) window.game.update(1 / 60); }})()')
+
+
+async def step_until(page, cond, seconds=10):
+    ok = await page.eval(f'''(() => {{ const g = window.game;
+      for (let i = 0; i < {int(seconds * 60)} && !({cond}); i++) g.update(1 / 60); return !!({cond}); }})()''')
+    assert ok, f'never true within {seconds} s of game time: {cond}; errors: {page.errors}'
+
+
+async def tap(page, code, key, vk):
+    """hold a key for a couple of game steps, so the game's polling sees the press"""
+    await page.key(code, key, vk, True)
+    await step(page, 2)
+    await page.key(code, key, vk, False)
+    await step(page, 2)
+
+
+async def pad_press(page, buttons):
+    """hold controller buttons for a couple of game steps"""
+    await page.eval(f"window.__pad = {{ axes: [0, 0, 0, 0], buttons: {{ {', '.join(f'{b}: true' for b in buttons)} }} }}")
+    await step(page, 2)
+    await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+    await step(page, 2)
+
+
+async def shop(args, base, cdp_port):
+    """9. math break after a race: names, questions, coins, the shop; then every special weapon"""
+    page = await open_page(cdp_port, base + '?race=1&laps=1')
+    # 5000 questions: whole answers within 0-30 that fit the two digit wheels
+    r = await page.eval("""import('./src/quiz.js').then(m => { let bad = [], longest = 0;
+      for (let i = 0; i < 5000; i++) { const q = m.makeQuestion();
+        longest = Math.max(longest, q.text.length);
+        if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 30 || !q.text) bad.push(q); }
+      return { bad: bad.slice(0, 3), longest }; })""")
+    print(f"quiz: 5000 questions, longest {r['longest']} characters, bad {r['bad']}")
+    assert not r['bad'], r
+
+    # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
+    await tap(page, 'Space', ' ', 32)
+    await pad_press(page, [0])
+    names = await page.eval('window.game.players.map(p => p.name).join(",")')
+    await pad_press(page, [2])
+    renamed = await page.eval('window.game.players[1].name + " " + window.game.players[1].color.join(",")')
+    print(f"names: joined as {names}; X in the race lobby -> {renamed}")
+    assert names == 'Klara,Žiga' and renamed.startswith('Tilen '), (names, renamed, await page.eval(
+        'JSON.stringify([window.game.mode, window.game.race.state, [...window.game.input.pads.keys()], window.game.players.map(p => p.padId)])'))
+    # the controller leaves, so only the keyboard player answers below
+    await pad_press(page, [1])
+    assert await page.eval('window.game.players.length') == 1
+
+    # a race ends: the math break opens and holds the game
+    await page.eval("""(() => { const g = window.game, p = g.players[0];
+      g.startRace(); g.race.state = 'racing'; p.race.finished = 61; })()""")
+    await step_until(page, '!!g.quiz')
+    await page.wait_for('!document.querySelector("#quiz").hidden && document.querySelectorAll(".qcard").length === 1')
+    answer = lambda: page.eval('window.game.quiz.slots[0].answer')
+    coins = lambda: page.eval('window.game.bank.coins("Klara")')
+
+    async def type_answer(n):
+        for ch in f'{n:02d}':
+            await page.press(f'Digit{ch}', ch, 48 + int(ch))
+        await page.press('Enter', 'Enter', 13)
+
+    a = await answer()
+    await type_answer(a)
+    c1 = await coins()
+    msg = await page.eval('window.game.quiz.slots[0].msg[0]')
+    print(f"quiz: right answer {a} -> {c1} coins ({msg})")
+    assert c1 == 3, c1
+    # three wrong tries on one question: a coin less, the solution shown and a new question
+    await step_until(page, 'g.quiz.slots[0].solved <= 0')
+    a = await answer()
+    for _ in range(3):
+        await type_answer((a + 1) % 31)
+    c2 = await coins()
+    msg = await page.eval('window.game.quiz.slots[0].msg[0]')
+    print(f"quiz: three wrong tries -> {c2} coins ({msg})")
+    assert c2 == 2 and msg.startswith(f'Pravilno je {a}'), (c2, msg)
+    # two more right answers (the second one with the digit wheels: up/down and left/right, A to submit)
+    a = await answer()
+    await type_answer(a)
+    await step_until(page, 'g.quiz.slots[0].solved <= 0')
+    a = await answer()
+    await page.press('Backspace', 'Backspace', 8)
+    await page.press('Backspace', 'Backspace', 8)
+    tens, ones = divmod(a, 10)
+    for _ in range(ones):
+        await tap(page, 'KeyW', 'w', 87)
+    await tap(page, 'KeyA', 'a', 65)
+    for _ in range(tens):
+        await tap(page, 'KeyW', 'w', 87)
+    shown = await page.eval('window.game.quiz.slots[0].value()')
+    await tap(page, 'Space', ' ', 32)
+    await step_until(page, 'g.quiz.slots[0].mode === "shop"')
+    c3 = await coins()
+    print(f"quiz: wheels showed {shown} for {a}; after 3 right answers {c3} coins, the shop is open")
+    assert shown == a and c3 == 8, (shown, a, c3)
+    if args.shots:
+        await page.shot(os.path.join(args.shots, 'quiz.png'))
+    # buy a rocket (the first tile), try a laser without enough coins, then NAPREJ
+    await tap(page, 'Space', ' ', 32)
+    await tap(page, 'KeyD', 'd', 68)
+    await tap(page, 'KeyD', 'd', 68)
+    for _ in range(4):
+        await tap(page, 'KeyS', 's', 83)   # down to the last row, onto NAPREJ
+    r = await page.eval("""(() => { const g = window.game, s = g.quiz.slots[0];
+      return [g.bank.coins('Klara'), g.bank.count('Klara', 'raketa'), s.tile, JSON.parse(localStorage['tromostovje.bank']).people.Klara.coins]; })()""")
+    print(f"shop: bought a rocket -> {r[0]} coins, {r[1]} rockets, saved {r[3]} coins; on tile {r[2]}")
+    assert r[0] == 4 and r[1] == 3 and r[3] == 4 and r[2] == 10, r
+    race_clock = await page.eval('window.game.race.state')
+    await tap(page, 'Space', ' ', 32)
+    await step_until(page, '!g.quiz', 1)
+    assert race_clock == 'done', race_clock
+    print("quiz: closed after NAPREJ")
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+    # the weapons, in battle: tanks parked on an open street, everyone facing east
+    page = await open_page(cdp_port, base + '?demo=4')
+    r = await page.eval("""(() => { const g = window.game, f = g.map.tank;
+      g.updateDemoPads = () => {};
+      for (const pad of g.fakePads) { pad.move = [0, 0]; pad.held = new Set(); pad.aim = null; }
+      // a straight stretch: 60 m east of the spot clear of walls (for tanks and shells)
+      let spot = null;
+      for (let r = 0; r < 300 && !spot; r += 3) for (let a = 0; a < 6.3 && !spot; a += 0.2) {
+        const x = 490 + Math.cos(a) * r, y = 555 + Math.sin(a) * r;
+        let ok = true;
+        for (let d = 0; d <= 60 && ok; d += 1) ok = f.at(x + d, y) > 3.5 && g.map.shot.at(x + d, y) > 3 && g.map.water.at(x + d, y) > 3;
+        if (ok) spot = [x, y];
+      }
+      window.__spot = spot;
+      const [x, y] = spot, ts = g.players.map(p => p.tank);
+      // shooter at x; targets 20 m and 22.5 m east (side by side), 30 m east, 45 m east
+      [[0, 0], [20, 0], [22.5, 0], [45, 0]].forEach(([dx, dy], i) => {
+        Object.assign(ts[i], { x: x + dx, y: y + dy, angle: 0, turret: 0, invuln: 0, hp: 3 }); });
+      window.__reset = () => g.players.forEach((p, i) => { const t = p.tank;
+        if (!t || !t.alive) { g.spawn(p); }
+        const k = [[0, 0], [20, 0], [22.5, 0], [45, 0]][i];
+        Object.assign(p.tank, { x: x + k[0], y: y + k[1], angle: 0, turret: 0, invuln: 0, hp: 3, shield: 0 }); });
+      window.__step = s => { for (let i = 0; i < s * 60; i++) { g.update(1 / 60); g.players.forEach(p => p.respawn = 99); } };
+      window.__hp = () => g.players.map(p => p.tank && p.tank.alive ? p.tank.hp : 0);
+      const bank = g.bank, me = g.players[0].name;
+      bank.person(me).items = { raketa: 1, mina: 1, minomet: 1, tesla: 1, laser: 1 };
+      return [spot, me]; })()""")
+    assert r[0], 'no open stretch of street'
+    results = {}
+    for key, steps in (('laser', 0.2), ('raketa', 1.0), ('tesla', 0.2)):
+        results[key] = await page.eval(f"""(() => {{ const g = window.game, t = g.players[0].tank;
+          window.__reset(); g.weapons.use(t, '{key}'); window.__step({steps});
+          return window.__hp(); }})()""")
+    # the mortar: held for 30 m of range ... no: aimed straight at the third tank, 45 m away
+    results['minomet'] = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
+      window.__reset(); t.aim = 45; g.weapons.release(t, false); window.__step(1.5); return window.__hp(); })()""")
+    # the mine: dropped behind the shooter, then the 20 m tank drives over it once it is armed
+    results['mina'] = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
+      window.__reset(); g.weapons.use(t, 'mina'); const m = g.weapons.mines[0];
+      const v = g.players[1].tank; window.__step(0.5); v.x = m.x; v.y = m.y; window.__step(0.1);
+      const early = window.__hp()[1]; window.__step(0.6); v.x = m.x; v.y = m.y; window.__step(0.2);
+      return [...window.__hp(), early]; })()""")
+    left = await page.eval('JSON.stringify(window.game.bank.person(window.game.players[0].name).items)')
+    print(f"weapons (hp of shooter, 20 m, 22.5 m, 45 m): {results}; left {left}")
+    assert results['laser'][:4] == [3, 1, 1, 1], results     # the beam goes through all three: 2 damage each
+    assert results['raketa'][:4] == [3, 1, 1, 3], results    # blast at the first tank catches the one beside it
+    assert results['tesla'][:4] == [3, 2, 2, 3], results     # jumps from the first tank to the one 2.5 m away
+    assert results['minomet'][:4] == [3, 3, 3, 1], results   # lands on the far tank
+    assert results['mina'][4] == 3 and results['mina'][1] == 1, results   # not before it is armed, then 2 damage
+    assert left == '{"raketa":0,"mina":0,"minomet":0,"tesla":0,"laser":0}', left
+    # a rocket into a house: three hits off it (destruction.js)
+    r = await page.eval("""(() => { const g = window.game, d = g.destruction, t = g.players[0].tank;
+      let best = null;
+      for (let i = 0; i < d.state.length && !best; i++) { const s = d.state[i];
+        if (s.max === Infinity || s.max < 8 || s.phase !== 'standing') continue;
+        const b = g.map.buildings[i], ring = b.rings ? b.rings[0] : b.pts;
+        if (!ring) continue; }
+      // aim from the shooter at the nearest standing building along any direction
+      for (let a = 0; a < 6.3 && !best; a += 0.05) {
+        for (let r = 2; r < 60; r += 0.5) { const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
+          if (g.map.shot.at(x, y) < 0.4) { const i = d.buildingAt(x, y, 1.0, true);
+            if (i >= 0 && d.state[i].max !== Infinity && d.state[i].hp > 4) best = [a, i]; break; } } }
+      if (!best) return null;
+      const [a, i] = best, hp0 = d.state[i].hp;
+      t.turret = a; g.bank.person(t.player.name).items.raketa = 1; g.weapons.use(t, 'raketa'); window.__step(1.5);
+      return [i, hp0, d.state[i].hp]; })()""")
+    print(f"weapons: rocket into building {r[0]}: hit points {r[1]} -> {r[2]}")
+    assert r and r[1] - r[2] == 3, r
+    if args.shots:
+        await page.shot(os.path.join(args.shots, 'weapons.png'))
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
 async def run(args, base, cdp_port):
     want = lambda name: not args.only or args.only == name
     if want('demo'):
@@ -534,13 +727,16 @@ async def run(args, base, cdp_port):
     if want('destruction'):
         await destruction(args, base, cdp_port)
 
+    if want('shop'):
+        await shop(args, base, cdp_port)
+
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
-    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction'],
-                    help='run one section (keyboard includes the controller, races the ammo check)')
+    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop'],
+                    help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     args = ap.parse_args()
     if args.shots:
         os.makedirs(args.shots, exist_ok=True)

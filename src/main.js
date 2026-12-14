@@ -1,5 +1,7 @@
 import { Game, PLAYER_COLORS } from './game.js';
 import { formatTime } from './race.js';
+import { QuizView } from './quiz.js';
+import { ITEMS } from './bank.js';
 
 const $ = sel => document.querySelector(sel);
 const showFps = new URLSearchParams(location.search).has('fps');
@@ -18,6 +20,7 @@ class Hud {
     this.lastBar = '';
     this.lastPrompt = '';
     this.mapTrack = null;
+    this.quiz = new QuizView($('#quiz'));
   }
 
   update(game) {
@@ -29,13 +32,17 @@ class Hud {
       const [r, g, b] = p.color;
       // shells left, and the one coming back filling up
       const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(5 - t.ammo)}</span>` : '';
-      let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}`;
+      // coins, and the selected special item with how many are left
+      const key = game.weapons.selected(p), n = key ? game.bank.count(p.name, key) : 0;
+      const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
+                    (key ? `<span class="item">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
+      let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
       if (race) {
         const pr = p.race, lap = Math.min(race.laps, Math.max(1, pr.lap + 1));
         const where = pr.finished != null ? `cilj ${formatTime(pr.finished)}` : `krog ${lap}/${race.laps}`;
         info = `<span class="score">${pr.position}.</span><span class="lap">${where}</span>${ammo}` +
                (pr.best != null ? `<span class="hp">${formatTime(pr.best)}</span>` : '') +
-               (p.boost > 0.05 ? `<span class="boost">+${Math.round(p.boost * 20) * 5} %</span>` : '');
+               (p.boost > 0.05 ? `<span class="boost">+${Math.round(p.boost * 20) * 5} %</span>` : '') + extra;
         if (p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
       }
       return `<div class="chip" style="--c:rgb(${r},${g},${b})"><span class="dot"></span><b>${p.name}</b>${info}</div>`;
@@ -48,13 +55,15 @@ class Hud {
     const free = game.players.length < PLAYER_COLORS.length;
     if (!race) {
       if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu</div>`;
-      else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka';
+      else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka' +
+                    '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje';
     } else {
       const tr = race.track, head = `Proga ${tr.number}/${race.tracks.length}: <b>${tr.name}</b>`;
       if (race.state === 'lobby') {
         const km = (tr.length / 1000).toFixed(2).replace('.', ',') + ' km · ' + laps(race.laps);
         prompt = game.players.length
           ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka` +
+            '<br>X, F ali /: zamenjaj ime' +
             (free ? ` · ${JOIN_SMALL}` : '')
           : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: bitka</div>` +
             `<div class="hint">${JOIN_BIG}</div>`;
@@ -82,6 +91,7 @@ class Hud {
       this.lastPrompt = prompt;
     }
     this.drawMinimap(game, race);
+    this.quiz.update(game.quiz, game.bank, p => game.livePad(p), game.time);
     if (showFps && game.profile) {
       const pr = game.profile;
       this.fps.textContent = `${game.fps.toFixed(0)} FPS · najdaljša sličica ${pr.gap.toFixed(0)} ms · ` +

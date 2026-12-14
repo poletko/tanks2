@@ -10,6 +10,9 @@ import { Editor } from './editor.js';
 import { loadTracks, Race, TrackMarks, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
 import { PowerUps, POWERUPS } from './powerups.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
+import { Bank } from './bank.js';
+import { Quiz } from './quiz.js';
+import { Weapons } from './weapons.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
@@ -54,13 +57,13 @@ const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
 const FOV = 40;                // vertical field of view: how strongly walls lean out toward the screen edges
 
+// the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
 export const PLAYER_COLORS = [
-  [[90, 200, 90], 'ZELENI'],
-  [[70, 140, 240], 'MODRI'],
-  [[240, 150, 40], 'ORANŽNI'],
-  [[220, 80, 200], 'ROZA'],
-  [[225, 65, 60], 'RDEČI'],
-  [[230, 210, 60], 'RUMENI'],
+  [[255, 125, 195], 'Klara'],   // pink
+  [[225, 50, 45], 'Žiga'],      // red
+  [[80, 200, 80], 'Tilen'],     // green
+  [[145, 80, 235], 'Eva'],      // purple, well apart from Klara's pink
+  [[55, 135, 245], 'Filip'],    // blue
 ];
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -133,6 +136,8 @@ class Tank {
     this.tread = 0;
     this.treadPhase = 0;
     this.alive = true;
+    this.r = TANK_R;      // for weapons.js, which treats tanks and zombies alike
+    this.aim = null;      // mortar range while its button is held (weapons.js)
     const tex = player.tex;
     this.shadow = quad(TANK_SIZE, TANK_SIZE, tex.shadow, { opacity: 0.35 });
     this.body = quad(TANK_SIZE, TANK_SIZE, tex.bodies[0]);
@@ -186,22 +191,28 @@ class Tank {
   remove(scene) {
     this.silence();
     scene.remove(this.shadow, this.body, this.top, this.ghost, this.aura);
+    if (this.aimMesh) scene.remove(this.aimMesh);
   }
 }
 
 class Player {
   constructor(padId, slot) {
     this.padId = padId;
+    this.setSlot(slot);
+    this.score = 0;
+    this.item = null;     // selected special item (weapons.js)
+    this.tank = null;
+    this.respawn = 0;
+    this.boost = 0;       // catch-up, 0 (leading) to 1 (CATCHUP_FULL metres behind)
+    this.label = null;    // power-up just taken, shown on the player's chip: { text, time }
+  }
+
+  setSlot(slot) {
     this.slot = slot;
     const [color, name] = PLAYER_COLORS[slot];
     this.color = color;
     this.name = name;
     this.tex = makeTankTextures(color);
-    this.score = 0;
-    this.tank = null;
-    this.respawn = 0;
-    this.boost = 0;       // catch-up, 0 (leading) to 1 (CATCHUP_FULL metres behind)
-    this.label = null;    // power-up just taken, shown on the player's chip: { text, time }
   }
 }
 
@@ -219,6 +230,9 @@ export class Game {
     this.fakePads = [];   // demo bots for testing (?demo=N)
     this.cam = { x: SPAWN_CENTER[0], y: SPAWN_CENTER[1], view: VIEW_MIN * 1.6, t: 0 };
     this.mode = 'battle';   // or 'race'
+    this.bank = new Bank();
+    this.quiz = null;       // the math break after a race (quiz.js), while it is on
+    this.dt = 0;
   }
 
   async start() {
@@ -240,6 +254,7 @@ export class Game {
     this.world = await buildWorld(this.scene, this.map, renderer, this.corrections.heights);
     this.editor = new Editor(this);
     this.destruction = new Destruction(this);
+    this.weapons = new Weapons(this);
 
     const glow = makeGlowTexture();
     this.treads = new Pool(this.scene, 6000, null, L.treads, Z.treads, THREE.NormalBlending, 0.12);
@@ -285,15 +300,38 @@ export class Game {
 
   // ------------------------------------------------------------------ players
 
-  freeSlot() {
-    const used = new Set(this.players.map(p => p.slot));
-    return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
+  // the name this controller played as last time if it is free, else the first free one; after: the next free one
+  freeSlot(padId, after = null) {
+    const used = new Set(this.players.map(p => p.slot)), n = PLAYER_COLORS.length;
+    if (after == null) {
+      const last = PLAYER_COLORS.findIndex(([, name]) => name === this.bank.padName(padId));
+      if (last >= 0 && !used.has(last)) return last;
+      return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
+    }
+    for (let k = 1; k < n; k++) if (!used.has((after + k) % n)) return (after + k) % n;
+    return -1;
+  }
+
+  // in the race lobby the special button switches to the next free name (and colour)
+  rename(p) {
+    const slot = this.freeSlot(p.padId, p.slot);
+    if (slot < 0) return;
+    p.setSlot(slot);
+    p.item = null;
+    this.bank.setPadName(p.padId, p.name);
+    const t = p.tank;
+    if (t) {
+      t.remove(this.scene);
+      p.tank = new Tank(this, p, t.x, t.y, t.angle);
+    }
+    sound.join();
   }
 
   join(padId) {
-    const slot = this.freeSlot();
+    const slot = this.freeSlot(padId);
     if (slot < 0) return;
     const p = new Player(padId, slot);
+    if (!padId.startsWith('demo')) this.bank.setPadName(padId, p.name);
     this.players.push(p);
     this.race.reset(p);
     if (this.mode === 'race') {
@@ -344,6 +382,14 @@ export class Game {
 
   onKey(e) {
     if (this.editor?.active) return;
+    if (this.quiz) {   // typing an answer
+      const digit = /^(Digit|Numpad)(\d)$/.exec(e.code), padOf = p => this.livePad(p);
+      if (digit) this.quiz.typeDigit(+digit[2], padOf);
+      else if (e.code === 'Backspace') this.quiz.backspace(padOf);
+      else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.quiz.submitKeyboard(padOf);
+      if (digit || e.code === 'Backspace' || e.code === 'Tab') e.preventDefault();
+      return;
+    }
     if (e.code === 'Tab') {
       e.preventDefault();
       this.setMode(this.mode === 'race' ? 'battle' : 'race');
@@ -370,6 +416,7 @@ export class Game {
   setMode(mode) {
     if (mode === this.mode || (mode === 'race' && !this.race.tracks.length)) return;
     this.mode = mode;
+    this.weapons.clear();
     this.destruction.restoreAll();   // races never see damage, and a battle starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
@@ -395,6 +442,7 @@ export class Game {
   toGrid() {
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
+    this.weapons.clear();
     this.powerups.reset();
     this.players.forEach((p, k) => {
       if (p.tank) p.tank.remove(this.scene);
@@ -450,7 +498,10 @@ export class Game {
       }
       if (r.finishTimer != null) r.finishTimer -= dt;
       const allIn = this.players.every(p => p.race.finished != null);
-      if (allIn || (r.finishTimer != null && r.finishTimer <= 0)) r.state = 'done';
+      if (allIn || (r.finishTimer != null && r.finishTimer <= 0)) {
+        r.state = 'done';
+        this.openQuiz();
+      }
       // catch-up: the further behind the leader, the bigger the boost
       const at = new Map(this.players.map(p => [p, p.tank ? r.metres(p, p.tank.x, p.tank.y) : 0]));
       const lead = Math.max(...at.values());
@@ -472,12 +523,38 @@ export class Game {
     return this.input.pads.get(p.padId) || this.fakePads.find(f => f.id === p.padId);
   }
 
+  // a player's pad if it is still there (a controller can be unplugged)
+  livePad(p) {
+    const pad = this.pad(p);
+    return pad && pad.connected !== false ? pad : null;
+  }
+
+  // ------------------------------------------------------------------ math break
+
+  // after a race: everyone at a controller or keyboard (not demo bots) answers questions and shops
+  openQuiz() {
+    const people = this.players.filter(p => !p.padId.startsWith('demo'));
+    if (!people.length) return;
+    this.quiz = new Quiz(people, this.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy });
+  }
+
+  updateQuiz(dt) {
+    const padOf = p => this.livePad(p);
+    this.quiz.update(dt, padOf);
+    if (this.quiz.finished(padOf)) {
+      this.quiz = null;
+      sound.join();
+    }
+  }
+
   handleJoins() {
+    const lobby = this.mode === 'race' && (this.race.state === 'lobby' || this.race.state === 'done');
     for (const pad of this.input.pads.values()) {
       this.handleMenu(pad);
       const p = this.players.find(q => q.padId === pad.id);
       if (!p && pad.pressed.has('a')) this.join(pad.id);
       else if (p && pad.pressed.has('b')) this.leave(p);
+      else if (p && lobby && pad.pressed.has('special')) this.rename(p);
     }
   }
 
@@ -548,7 +625,15 @@ export class Game {
       return;
     }
     this.time += dt;
+    this.dt = dt;
     this.input.poll();
+    if (this.quiz) {   // the game holds still during the math break
+      this.updateQuiz(dt);
+      this.updateParticles(dt);
+      this.updateCamera(dt);
+      this.updateEngines(true);
+      return;
+    }
     this.updateDemoPads(dt);
     this.handleJoins();
     this.updateRace(dt);
@@ -626,6 +711,7 @@ export class Game {
         t.clicked = true;
       }
       if (!pad.held.has('fire')) t.clicked = false;
+      if (!t.sinking) this.weapons.control(t, pad, held);
     }
     if (this.mode === 'race' && this.race.state === 'racing') {
       for (const [t, type] of this.powerups.update(dt, this.time, tanks, t => t.player.boost)) this.powerUp(t, type);
@@ -651,6 +737,7 @@ export class Game {
       }
     }
     this.updateBullets(dt);
+    this.weapons.update(dt);
     this.destruction.update(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
@@ -744,10 +831,25 @@ export class Game {
     this.pad(t.player)?.rumble(0.3, 0.5, 120);
   }
 
-  hitTank(t, by) {
+  // what special weapons can hurt (weapons.js): live tanks; zombies in co-op
+  targets() {
+    return this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
+  }
+
+  // may a weapon fired by tank `by` hurt target o
+  foe(by, o) {
+    return o !== by;
+  }
+
+  damage(o, dmg, by) {
+    if (o instanceof Tank) this.hitTank(o, by, dmg);
+  }
+
+  hitTank(t, by, dmg = 1) {
+    if (!t.alive) return;   // already destroyed by another part of the same blast
     this.burst(t.x, t.y, 10, [255, 220, 150], 12, 0.3, 1.2);
     if (t.invuln > 0 || t.shield > 0) return;
-    t.hp--;
+    t.hp = Math.max(0, t.hp - dmg);
     t.flash = 0.1;
     t.invuln = HIT_INVULN;
     this.pad(t.player)?.rumble(0.6, 0.8, 200);
@@ -903,7 +1005,8 @@ export class Game {
 
   frame(now) {
     const gap = now - this.last;
-    const dt = Math.min(0.05, gap / 1000);
+    // the first frame's timestamp can be a little before start() finished: never a negative step
+    const dt = Math.min(0.05, Math.max(0, gap / 1000));
     this.last = now;
     const t0 = performance.now();
     this.update(dt);
