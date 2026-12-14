@@ -127,6 +127,9 @@ class Engine {
 }
 
 export const sound = {
+  unlock,
+  // false until the browser lets audio play: it needs a click, tap or key press first (a controller isn't enough)
+  ready() { return !!ctx && ctx.state === 'running'; },
   // a new engine voice, or null until the browser lets audio play (after the first tap, click or key)
   engine() { return ctx && ctx.state === 'running' ? new Engine() : null; },
   shot() { burst(0.18, 2400, 0.25); thump(0.12, 160, 0.3); },
@@ -135,6 +138,7 @@ export const sound = {
   boom() { burst(0.9, 1200, 0.6, 0.7); thump(0.6, 90, 0.6); },
   join() { thump(0.15, 440, 0.2); },
   collapse() { burst(1.6, 500, 0.7, 0.6); thump(1.2, 70, 0.7); },
+  gate() { tone(0.09, 1320, 1320, 0.07, 'triangle'); tone(0.12, 1760, 1760, 0.06, 'triangle', 0.06); },
   tick() { tone(0.06, 900, 900, 0.08, 'square'); },
   good() { [523, 659, 784].forEach((f, i) => tone(0.25, f, f, 0.15, 'triangle', i * 0.08)); },
   bad() { tone(0.3, 220, 140, 0.15, 'square'); },

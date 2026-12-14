@@ -2,11 +2,13 @@
 // Collision uses signed distance fields (positive = free, negative = inside an obstacle) precomputed by
 // tools/build_collision.py into data/collision.png, so circles slide smoothly along walls at any angle.
 
+import { fetchRetry, loadImage } from './load.js';
+
 export const GRID_RES = 0.5;   // metres per collision cell
 
 export async function loadMap(base) {
   const [data, img] = await Promise.all([
-    fetch(base + 'map.json').then(r => r.json()),
+    fetchRetry(base + 'map.json').then(r => r.json()),
     loadImage(base + 'collision.png'),
   ]);
   const n = img.width;
@@ -34,15 +36,6 @@ export async function loadMap(base) {
     shot: new Field(shot, n),
     water: new Field(water, n),   // positive on land; a tank whose centre goes below 0 falls in
   };
-}
-
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('ni mogoče naložiti ' + url));
-    img.src = url;
-  });
 }
 
 // cells a circle of radius r can drive to from (x, y) without touching walls or water (closed courtyards and

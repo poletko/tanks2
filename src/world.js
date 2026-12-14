@@ -2,6 +2,7 @@
 // with the orthophoto on their roofs.
 import * as THREE from '../vendor/three.module.js';
 import { facadeTexture, facadeMaterial, BAY, MODERN_FROM, MODERN_STYLES, CASTLE_STYLE } from './facades.js';
+import { loadImage } from './load.js';
 
 const SUN = new THREE.Vector2(0.45, -0.89);   // toward the sun: south-south-east, as in the orthophoto
 const RUN_TURN = 0.45;   // radians: edges meeting at less than this form one wall, windows spaced along all of it
@@ -49,7 +50,8 @@ function guessHeight(b, i) {
 // heights: the editor's {building id: metres}. Returns what the editor needs to change the world later.
 export async function buildWorld(scene, map, renderer, heights) {
   const S = map.size;
-  const ortho = await new THREE.TextureLoader().loadAsync('data/ortho.jpg');
+  const ortho = new THREE.Texture(await loadImage('data/ortho.jpg'));
+  ortho.needsUpdate = true;
   ortho.colorSpace = THREE.SRGBColorSpace;
   ortho.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 

@@ -48,13 +48,14 @@ def free_port():
 
 
 CORRECTIONS = os.path.join(tempfile.mkdtemp(prefix='tank-corrections-'), 'corrections.json')
+CUSTOM_TRACKS = os.path.join(os.path.dirname(CORRECTIONS), 'custom_tracks.json')
 
 
 def serve(port):
     """the game's own server (tools/server.py), saving editor corrections to a temporary file"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import server
-    srv = server.make_server(port, CORRECTIONS, quiet=True)
+    srv = server.make_server(port, CORRECTIONS, quiet=True, tracks=CUSTOM_TRACKS)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -362,7 +363,7 @@ async def shop(args, base, cdp_port):
 
     # a race ends: the math break opens and holds the game
     await page.eval("""(() => { const g = window.game, p = g.players[0];
-      g.startRace(); g.race.state = 'racing'; p.race.finished = 61; })()""")
+      g.quizClock = 600; g.startRace(); g.race.state = 'racing'; p.race.finished = 61; })()""")
     await step_until(page, '!!g.quiz')
     await page.wait_for('!document.querySelector("#quiz").hidden && document.querySelectorAll(".qcard").length === 1')
     answer = lambda: page.eval('window.game.quiz.slots[0].answer')
@@ -445,10 +446,14 @@ async def shop(args, base, cdp_port):
       // shooter at x; targets 20 m and 22.5 m east (side by side), 30 m east, 45 m east
       [[0, 0], [20, 0], [22.5, 0], [45, 0]].forEach(([dx, dy], i) => {
         Object.assign(ts[i], { x: x + dx, y: y + dy, angle: 0, turret: 0, invuln: 0, hp: 3 }); });
-      window.__reset = () => g.players.forEach((p, i) => { const t = p.tank;
+      // shells the demo bots fired before they were stopped would otherwise hit the targets now and then
+      window.__reset = () => { for (const b of g.bullets) g.scene.remove(b.mesh); g.bullets = []; g.weapons.clear(); }
+      const place = () => g.players.forEach((p, i) => { const t = p.tank;
         if (!t || !t.alive) { g.spawn(p); }
         const k = [[0, 0], [20, 0], [22.5, 0], [45, 0]][i];
-        Object.assign(p.tank, { x: x + k[0], y: y + k[1], angle: 0, turret: 0, invuln: 0, hp: 3, shield: 0 }); });
+        Object.assign(p.tank, { x: x + k[0], y: y + k[1], angle: 0, turret: 0, invuln: 0, hp: 3, shield: 0, sinking: 0 }); });
+      const clear = window.__reset;
+      window.__reset = () => { clear(); place(); };
       window.__step = s => { for (let i = 0; i < s * 60; i++) { g.update(1 / 60); g.players.forEach(p => p.respawn = 99); } };
       window.__hp = () => g.players.map(p => p.tank && p.tank.alive ? p.tank.hp : 0);
       const bank = g.bank, me = g.players[0].name;
@@ -532,7 +537,7 @@ async def coop(args, base, cdp_port):
                hp: g.players.map(p => p.tank && p.tank.hp), out: g.players.map(p => !!p.out) }; })()""")
     print(f"coop: {r['players']} tanks, camera {r['metres']:.0f} m in 20 s, {r['spawned']} zombies trickled in "
           f"({r['onscreen']} on screen), hp {r['hp']}")
-    assert r['state'] == 'play' and r['players'] == 2 and 60 < r['metres'] < 120, r
+    assert r['state'] == 'play' and r['players'] == 2 and 100 < r['metres'] < 130, r
     assert 6 <= r['spawned'] <= 12 and r['onscreen'] == 0, r
 
     # shells: a zombie 12 m in front of the first tank, the second tank beyond it: three shells kill the zombie,
@@ -623,6 +628,96 @@ async def coop(args, base, cdp_port):
     r = await page.eval("""(() => { const g = window.game; return [g.mode, g.players.map(p => p.tank && p.tank.maxHp), g.coop.zombies.length]; })()""")
     print(f"coop: Tab -> {r}")
     assert r[0] == 'battle' and r[1] == [3, 3] and r[2] == 0, r
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
+def saved_tracks(check, seconds=15):
+    """data the track editor saved, once check(tracks) holds (saving is delayed and can be slow under load)"""
+    end = time.time() + seconds
+    while True:
+        try:
+            tracks = json.load(open(CUSTOM_TRACKS))['tracks']
+        except (OSError, ValueError):
+            tracks = {}
+        if check(tracks) or time.time() > end:
+            return tracks
+        time.sleep(0.2)
+
+
+async def tracks(args, base, cdp_port):
+    """checkpoint gates in a race, and the track editor (tool 4 of the F2 editor)"""
+    page = await open_page(cdp_port, base + '?race=1&demo=1')
+    r = await page.eval("""(() => { const g = window.game, p = g.players[0];
+      g.abortRace(); g.selectTrack(0); g.startRace();
+      const passed = [], orig = g.gatePassed.bind(g);
+      g.gatePassed = (q, cp) => { passed.push(cp); orig(q, cp); };
+      for (let i = 0; i < 60 * 3; i++) g.update(1 / 60);   // the countdown
+      const next = g.gates.next[0], lit = !!next && next.bar.visible;
+      const at = lit ? [next.bar.position.x, next.bar.position.y] : null;
+      const want = g.race.track.pts[g.race.track.checkpoints[p.race.next]];
+      for (let i = 0; i < 60 * 15; i++) g.update(1 / 60);
+      g.gatePassed = orig;
+      return { gates: g.gates.group.children.length, lit, at, want, passed, next: p.race.next }; })()""")
+    off = ((r['at'][0] - r['want'][0]) ** 2 + (r['at'][1] - r['want'][1]) ** 2) ** 0.5 if r['at'] else 99
+    print(f"gates: {r['gates']} meshes, next gate lit {r['lit']} ({off:.1f} m from its checkpoint), "
+          f"{len(r['passed'])} driven through in 15 s")
+    assert r['lit'] and off < 3 and len(r['passed']) >= 3 and r['passed'][:3] == sorted(r['passed'][:3]), r
+    if args.shots:
+        await page.advance(0.3)
+        await page.shot(os.path.join(args.shots, 'gates.png'))
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+    # the track editor: drag a control point, hide the track, back to the automatic line
+    page = await open_page(cdp_port, base)
+    await page.wait_for('window.game.editor.available')
+    await page.press('F2', 'F2', 113)
+    await page.wait_for('window.game.editor.active')
+    await page.press('Digit4', '4')
+    await page.wait_for("window.game.editor.tool === 'track' && window.game.editor.ctrl")
+    name, n0, len0 = await page.eval('(() => { const t = window.game.editor.trackObj; '
+                                     'return [t.auto.name, window.game.editor.ctrl.length, t.length]; })()')
+    # centre the camera on control point 1 and drag it 4 m sideways
+    px, py = await page.eval("""(() => { const e = window.game.editor, g = window.game, p = e.ctrl[1];
+      g.cam.x = p[0]; g.cam.y = p[1]; g.cam.view = 120; g.applyCamera(); g.camera.updateMatrixWorld(); return p; })()""")
+    sx, sy = await page.eval(f'window.game.editor.screen({px}, {py})')
+    tx, ty = await page.eval(f'window.game.editor.screen({px + 4}, {py})')
+    await page.mouse(sx, sy, 'left', 'mousePressed')
+    for k in range(1, 6):
+        await page.mouse(sx + (tx - sx) * k / 5, sy + (ty - sy) * k / 5, 'left', 'mouseMoved')
+    await page.mouse(tx, ty, 'left', 'mouseReleased')
+    saved = saved_tracks(lambda t: name in t)
+    moved = saved.get(name, {}).get('ctrl', [None, None])[1]
+    print(f"track editor: {name}, {n0} control points, point 1 dragged to {moved} (from {px:.1f}, {py:.1f})")
+    assert moved and abs(moved[0] - (px + 4)) < 0.5 and abs(moved[1] - py) < 0.5, saved
+    edited = await page.eval('(() => { const t = window.game.editor.trackObj; '
+                             'return [t.edited, t.n, t.checkpoints.length, t.corners.length, t.length]; })()')
+    assert edited[0] and edited[1] > 100 and edited[2] == -(-edited[1] // 25), edited
+    # a click on the line between two points adds one; a right click on it removes it again
+    # the middle of a segment on screen, away from every control point
+    mx, my = await page.eval("""(() => { const e = window.game.editor, n = e.ctrl.length;
+      for (let i = 0; i < n; i++) {
+        const a = e.ctrl[i], b = e.ctrl[(i + 1) % n], [x, y] = e.screen((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        if (x > 50 && y > 150 && x < innerWidth - 50 && y < innerHeight - 50 && e.pointAt(x, y) < 0 && e.segmentAt(x, y) === i)
+          return [x, y];
+      } })()""")
+    await page.mouse(mx, my)
+    await page.wait_for(f'window.game.editor.ctrl.length === {n0 + 1}')
+    await page.mouse(mx, my, 'right')
+    await page.wait_for(f'window.game.editor.ctrl.length === {n0}')
+    await page.press('KeyH', 'h')
+    assert saved_tracks(lambda t: t.get(name, {}).get('hidden')).get(name, {}).get('hidden'), 'not saved as hidden'
+    await page.press('KeyR', 'r')
+    await page.press('KeyH', 'h')
+    saved = saved_tracks(lambda t: name not in t)
+    back = await page.eval('window.game.editor.trackObj.length')
+    print(f"track editor: hidden, then back to the automatic line ({back} m, was {len0} m), saved {saved}")
+    assert name not in saved and back == len0, saved
+    if args.shots:
+        await page.shot(os.path.join(args.shots, 'track-editor.png'))
+    await page.press('F2', 'F2', 113)
+    await page.wait_for('!window.game.editor.active')
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -780,8 +875,9 @@ async def run(args, base, cdp_port):
         await page.eval(f"window.__pad = {{ axes: [{-nx}, {ny}, 0, 0], buttons: {{}} }}")   # stick y is down
         await page.wait_for('window.game.splashes >= 1', timeout=30)
         await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
-        await page.wait_for('window.game.players[0].tank.alive && !window.game.players[0].tank.sinking '
-                            '&& window.game.players[0].tank.invuln > 0', timeout=30)
+        # sinking and the respawn delay, stepped directly (a busy machine can drop to a frame a second)
+        await step_until(page, 'window.game.players[0].tank.alive && !window.game.players[0].tank.sinking '
+                               '&& window.game.players[0].tank.invuln > 0', 10)
         back = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
           return [t.x, t.y, g.map.water.at(t.x, t.y), g.map.tank.at(t.x, t.y)]; })()""")
         d = ((back[0] - x) ** 2 + (back[1] - y) ** 2) ** 0.5
@@ -794,8 +890,8 @@ async def run(args, base, cdp_port):
     if want('races'):
         # 6. races: a bot drives one lap of every track (simulated at 60 Hz without drawing)
         page = await open_page(cdp_port, base + '?race=1&demo=1&laps=1')
-        n = await page.eval('window.game.race.tracks.length')
-        assert n == 10, f'{n} tracks'
+        n = await page.eval('window.game.race.tracks.length')   # hidden ones (track editor) left out
+        assert await page.eval('window.game.race.all.length') == 10, 'tracks.json should hold 10 tracks'
         times = []
         for k in range(n):
             r = await page.eval(f"""(() => {{ const g = window.game, p = g.players[0];
@@ -840,8 +936,8 @@ async def run(args, base, cdp_port):
           return out; })()""")
         print(f"ammo: {r['first4']} shells in 4 s, {r['shots']} in 12 s with fire held; "
               f"catch-up {r['gap']:.0f} m behind: boost {r['boostB']:.2f} (leader {r['boostA']:.2f})")
-        # 5 shells, then one every 5 s (at 5 s and 10 s), unless a bounced shell destroyed the leader
-        assert r['first4'] == 5 and 7 <= r['shots'] <= 8, r
+        # 5 shells, then one every 3 s (at 3, 6, 9 and 12 s), unless a bounced shell destroyed the leader
+        assert r['first4'] == 6 and 8 <= r['shots'] <= 10, r
         assert r['boostA'] == 0 and r['boostB'] > 0.8 and r['gap'] > 150, r
         if args.shots:
             await page.eval('window.game.abortRace(); window.game.selectTrack(0)')
@@ -859,12 +955,16 @@ async def run(args, base, cdp_port):
     if want('coop'):
         await coop(args, base, cdp_port)
 
+    if want('tracks'):
+        await tracks(args, base, cdp_port)
+
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
-    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop', 'coop'],
+    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop', 'coop',
+                                       'tracks'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     args = ap.parse_args()
     if args.shots:

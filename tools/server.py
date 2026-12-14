@@ -4,10 +4,11 @@
 Serves the project folder and adds:
     GET  /api/ping          -> {"ok": true}; the game shows the editor only when this answers
     POST /api/corrections   -> writes the JSON body to data/corrections.json (atomically)
+    POST /api/tracks        -> writes the JSON body to data/custom_tracks.json (the track editor's changes)
 
 It listens on 127.0.0.1 only, since it writes files.
 
-    python3 tools/server.py [--port 8000] [--corrections PATH]
+    python3 tools/server.py [--port 8000] [--corrections PATH] [--tracks PATH]
 """
 import argparse
 import functools
@@ -21,6 +22,7 @@ MAX_BODY = 5 * 2 ** 20
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     corrections = os.path.join(ROOT, 'data', 'corrections.json')
+    tracks = os.path.join(ROOT, 'data', 'custom_tracks.json')
     quiet = False
 
     def end_headers(self):
@@ -45,26 +47,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        if self.path != '/api/corrections':
+        if self.path not in ('/api/corrections', '/api/tracks'):
             return self.reply(404, {'error': 'not found'})
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0 or length > MAX_BODY:
             return self.reply(400, {'error': 'bad length'})
         try:
             data = json.loads(self.rfile.read(length))
-            assert isinstance(data, dict) and isinstance(data.get('areas', []), list) \
-                and isinstance(data.get('heights', {}), dict)
+            assert isinstance(data, dict)
+            if self.path == '/api/tracks':
+                assert isinstance(data.get('tracks', {}), dict)
+            else:
+                assert isinstance(data.get('areas', []), list) and isinstance(data.get('heights', {}), dict)
         except (ValueError, AssertionError):
             return self.reply(400, {'error': 'bad json'})
-        tmp = self.corrections + '.tmp'
+        target = self.tracks if self.path == '/api/tracks' else self.corrections
+        tmp = target + '.tmp'
         with open(tmp, 'w') as f:
-            json.dump(data, f, indent=1)
-        os.replace(tmp, self.corrections)
+            json.dump(data, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, target)
         return self.reply(200, {'ok': True})
 
 
-def make_server(port, corrections=None, quiet=False):
-    cls = type('H', (Handler,), {'quiet': quiet, **({'corrections': corrections} if corrections else {})})
+def make_server(port, corrections=None, quiet=False, tracks=None):
+    extra = {**({'corrections': corrections} if corrections else {}), **({'tracks': tracks} if tracks else {})}
+    cls = type('H', (Handler,), {'quiet': quiet, **extra})
     handler = functools.partial(cls, directory=ROOT)
     return http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
 
@@ -73,8 +80,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--port', type=int, default=8000)
     ap.add_argument('--corrections', help='where to save editor corrections (default data/corrections.json)')
+    ap.add_argument('--tracks', help="where to save the track editor's changes (default data/custom_tracks.json)")
     args = ap.parse_args()
-    srv = make_server(args.port, args.corrections)
+    srv = make_server(args.port, args.corrections, tracks=args.tracks)
     print(f'Igra: http://localhost:{args.port}  (urejevalnik: F2)')
     try:
         srv.serve_forever()

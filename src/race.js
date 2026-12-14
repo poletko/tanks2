@@ -3,6 +3,8 @@
 // start line) has been driven past in order, so cutting through other streets doesn't pay.
 import * as THREE from '../vendor/three.module.js';
 import { Z } from './world.js';
+import { fetchRetry } from './load.js';
+import { buildTrack } from './tracks.js';
 
 export const LAPS = 3;
 export const COUNTDOWN = 3;
@@ -10,9 +12,14 @@ export const FINISH_WAIT = 25;   // seconds the others get after the winner cros
 const GRID_GAP = 6;       // metres between grid rows
 const MID_GAP = 45;       // metres between the markings along a straight
 
-export async function loadTracks() {
-  const data = await fetch('data/tracks.json').then(r => (r.ok ? r.json() : { tracks: [] }), () => ({ tracks: [] }));
-  return data.tracks.map((t, i) => {
+// every track: the automatic ones from data/tracks.json with the track editor's changes from
+// data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
+export async function loadTracks(map) {
+  const none = () => ({ tracks: [] });
+  const data = await fetchRetry('data/tracks.json').then(r => (r.ok ? r.json() : none()), none);
+  const custom = await fetchRetry('data/custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+  const edits = custom.tracks || {};
+  return data.tracks.map(t => {
     const pts = t.pts, n = pts.length;
     // unit direction of travel at every point
     const dir = pts.map((p, k) => {
@@ -20,7 +27,12 @@ export async function loadTracks() {
       const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1;
       return [dx / m, dy / m];
     });
-    return { ...t, number: i + 1, n, dir, step: data.step };
+    const auto = { ...t, n, dir, step: data.step };
+    const e = edits[t.name] || {};
+    const track = e.ctrl && e.ctrl.length >= 3 && map ? buildTrack(auto, e.ctrl, map, data.step) : { ...auto };
+    track.auto = auto;
+    track.hidden = !!e.hidden;
+    return track;
   });
 }
 
@@ -141,7 +153,9 @@ export class TrackMarks {
 // State of a race on one track. Players carry their progress in p.race.
 export class Race {
   constructor(tracks, laps = LAPS) {
-    this.tracks = tracks;
+    this.all = tracks;      // including hidden ones (track editor)
+    this.tracks = [];
+    this.refresh();
     this.laps = laps;
     this.index = 0;
     this.state = 'lobby';   // lobby -> countdown -> racing -> done
@@ -151,6 +165,15 @@ export class Race {
 
   get track() {
     return this.tracks[this.index];
+  }
+
+  // the tracks to race on: every one not hidden, numbered; keeps the selected track where it can
+  refresh() {
+    const current = this.track;
+    this.tracks = this.all.filter(t => !t.hidden);
+    this.tracks.forEach((t, i) => { t.number = i + 1; });
+    const i = this.tracks.indexOf(current);
+    this.index = i >= 0 ? i : Math.min(this.index || 0, Math.max(0, this.tracks.length - 1));
   }
 
   // grid spot k behind the start line, two abreast where the street is wide enough: [x, y, angle]
@@ -215,5 +238,98 @@ export class Race {
   // for the standings: finished by time, the rest by distance covered
   distance(p, x, y) {
     return p.race.finished != null ? 1e9 - p.race.finished : this.metres(p, x, y);
+  }
+}
+
+// Checkpoints shown as gates across the road: a faint bar with a post at each side for every checkpoint after the
+// start line, and each player's next gate brighter, pulsing in their colour. Game.updateRace flashes a gate as
+// someone drives through it.
+const GATE_HALF = 7;        // at most this many metres either side of the centreline
+const GATE_BAR = 0.5;       // bar thickness, metres
+
+export class Gates {
+  constructor(scene, renderOrder, glow) {
+    this.scene = scene;
+    this.renderOrder = renderOrder;
+    this.glow = glow;
+    this.group = new THREE.Group();
+    this.next = [];          // per player: { bar, posts }
+    scene.add(this.group);
+  }
+
+  // the gate across checkpoint cp: centre, angle of the bar, half width
+  gate(cp) {
+    const t = this.track, [x, y] = t.pts[cp], [dx, dy] = t.dir[cp];
+    return { x, y, angle: Math.atan2(dy, dx) + Math.PI / 2, half: Math.min(GATE_HALF, Math.max(2.5, t.clear[cp])),
+             nx: -dy, ny: dx };
+  }
+
+  show(track) {
+    for (const m of this.group.children) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.group.clear();
+    this.next = [];
+    this.track = track;
+    if (!track) return;
+    const cps = track.checkpoints.slice(1), geo = new THREE.PlaneGeometry(1, 1);
+    const bars = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }), cps.length);
+    const posts = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({
+      map: this.glow, color: 0xfff2c0, transparent: true, opacity: 0.8, depthWrite: false,
+      blending: THREE.AdditiveBlending }), cps.length * 2);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+    cps.forEach((cp, k) => {
+      const g = this.gate(cp);
+      q.setFromAxisAngle(zAxis, g.angle);
+      m.compose(new THREE.Vector3(g.x, g.y, Z.marks), q, new THREE.Vector3(g.half * 2, GATE_BAR, 1));
+      bars.setMatrixAt(k, m);
+      for (const [j, s] of [[0, 1], [1, -1]]) {
+        m.compose(new THREE.Vector3(g.x + g.nx * g.half * s, g.y + g.ny * g.half * s, Z.marks), q, new THREE.Vector3(1.6, 1.6, 1));
+        posts.setMatrixAt(k * 2 + j, m);
+      }
+    });
+    for (const mesh of [bars, posts]) {
+      mesh.renderOrder = this.renderOrder;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+    }
+  }
+
+  // players: [{ cp, color }] (cp null: none); time: seconds, for the pulse
+  update(players, time) {
+    if (!this.track) return;
+    while (this.next.length < players.length) {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      // the bar in the player's own colour (normal blending, so it stays pink or red on light paving too)
+      const bar = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+      const posts = [0, 1].map(() => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map: this.glow, transparent: true, depthWrite: false })));
+      for (const o of [bar, ...posts]) o.renderOrder = this.renderOrder + 0.1;
+      this.group.add(bar, ...posts);
+      this.next.push({ bar, posts });
+    }
+    this.next.forEach((n, i) => {
+      const p = players[i], on = p && p.cp != null;
+      n.bar.visible = n.posts[0].visible = n.posts[1].visible = on;
+      if (!on) return;
+      const g = this.gate(p.cp), pulse = 0.65 + 0.35 * Math.sin(time * 6 + i);
+      const [r, gr, b] = p.color.map(v => v / 255);
+      // several players heading for the same gate: their bars sit side by side along the road
+      const shift = (i - (players.length - 1) / 2) * 0.9;
+      const bx = g.x - g.ny * shift, by = g.y + g.nx * shift;
+      n.bar.position.set(bx, by, Z.marks + 0.005);
+      n.bar.rotation.z = g.angle;
+      n.bar.scale.set(g.half * 2, GATE_BAR * 3.5, 1);
+      n.bar.material.color.setRGB(r, gr, b);
+      n.bar.material.opacity = 0.55 + 0.4 * pulse;
+      n.posts.forEach((post, j) => {
+        const s = j ? -1 : 1;
+        post.position.set(g.x + g.nx * g.half * s, g.y + g.ny * g.half * s, Z.marks + 0.006);
+        post.scale.setScalar(5.5 * pulse);
+        post.material.color.setRGB(r, gr, b);
+      });
+    });
   }
 }

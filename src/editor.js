@@ -4,17 +4,23 @@
 import * as THREE from '../vendor/three.module.js';
 import { pointInPolygon, polygonBounds } from './map.js';
 import { heightSource, setBuildingHeight } from './world.js';
+import { buildTrack, simplify } from './tracks.js';
 
 const TOOLS = [
   ['block', 'Zaprto', '1'],
   ['open', 'Odprto', '2'],
   ['height', 'Višina', '3'],
+  ['track', 'Proge', '4'],
 ];
 const HELP = {
   block: 'Klik: točka · dvoklik ali Enter: zaključi · Backspace: zadnja točka · Esc: prekliči · desni klik na območje: izbriši',
   open: 'Klik: točka · dvoklik ali Enter: zaključi · Backspace: zadnja točka · Esc: prekliči · desni klik na območje: izbriši',
   height: 'Klik na stavbo: izberi · + / −: višina za 1 m (Shift: 0,5 m) · 0: samodejna višina',
+  track: 'Povleci točko: premakni · klik na črto: nova točka · desni klik na točko: izbriši · ' +
+         'Page Up/Down: druga proga · H: skrij/pokaži · R: samodejna proga · rdeče: tank tam ne more',
 };
+const GRAB = 12;          // px: how close to a point or the line a click must be
+const TRACK_CLEAR = 1.4;  // metres of clearance below which the line is drawn red (a tank is 1.05 m in radius)
 const COLORS = { block: [230, 60, 50], open: [60, 200, 90] };
 const VIEW_RANGE = [20, 1024];
 const SAVE_DELAY = 400;   // ms
@@ -28,6 +34,9 @@ export class Editor {
     this.draft = [];          // points of the area being drawn
     this.mouse = null;        // [screen x, screen y]
     this.selected = -1;       // building index (height tool)
+    this.trackIndex = 0;      // track tool: index into game.race.all, its control points, the one being dragged
+    this.ctrl = null;
+    this.drag = -1;
     this.keys = new Set();
     this.pan = null;
     this.status = '';
@@ -67,6 +76,8 @@ export class Editor {
     document.body.classList.toggle('editing', this.active);
     this.draft = [];
     this.selected = -1;
+    if (this.active && this.tool === 'track') this.openTrack(this.trackIndex);
+    if (!this.active) this.closeTrack();
     if (this.active) this.renderBar();
   }
 
@@ -114,6 +125,7 @@ export class Editor {
     this.keys.add(e.code);
     const tool = TOOLS.find(t => t[2] === e.key);
     if (tool) this.setTool(tool[0]);
+    else if (this.tool === 'track') this.trackKey(e);
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.finish();
     else if (e.code === 'Escape') this.draft = [];
     else if (e.code === 'Backspace') { e.preventDefault(); this.draft.pop(); }
@@ -126,9 +138,14 @@ export class Editor {
   }
 
   setTool(tool) {
+    if (this.tool === 'track' && tool !== 'track') this.closeTrack();
     this.tool = tool;
     this.draft = [];
     this.selected = -1;
+    if (tool === 'track') {
+      const i = this.game.race.all.indexOf(this.game.race.track);
+      this.openTrack(i >= 0 ? i : this.trackIndex);
+    }
     this.renderBar();
   }
 
@@ -140,6 +157,10 @@ export class Editor {
       return;
     }
     if (e.button !== 0) return;
+    if (this.tool === 'track') {
+      this.trackDown(e.clientX, e.clientY);
+      return;
+    }
     if (this.tool === 'height') {
       this.selected = this.pickBuilding(e.clientX, e.clientY);
       this.renderBar();
@@ -156,6 +177,11 @@ export class Editor {
 
   onMove(e) {
     this.mouse = [e.clientX, e.clientY];
+    if (this.drag >= 0) {
+      const p = this.ground(e.clientX, e.clientY);
+      if (p) this.ctrl[this.drag] = [+p[0].toFixed(2), +p[1].toFixed(2)];
+      return;
+    }
     if (!this.pan) return;
     const dx = e.clientX - this.pan.x, dy = e.clientY - this.pan.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) this.pan.moved = true;
@@ -168,9 +194,18 @@ export class Editor {
   }
 
   onUp(e) {
+    if (e.button === 0 && this.drag >= 0) {
+      this.drag = -1;
+      this.applyTrack();
+      return;
+    }
     if (e.button !== 2 || !this.pan) return;
     const clicked = !this.pan.moved;
     this.pan = null;
+    if (clicked && this.tool === 'track') {
+      this.trackDelete(e.clientX, e.clientY);
+      return;
+    }
     if (!clicked || this.tool === 'height') return;
     const p = this.ground(e.clientX, e.clientY);
     const i = p ? this.areaAt(p[0], p[1]) : -1;
@@ -245,10 +280,181 @@ export class Editor {
     if (el) el.textContent = text;
   }
 
+  // ------------------------------------------------------------------ tracks
+
+  get trackObj() {
+    return this.game.race.all[this.trackIndex];
+  }
+
+  // start editing track i: its control points (from an earlier edit, or the automatic line simplified), and
+  // its markings shown on the ground
+  openTrack(i) {
+    const all = this.game.race.all;
+    if (!all.length) return;
+    this.trackIndex = ((i % all.length) + all.length) % all.length;
+    const t = this.trackObj;
+    this.ctrl = (t.ctrl || simplify(t.pts)).map(p => [...p]);
+    this.drag = -1;
+    this.game.showTrack(t);
+    this.renderBar();
+  }
+
+  // back to what the game shows outside the editor
+  closeTrack() {
+    this.drag = -1;
+    const g = this.game;
+    g.race.refresh();
+    // the track may have changed under a race (or the co-op route): start it again from the lobby
+    if (g.mode === 'race' || g.mode === 'coop') {
+      g.abortRace();
+      g.selectTrack(g.race.index);
+    } else {
+      g.showTrack(null);
+    }
+  }
+
+  // index of the control point near the screen point, or -1
+  pointAt(sx, sy) {
+    let best = -1, bd = GRAB;
+    this.ctrl.forEach((p, i) => {
+      const [x, y] = this.screen(...p), d = Math.hypot(x - sx, y - sy);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+
+  // the segment (from point i to i + 1) near the screen point, or -1
+  segmentAt(sx, sy) {
+    let best = -1, bd = GRAB;
+    const n = this.ctrl.length;
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = this.screen(...this.ctrl[i]), [bx, by] = this.screen(...this.ctrl[(i + 1) % n]);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / L2));
+      const d = Math.hypot(ax + dx * t - sx, ay + dy * t - sy);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  trackDown(sx, sy) {
+    if (!this.ctrl) return;
+    const i = this.pointAt(sx, sy);
+    if (i >= 0) {
+      this.drag = i;
+      return;
+    }
+    const s = this.segmentAt(sx, sy), p = this.ground(sx, sy);
+    if (s < 0 || !p) return;
+    this.ctrl.splice(s + 1, 0, [+p[0].toFixed(2), +p[1].toFixed(2)]);
+    this.drag = s + 1;
+  }
+
+  trackDelete(sx, sy) {
+    const i = this.pointAt(sx, sy);
+    if (i < 0 || this.ctrl.length <= 3) return;
+    this.ctrl.splice(i, 1);
+    this.applyTrack();
+  }
+
+  trackKey(e) {
+    if (e.code === 'PageDown' || e.code === 'BracketRight') this.openTrack(this.trackIndex + 1);
+    else if (e.code === 'PageUp' || e.code === 'BracketLeft') this.openTrack(this.trackIndex - 1);
+    else if (e.code === 'KeyH') {
+      this.trackObj.hidden = !this.trackObj.hidden;
+      this.saveTracks();
+      this.renderBar();
+    } else if (e.code === 'KeyR') {   // back to the automatic line
+      const t = this.trackObj, auto = t.auto;
+      for (const k of Object.keys(t)) if (!['auto', 'hidden', 'number'].includes(k)) delete t[k];
+      Object.assign(t, auto);
+      this.openTrack(this.trackIndex);
+      this.saveTracks();
+    }
+  }
+
+  // rebuild the track from the control points (same object, so the race keeps it) and save
+  applyTrack() {
+    const t = this.trackObj, g = this.game;
+    const built = buildTrack(t.auto, this.ctrl.map(p => [...p]), g.map, t.auto.step);
+    Object.assign(t, built, { auto: t.auto, hidden: t.hidden, number: t.number });
+    g.showTrack(t);
+    this.saveTracks();
+    this.renderBar();
+  }
+
+  saveTracks() {
+    const tracks = {};
+    for (const t of this.game.race.all) {
+      if (!t.edited && !t.hidden) continue;
+      tracks[t.auto.name] = { ...(t.edited ? { ctrl: t.ctrl } : {}), ...(t.hidden ? { hidden: true } : {}) };
+    }
+    this.setStatus('Shranjujem …');
+    clearTimeout(this.trackTimer);
+    this.trackTimer = setTimeout(() => {
+      fetch('api/tracks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ version: 1, tracks }) })
+        .then(r => this.setStatus(r.ok ? 'Shranjeno ✓' : 'Napaka pri shranjevanju (znova zaženi ./run.sh)'),
+              () => this.setStatus('Napaka pri shranjevanju (ali strežnik teče?)'));
+    }, SAVE_DELAY);
+  }
+
+  drawTrack() {
+    const t = this.trackObj, ctx = this.ctx;
+    if (!t || !this.ctrl) return;
+    // the line as the game builds it: red where a tank can't get through
+    ctx.lineWidth = 4;
+    for (let i = 0; i < t.n; i++) {
+      const a = t.pts[i], b = t.pts[(i + 1) % t.n], [ax, ay] = this.screen(...a), [bx, by] = this.screen(...b);
+      ctx.strokeStyle = Math.min(t.clear[i], t.clear[(i + 1) % t.n]) < TRACK_CLEAR ? '#ff3b30' : 'rgba(80, 200, 255, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    // direction arrows every 40 m
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 10; i < t.n; i += 20) {
+      const [x, y] = this.screen(...t.pts[i]), [qx, qy] = this.screen(...t.pts[(i + 1) % t.n]);
+      const a = Math.atan2(qy - y, qx - x);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7);
+      ctx.lineTo(x + Math.cos(a + 2.5) * 6, y + Math.sin(a + 2.5) * 6);
+      ctx.lineTo(x + Math.cos(a - 2.5) * 6, y + Math.sin(a - 2.5) * 6);
+      ctx.fill();
+    }
+    // control points (the dragged line follows the mouse straight away)
+    ctx.setLineDash(this.drag >= 0 ? [5, 4] : []);
+    ctx.strokeStyle = 'rgba(255, 230, 120, 0.8)';
+    ctx.lineWidth = 1.5;
+    this.path(this.ctrl, true);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const hover = this.mouse ? this.pointAt(...this.mouse) : -1;
+    this.ctrl.forEach((p, i) => {
+      const [x, y] = this.screen(...p);
+      ctx.fillStyle = i === 0 ? '#ffffff' : i === hover || i === this.drag ? '#ffe678' : '#ffb020';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (i === 0) ctx.rect(x - 6, y - 6, 12, 12);   // the start
+      else ctx.arc(x, y, i === hover ? 7 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
   // ------------------------------------------------------------------ drawing
 
   renderBar() {
     let info = HELP[this.tool];
+    if (this.tool === 'track' && this.trackObj) {
+      const t = this.trackObj, all = this.game.race.all;
+      const bad = t.clear.filter(c => c < TRACK_CLEAR).length;
+      info = `Proga ${this.trackIndex + 1}/${all.length}: <b>${t.auto.name}</b> · ${t.length} m` +
+             (t.edited ? ' · urejena' : ' · samodejna') + (t.hidden ? ' · <b>skrita</b>' : '') +
+             (bad ? ` · <span style="color:#ff6b5b">${bad * t.step} m pretesno</span>` : '') + '<br>' + info;
+    }
     if (this.tool === 'height' && this.selected >= 0) {
       const [, h, src] = this.selectedInfo();
       info = `Izbrana stavba: <b>${h.toFixed(1)} m</b> (${src}) · ` + info;
@@ -313,6 +519,7 @@ export class Editor {
         ctx.fill();
       }
     }
+    if (this.tool === 'track') this.drawTrack();
     if (this.tool === 'height') {
       const hoverB = this.mouse ? this.pickBuilding(...this.mouse) : -1;
       for (const [i, color, width] of [[hoverB, 'rgba(255,255,255,0.7)', 1.5], [this.selected, '#ffd84a', 2.5]]) {

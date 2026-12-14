@@ -9,17 +9,17 @@ import { Z } from './world.js';
 
 export const COOP_VIEW = 105;     // shorter screen side in metres: close enough to see tanks, far enough for side streets
 export const COOP_HP = 5;
-const SPEED_START = 3.5;          // camera speed along the route, m/s (tanks drive 24)
-const SPEED_MAX = 7;
-const SPEED_GROW = 0.012;         // m/s gained per second
-const SMOOTH = 25;                // metres of route averaged for the camera, so it rounds corners
+const SPEED_START = 5.5;          // camera speed along the route, m/s (tanks drive 24)
+const SPEED_MAX = 10;
+const SPEED_GROW = 0.015;         // m/s gained per second
+const SMOOTH = 40;                // metres of route averaged (weighted) for the camera, so it glides round corners
 const SPAWN_START = 2.4;          // seconds between zombies at the start ...
 const SPAWN_MIN = 0.7;            // ... down to this
 const SPAWN_RAMP = 240;           // seconds to get there
 const SPAWN_AHEAD = 0.6;          // share of zombies coming from the front
 const MAX_ZOMBIES = 40;
 const ZOMBIE_R = 0.9;
-const ZOMBIE_SIZE = 3.0;
+const ZOMBIE_SIZE = 3.3;
 const ZOMBIE_SPEED = 6;           // m/s; some are faster
 const ZOMBIE_HP = 3;
 const ZOMBIE_BITE = 1.0;          // seconds between bites
@@ -44,47 +44,131 @@ export function splatTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-// top-down zombie, facing +x: shoulders in a ragged shirt, arms reaching forward, a green head; dark outlines so
-// it reads against the orthophoto
+// Zombies seen from above, facing +x, drawn at 128 px: shoes stepping out behind, a torn shirt over hunched
+// shoulders, arms reaching forward with clawed hands, a balding grey-green head with a few hair tufts, and soft
+// shading with a dark outline so they read against the orthophoto. Several kinds (shirt, skin, hair, build), each
+// with WALK_FRAMES frames of a shuffling walk.
+const WALK_FRAMES = 4;
+const KINDS = [
+  { shirt: '#6d3a86', skin: '#9bc77a', hair: '#2b241c', build: 1.0 },
+  { shirt: '#a3412c', skin: '#a6c98b', hair: '#5a3a1e', build: 1.0 },
+  { shirt: '#3b5f99', skin: '#8fbf86', hair: null, build: 1.15 },          // big and bald
+  { shirt: '#c4b48a', skin: '#b3c98f', hair: '#c9a24a', build: 0.9, long: true },   // long hair
+  { shirt: '#2e7d6d', skin: '#94b97c', hair: '#1c1c1c', build: 0.95 },
+  { shirt: '#8a8f96', skin: '#a9c48a', hair: '#7a7a7a', build: 1.05, tie: true },   // in an office shirt and tie
+];
+
 function zombieTextures() {
-  const shirts = ['#7a3b8f', '#a8452f', '#3f69a8', '#a88a2f', '#2f8a7a'];
-  return shirts.map(shirt => [0, 1].map(frame => {
+  return KINDS.map(k => Array.from({ length: WALK_FRAMES }, (_, f) => {
     const c = document.createElement('canvas');
-    c.width = c.height = 64;
+    c.width = c.height = 128;
     const g = c.getContext('2d');
-    const skin = '#93e05a', line = '#16200f';
-    const sway = frame ? 5 : -5;
-    g.lineCap = 'round';
-    for (const [side, dx] of [[-1, sway], [1, -sway]]) {   // arms: outline, then skin
-      for (const [w, col] of [[11, line], [7, skin]]) {
+    g.translate(52, 64);   // the arms reach further forward than the back goes
+    g.scale(k.build * 1.4, k.build * 1.4);
+    const step = Math.sin(f / WALK_FRAMES * Math.PI * 2);   // -1..1
+    const line = '#14190f';
+    g.lineJoin = g.lineCap = 'round';
+    const blob = (fill, draw, w = 4) => {
+      g.beginPath();
+      draw();
+      g.fillStyle = fill;
+      g.fill();
+      g.lineWidth = w;
+      g.strokeStyle = line;
+      g.stroke();
+    };
+    // shoes, stepping
+    for (const side of [-1, 1]) {
+      const fx = -18 + side * step * 9;
+      blob('#2a2420', () => g.ellipse(fx, side * 11, 9, 6, 0, 0, Math.PI * 2), 3);
+    }
+    // arms reaching forward, swaying with the steps; outline first, then sleeve, then skin
+    for (const side of [-1, 1]) {
+      const reach = 40 - side * step * 6, y0 = side * 22, y1 = side * 15 + side * step * 2;
+      for (const [w, col] of [[17, line], [12, k.shirt]]) {
         g.strokeStyle = col;
         g.lineWidth = w;
         g.beginPath();
-        g.moveTo(28, 32 + side * 14);
-        g.lineTo(54 + dx, 32 + side * 11);
+        g.moveTo(-6, y0);
+        g.lineTo(reach * 0.45, y0 * 0.85);
+        g.stroke();
+      }
+      for (const [w, col] of [[13, line], [9, k.skin]]) {
+        g.strokeStyle = col;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(reach * 0.4, y0 * 0.85);
+        g.lineTo(reach, y1);
+        g.stroke();
+      }
+      g.strokeStyle = line;   // clawed fingers
+      g.lineWidth = 2.5;
+      for (const d of [-4, 0, 4]) {
+        g.beginPath();
+        g.moveTo(reach + 3, y1 + d * 0.8);
+        g.lineTo(reach + 10, y1 + d * 1.3);
         g.stroke();
       }
     }
-    g.lineWidth = 3;
-    g.strokeStyle = line;
-    g.fillStyle = shirt;   // shoulders
+    // hunched shoulders and back, with shading from the upper left (the sun on the orthophoto)
+    blob(k.shirt, () => g.ellipse(-8, 0, 21, 30, 0, 0, Math.PI * 2), 4.5);
+    const shade = g.createRadialGradient(-14, -10, 4, -8, 0, 32);
+    shade.addColorStop(0, 'rgba(255,255,255,0.22)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.35)');
+    g.fillStyle = shade;
     g.beginPath();
-    g.ellipse(26, 32, 12, 20, 0, 0, Math.PI * 2);
+    g.ellipse(-8, 0, 21, 30, 0, 0, Math.PI * 2);
     g.fill();
-    g.stroke();
-    g.fillStyle = 'rgba(0,0,0,0.35)';   // tears in the shirt
-    g.fillRect(19, 18, 4, 7);
-    g.fillRect(22, 42, 6, 4);
-    g.fillStyle = skin;   // head
+    g.fillStyle = 'rgba(0,0,0,0.45)';   // rips, with skin showing
+    for (const [x, y, w, h] of [[-20, -18, 7, 9], [-14, 14, 9, 6], [-2, -24, 5, 6]]) {
+      g.beginPath();
+      g.ellipse(x, y, w / 2, h / 2, 0.4, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = k.skin;
     g.beginPath();
-    g.arc(32, 32, 10, 0, Math.PI * 2);
+    g.ellipse(-20, -18, 2, 3, 0.4, 0, Math.PI * 2);
     g.fill();
-    g.stroke();
-    g.fillStyle = '#d0201a';   // eyes, looking ahead
-    g.fillRect(37, 27, 3, 3);
-    g.fillRect(37, 34, 3, 3);
+    if (k.tie) {
+      g.fillStyle = '#7a1414';
+      g.beginPath();
+      g.moveTo(4, -3); g.lineTo(14, 0); g.lineTo(4, 3);
+      g.fill();
+    }
+    if (k.long) {   // long hair over the shoulders
+      blob(k.hair, () => g.ellipse(-8, 0, 14, 17, 0, 0, Math.PI * 2), 3);
+    }
+    // head, slightly forward and bobbing
+    const hx = 4 + step * 1.5;
+    blob(k.skin, () => g.arc(hx, 0, 14, 0, Math.PI * 2), 4);
+    const hs = g.createRadialGradient(hx - 5, -5, 2, hx, 0, 15);
+    hs.addColorStop(0, 'rgba(255,255,255,0.3)');
+    hs.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = hs;
+    g.beginPath();
+    g.arc(hx, 0, 14, 0, Math.PI * 2);
+    g.fill();
+    if (k.hair) {   // tufts of hair at the back of the head
+      g.fillStyle = k.hair;
+      for (const [x, y, r] of [[-7, -6, 6], [-8, 5, 5], [-3, 9, 4], [-2, -10, 4]]) {
+        g.beginPath();
+        g.arc(hx + x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.fillStyle = '#5e7a4a';   // a wound on the scalp
+    g.beginPath();
+    g.ellipse(hx + 2, -6, 3, 2, 0.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ff3b2a';   // glowing eyes looking ahead
+    for (const ey of [-5, 5]) {
+      g.beginPath();
+      g.arc(hx + 10, ey, 2.4, 0, Math.PI * 2);
+      g.fill();
+    }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
     return t;
   }));
 }
@@ -114,21 +198,22 @@ export class Coop {
     this.outPads = new Set();
   }
 
-  // a point on the route, d metres along it (wrapping around the loop)
+  // a point on the route, d metres along it (wrapping around the loop), interpolated between the samples
   at(d) {
-    const r = this.route, L = r.n * r.step;
-    const i = Math.floor((((d % L) + L) % L) / r.step);
-    return r.pts[i];
+    const r = this.route, L = r.n * r.step, u = (((d % L) + L) % L) / r.step;
+    const i = Math.floor(u) % r.n, k = u - Math.floor(u), a = r.pts[i], b = r.pts[(i + 1) % r.n];
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   }
 
-  // camera centre: the route averaged over SMOOTH metres around d
+  // camera centre: the route around d averaged with a tent weight over SMOOTH metres either side; it moves
+  // continuously with d (no steps from sample to sample) and cuts corners gently
   centre(d = this.d) {
     let x = 0, y = 0, n = 0;
-    for (let k = -SMOOTH; k <= SMOOTH; k += 2.5) {
-      const p = this.at(d + k);
-      x += p[0];
-      y += p[1];
-      n++;
+    for (let k = -SMOOTH; k <= SMOOTH; k += 1) {
+      const w = SMOOTH + 1 - Math.abs(k), p = this.at(d + k);
+      x += p[0] * w;
+      y += p[1] * w;
+      n += w;
     }
     return [x / n, y / n];
   }
@@ -293,7 +378,7 @@ export class Coop {
         z.stuck = 0;
       }
       z.angle = a;
-      z.walk += moved * 0.6;
+      z.walk += moved * 1.6;
     }
     // keep zombies from piling into one spot
     const zs = this.zombies;
@@ -312,7 +397,7 @@ export class Coop {
     for (const z of this.zombies) {
       z.mesh.position.set(z.x, z.y, Z.body);
       z.mesh.rotation.z = z.angle;
-      z.mesh.material.map = z.look[Math.floor(z.walk) % 2];
+      z.mesh.material.map = z.look[Math.floor(z.walk) % WALK_FRAMES];
       z.mesh.material.color.setRGB(z.flash > 0 ? 3 : 1, z.flash > 0 ? 3 : 1, z.flash > 0 ? 3 : 1);
     }
   }

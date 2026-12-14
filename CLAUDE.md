@@ -15,7 +15,12 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   stone, arched windows and battlements on a parapet above its roof.
 - `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
   `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
-- `src/race.js`: tracks from `data/tracks.json`, their ground markings (`TrackMarks`), laps and checkpoints (`Race`).
+- `src/race.js`: tracks from `data/tracks.json` with the track editor's changes, their ground markings (`TrackMarks`),
+  checkpoint gates (`Gates`: each player's next one lit in their colour), laps and checkpoints (`Race`; `race.all`
+  includes tracks hidden in the editor, `race.tracks` doesn't).
+- `src/tracks.js`: edited tracks: control points (`ctrl`) -> points, clearance, corners, checkpoints (`buildTrack`, as
+  `build_tracks.py`); saved in `data/custom_tracks.json` by track name (`{ctrl}` or `{hidden: true}`).
+- `src/load.js`: data loads with retries (headless Chrome sometimes aborts the first image request at startup).
   `game.mode` is 'battle', 'race' or 'coop' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
 - `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
@@ -25,7 +30,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
 - `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
-- `src/quiz.js`: the math break after a race (`Quiz`, drawn by `QuizView` as HTML over the game): questions as in
+- `src/quiz.js`: the math break every `QUIZ_INTERVAL` (600 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
   `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, then the shop. While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine, mortar (hold to aim), tesla, laser;
@@ -35,11 +40,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, interval `SPAWN_START` ->
   `SPAWN_MIN`), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
-- `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Block/open areas and building
+- `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Tool 4 edits race tracks (POST `/api/tracks`). Block/open areas and building
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
   `collision.png`, so refetching OSM keeps them.
-- `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections`.
+- `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks`.
 - `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus.
 - `src/sprites.js`: tank sprites drawn on canvas (port of `make_tank_sprites`). `src/audio.js`: synthesised sounds, and an `Engine`
@@ -63,6 +68,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
   it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon; in co-op it
   checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart.
+  `tracks`: checkpoint gates light up and flash, and the track editor drags, adds and removes points, hides and resets
+  (saving to a temp file, never to `data/custom_tracks.json`).
   `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
 
 ## Conventions

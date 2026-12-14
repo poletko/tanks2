@@ -48,6 +48,13 @@
   #editbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 52px);
              width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
              font-size: 20px; cursor: pointer; }
+  #shopbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 104px);
+             width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
+             font-size: 20px; cursor: pointer; }
+  body.editing #shopbtn { display: none; }
+  #soundhint { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+               padding: 6px 14px; border-radius: 10px; background: var(--shade); font-size: 13px; color: #ffd27a; pointer-events: none; }
+  #soundhint[hidden] { display: none; }
   #editlayer { position: fixed; inset: 0; width: 100%; height: 100%; display: none; cursor: crosshair; touch-action: none; }
   #editbar { position: fixed; top: 10px; left: 10px; max-width: calc(100% - 140px); display: none; padding: 10px 12px;
              border-radius: 12px; background: var(--shade); font-size: 13px; font-weight: 500; }
@@ -117,6 +124,8 @@
 <canvas id="editlayer"></canvas>
 <div id="editbar"></div>
 <button id="editbtn" hidden title="Urejevalnik (F2)" aria-label="Urejevalnik">✎</button>
+<button id="shopbtn" title="Matematični odmor in trgovina (M)" aria-label="Trgovina">🛒</button>
+<div id="soundhint" hidden>🔇 Zvok se vklopi ob kliku, dotiku ali pritisku tipke.</div>
 <button id="fullscreen" title="Celozaslonski način" aria-label="Celozaslonski način">⛶</button>
 <div id="credit"></div>
 <div id="fps"></div>

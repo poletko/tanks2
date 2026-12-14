@@ -1,4 +1,4 @@
-// The math break after a race, as in Tank Arena (../game): every player answers questions of their own on two
+// The math break every 10 minutes of play (Game.checkQuiz), as in Tank Arena (../game): every player answers questions of their own on two
 // digit wheels (2nd grade: adding and subtracting within 30, and word problems). A right answer earns
 // COINS_PER_ANSWER coins, every MISTAKES_PER_COIN wrong tries cost one. After QUIZ_QUESTIONS right answers the
 // shop below the question opens: buy items, answer another question for more coins, or finish.

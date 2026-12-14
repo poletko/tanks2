@@ -1,13 +1,14 @@
 // Tromostovje tanks: top-down local multiplayer on the real Ljubljana old town.
 // Tuning follows Tank Arena at 10 Arena pixels per metre (a tank is 4 m across).
 import * as THREE from '../vendor/three.module.js';
+import { fetchRetry } from './load.js';
 import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.js';
 import { Input } from './input.js';
 import { makeTankTextures, makeGlowTexture, makeScorchTexture } from './sprites.js';
 import { sound } from './audio.js';
 import { buildWorld, updateFieldTexture, Z } from './world.js';
 import { Editor } from './editor.js';
-import { loadTracks, Race, TrackMarks, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
+import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
 import { PowerUps, POWERUPS } from './powerups.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { Bank } from './bank.js';
@@ -28,7 +29,7 @@ const BULLET_LIFE = 4.0;
 const BULLET_BOUNCES = 1;
 const FIRE_COOLDOWN = 0.35;
 const AMMO_MAX = 5;           // shells a tank carries
-const AMMO_TIME = 5.0;        // seconds to get one back
+const AMMO_TIME = 3.0;        // seconds to get one back
 // Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
 // truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
 // metres behind. That keeps the pack together.
@@ -56,7 +57,8 @@ const SPAWN_RADIUS = 140;
 const SHADOW_OFFSET = [-0.35 * TANK_SCALE, -0.45 * TANK_SCALE];
 const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
-const FOV = 40;                // vertical field of view: how strongly walls lean out toward the screen edges
+const FOV = 40;
+const QUIZ_INTERVAL = 600;     // seconds of play between math breaks (quiz.js)                // vertical field of view: how strongly walls lean out toward the screen edges
 
 // the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
 export const PLAYER_COLORS = [
@@ -235,14 +237,15 @@ export class Game {
     this.mode = 'battle';   // or 'race', 'coop'
     this.tankR = TANK_R;
     this.bank = new Bank();
-    this.quiz = null;       // the math break after a race (quiz.js), while it is on
+    this.quiz = null;       // the math break (quiz.js), while it is on
+    this.quizClock = 0;     // seconds played since the last one
     this.dt = 0;
   }
 
   async start() {
     this.map = await loadMap('data/');
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
-    this.corrections = await fetch('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+    this.corrections = await fetchRetry('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
     this.corrections.heights = this.corrections.heights || {};
     for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
@@ -259,6 +262,8 @@ export class Game {
     this.editor = new Editor(this);
     this.destruction = new Destruction(this);
     this.weapons = new Weapons(this);
+    const shopBtn = document.getElementById('shopbtn');
+    if (shopBtn) shopBtn.addEventListener('click', () => { shopBtn.blur(); this.openShop(); });
     this.coop = new Coop(this);
 
     const glow = makeGlowTexture();
@@ -272,8 +277,9 @@ export class Game {
     this.glow = glow;
 
     const params = new URLSearchParams(location.search);
-    this.race = new Race(await loadTracks(), +params.get('laps') || LAPS);
+    this.race = new Race(await loadTracks(this.map), +params.get('laps') || LAPS);
     this.marks = new TrackMarks(this.scene, L.marks);
+    this.gates = new Gates(this.scene, L.marks, glow);
     this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
     addEventListener('keydown', e => this.onKey(e));
     if (params.has('race') && this.race.tracks.length) {
@@ -435,12 +441,15 @@ export class Game {
     if (e.code === 'Tab') {
       e.preventDefault();
       this.nextMode();
+    } else if (e.code === 'KeyM' && this.mode === 'battle') {
+      this.openShop();
     } else if (this.mode !== 'battle') {
       const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
       if (digit) this.selectTrack((+digit[2] + 9) % 10);
       else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
       else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
       else if (e.code === 'Escape') this.abortRace();
+      else if (e.code === 'KeyM') this.openShop();
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         if (this.mode === 'race') this.startRace();
         else this.startCoop();
@@ -459,7 +468,23 @@ export class Game {
       if (this.mode === 'race') this.startRace();
       else this.startCoop();
     }
-    if (pr.has('back')) this.abortRace();
+    if (pr.has('back')) {   // between games: the math break and shop; during one: abort it
+      if (!this.shopAllowed()) this.abortRace();
+      else this.openShop();
+    }
+  }
+
+  // the math break and shop on request: any time but in the middle of a race or a co-op game
+  shopAllowed() {
+    if (this.mode === 'race') return this.race.state === 'lobby' || this.race.state === 'done';
+    if (this.mode === 'coop') return this.coop.state !== 'play';
+    return true;
+  }
+
+  openShop() {
+    if (this.quiz || !this.shopAllowed()) return;
+    this.openQuiz();
+    if (this.quiz) this.quizClock = 0;
   }
 
   // Y or Tab: battle -> race -> co-op -> battle
@@ -520,6 +545,7 @@ export class Game {
 
   showTrack(track) {
     this.marks.show(track);
+    this.gates.show(track);
     this.powerups.show(track, (x, y) => this.map.tank.at(x, y));
   }
 
@@ -577,7 +603,10 @@ export class Game {
     } else if (r.state === 'racing') {
       r.clock += dt;
       for (const p of this.players) {
-        if (p.tank && p.tank.alive && !p.tank.sinking && r.progress(p, p.tank.x, p.tank.y)) {
+        const before = p.race.next;
+        const done = p.tank && p.tank.alive && !p.tank.sinking && r.progress(p, p.tank.x, p.tank.y);
+        if (p.race.next !== before || done) this.gatePassed(p, r.track.checkpoints[before]);
+        if (done) {
           p.race.place = this.players.filter(q => q.race.finished != null).length;
           if (p.race.place === 1) {
             p.score++;
@@ -590,7 +619,6 @@ export class Game {
       const allIn = this.players.every(p => p.race.finished != null);
       if (allIn || (r.finishTimer != null && r.finishTimer <= 0)) {
         r.state = 'done';
-        this.openQuiz();
       }
       // catch-up: the further behind the leader, the bigger the boost
       const at = new Map(this.players.map(p => [p, p.tank ? r.metres(p, p.tank.x, p.tank.y) : 0]));
@@ -603,10 +631,21 @@ export class Game {
       }
     }
     if (r.state !== 'racing') for (const p of this.players) p.boost = 0;
+    // each player's next checkpoint, lit in their colour
+    const live = r.state === 'racing' || r.state === 'countdown';
+    this.gates.update(live ? this.players.map(p => ({
+      cp: p.race.finished == null ? r.track.checkpoints[p.race.next] : null, color: p.color })) : [], this.time);
     // standings: finished by time, the rest by distance covered
     const order = this.players.filter(p => p.race)
       .map(p => [p, p.tank ? r.distance(p, p.tank.x, p.tank.y) : -1e9]).sort((a, b) => b[1] - a[1]);
     order.forEach(([p], k) => { p.race.position = k + 1; });
+  }
+
+  // a checkpoint driven through: the gate flashes in the player's colour
+  gatePassed(p, cp) {
+    const g = this.gates.gate(cp);
+    for (let k = -1; k <= 1; k += 0.25) this.burst(g.x + g.nx * g.half * k, g.y + g.ny * g.half * k, 1, p.color, 3, 0.45, 2.2);
+    sound.gate();
   }
 
   pad(p) {
@@ -621,7 +660,19 @@ export class Game {
 
   // ------------------------------------------------------------------ math break
 
-  // after a race: everyone at a controller or keyboard (not demo bots) answers questions and shops
+  // every QUIZ_INTERVAL seconds of play, at the next calm moment: a race waits until it is over, battle and
+  // co-op stop where they are
+  checkQuiz(dt) {
+    if (!this.players.some(p => !p.padId.startsWith('demo'))) return;
+    this.quizClock += dt;
+    const racing = this.mode === 'race' && (this.race.state === 'countdown' || this.race.state === 'racing');
+    if (this.quizClock >= QUIZ_INTERVAL && !racing) {
+      this.quizClock = 0;
+      this.openQuiz();
+    }
+  }
+
+  // everyone at a controller or keyboard (not demo bots) answers questions and shops
   openQuiz() {
     const people = this.players.filter(p => !p.padId.startsWith('demo'));
     if (!people.length) return;
@@ -638,6 +689,8 @@ export class Game {
   }
 
   handleJoins() {
+    // a controller press doesn't count as a user gesture for audio in most browsers, but try anyway
+    if (!sound.ready() && [...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.size)) sound.unlock();
     const lobby = this.mode === 'race' && (this.race.state === 'lobby' || this.race.state === 'done');
     for (const pad of this.input.pads.values()) {
       this.handleMenu(pad);
@@ -724,6 +777,8 @@ export class Game {
       this.updateEngines(true);
       return;
     }
+    this.checkQuiz(dt);
+    if (this.quiz) return;
     this.updateDemoPads(dt);
     this.handleJoins();
     this.updateRace(dt);

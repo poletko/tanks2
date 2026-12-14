@@ -43,7 +43,7 @@ played as last time; in the race lobby X (F, /) switches to the next free name.
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
 - **Both:** Tab battle / race / co-op, 1–0 or Page Up/Down track, Enter start, Esc abort
 
-Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 5 seconds
+Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 3 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds.
 The camera follows everyone and zooms out as players spread, up to a limit; then the screen edge holds tanks back.
 
@@ -51,7 +51,8 @@ The camera follows everyone and zooms out as players spread, up to a limit; then
 1.5 minutes a lap; some cross themselves). Corners are painted on the ground with chevrons (amber for sharp
 ones), the straights get a faint double chevron now and then, and the start is a chequered line; the minimap
 top left shows the whole loop. A lap only counts once every checkpoint (one each 50 m) has been passed in
-order. Shells still fly; a destroyed tank comes back at its last checkpoint after 1.5 s.
+order. Every checkpoint is a faint gate across the road; each player's next gate glows in their colour, and a
+gate flashes (with a ping) as it is driven through. Shells still fly; a destroyed tank comes back at its last checkpoint after 1.5 s.
 
 - **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to twice as
   fast 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
@@ -69,7 +70,7 @@ Start or Enter plays again.
 
 ## Math break and shop
 
-After every race each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
+Every 10 minutes of play (in a race, once it is over) each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
 subtracting within 30, and word problems) on two digit wheels: stick or D-pad up/down changes the digit,
 left/right picks the digit, A submits. Keyboard players can also type the digits, Backspace and Enter.
 The game waits until everyone is done. Demo bots don't take part.
@@ -104,9 +105,12 @@ to `data/corrections.json` and applies on top of the OpenStreetMap data, so down
 | 1 Zaprto | draw an area tanks can't drive on (stairs, bollards, market stalls) |
 | 2 Odprto | draw an area tanks can drive on (a passage OSM doesn't have) |
 | 3 Višina | click a building, then + / − (Shift: 0.5 m) to change its height, 0 to go back to automatic |
+| 4 Proge | fix a race track: drag its control points (the white square is the start), click the line to add one, right-click a point to remove it; Page Up / Page Down for the other tracks, H hides a track from the game, R goes back to the automatic line. Red on the line: too narrow for a tank |
 
 Click to add points, double-click or Enter to finish, Backspace removes the last point, Esc cancels.
 Right-click an area to delete it. Drag with the right mouse button or use the arrow keys to pan; the wheel zooms.
+Track changes go to `data/custom_tracks.json`, keyed by the track's name, so rerunning `tools/build_tracks.py`
+keeps them as long as it still finds a track of that name. Leaving the editor sends a race back to its lobby.
 The editor only appears with the local server, not on a static host.
 
 ## Map data

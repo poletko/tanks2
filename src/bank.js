@@ -1,5 +1,5 @@
 // Coins and bought items per player name, kept in the browser (localStorage) so they last between visits.
-// Earned in the math break after a race (quiz.js), spent in its shop, used with the special button (weapons.js).
+// Earned in the math break every 10 minutes (quiz.js), spent in its shop, used with the special button (weapons.js).
 
 const KEY = 'tromostovje.bank';
 export const COINS_PER_ANSWER = 3;

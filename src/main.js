@@ -2,6 +2,7 @@ import { Game, PLAYER_COLORS } from './game.js';
 import { formatTime } from './race.js';
 import { QuizView } from './quiz.js';
 import { ITEMS } from './bank.js';
+import { sound } from './audio.js';
 
 const $ = sel => document.querySelector(sel);
 const showFps = new URLSearchParams(location.search).has('fps');
@@ -21,6 +22,7 @@ class Hud {
     this.lastPrompt = '';
     this.mapTrack = null;
     this.quiz = new QuizView($('#quiz'));
+    this.soundHint = $('#soundhint');
   }
 
   update(game) {
@@ -60,14 +62,14 @@ class Hud {
     } else if (!race) {
       if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji</div>`;
       else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka' +
-                    '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje';
+                    '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje · M ali Back: trgovina';
     } else {
       const tr = race.track, head = `Proga ${tr.number}/${race.tracks.length}: <b>${tr.name}</b>`;
       if (race.state === 'lobby') {
         const km = (tr.length / 1000).toFixed(2).replace('.', ',') + ' km · ' + laps(race.laps);
         prompt = game.players.length
           ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: zombiji` +
-            '<br>X, F ali /: zamenjaj ime' +
+            '<br>X, F ali /: zamenjaj ime · M ali Back: trgovina' +
             (free ? ` · ${JOIN_SMALL}` : '')
           : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: zombiji</div>` +
             `<div class="hint">${JOIN_BIG}</div>`;
@@ -95,6 +97,7 @@ class Hud {
       this.lastPrompt = prompt;
     }
     this.drawMinimap(game, race);
+    this.soundHint.hidden = sound.ready() || !game.players.length;
     this.quiz.update(game.quiz, game.bank, p => game.livePad(p), game.time);
     if (showFps && game.profile) {
       const pr = game.profile;
@@ -108,7 +111,7 @@ class Hud {
     const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: bitka` +
+        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: bitka · M ali Back: trgovina` +
           (free ? ` · ${JOIN_SMALL}` : '')
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
           `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: bitka</div><div class="hint">${JOIN_BIG}</div>` };
