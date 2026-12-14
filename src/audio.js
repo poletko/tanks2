@@ -143,5 +143,8 @@ export const sound = {
   mortar() { thump(0.35, 140, 0.55); burst(0.3, 1500, 0.25); },
   zap() { tone(0.35, 120, 90, 0.18, 'sawtooth'); burst(0.3, 5000, 0.25, 3); },
   laser() { tone(0.35, 1800, 250, 0.15, 'sawtooth'); },
+  groan() { tone(0.7, 150, 80, 0.12, 'sawtooth'); burst(0.5, 400, 0.08, 2); },
+  splat() { burst(0.3, 900, 0.35, 0.8); thump(0.2, 90, 0.3); },
+  splatSmall() { burst(0.12, 1200, 0.15); },
   splash() { burst(0.7, 700, 0.45, 0.5); thump(0.35, 120, 0.3); },
 };

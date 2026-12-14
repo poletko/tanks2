@@ -34,14 +34,14 @@ played as last time; in the race lobby X (F, /) switches to the next free name.
 | X / LT | use the selected special weapon (hold for the mortar's range); in the race lobby: next name |
 | LB | next special weapon |
 | B | leave |
-| Y | switch battle / race |
-| LB / RB | previous / next track (race) |
-| Start | start the race |
-| Back | abort the race |
+| Y | switch battle / race / co-op |
+| LB / RB | previous / next track (race) or route (co-op) |
+| Start | start the race or co-op game |
+| Back | abort the race or co-op game |
 
 - **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
-- **Both:** Tab battle / race, 1–0 or Page Up/Down track, Enter start, Esc abort the race
+- **Both:** Tab battle / race / co-op, 1–0 or Page Up/Down track, Enter start, Esc abort
 
 Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 5 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds.
@@ -59,6 +59,14 @@ order. Shells still fly; a destroyed tank comes back at its last checkpoint afte
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
 
+**Co-op (ZOMBIJI):** everyone together against zombies. The camera leads slowly along a route through the city
+(one of the race tracks, round and round, a little faster as time goes on), close enough that there is room to
+take a side street. Zombies trickle in one at a time, ahead of the camera and behind it, and go for the nearest
+tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 3 hits (each hit slows it), and
+there's no friendly fire. The screen edge holds tanks in: a tank it pushes into a wall, left behind in a dead
+end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out.
+Start or Enter plays again.
+
 ## Math break and shop
 
 After every race each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
@@ -71,7 +79,8 @@ The game waits until everyone is done. Demo bots don't take part.
 - After 3 right answers the **shop** under the question opens: buy weapons and power-ups, answer another
   question for more coins (B leaves it for the shop), or NAPREJ to finish.
 - Coins and bought items belong to the player's name and are kept in the browser (localStorage), so they last
-  between visits. An item lasts until it is used, in any mode.
+  between visits. An item lasts until it is used, in any mode
+  (in co-op the weapons hurt only zombies).
 
 | Item | Price | Uses | What it does |
 |---|---|---|---|

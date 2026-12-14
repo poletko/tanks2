@@ -501,6 +501,121 @@ async def shop(args, base, cdp_port):
     await page.ws.close()
 
 
+async def coop(args, base, cdp_port):
+    """10. co-op: the camera leads along the route, zombies trickle in off screen, shells (not tanks) kill them,
+    the screen edge crushes a tank left behind a wall, and the game ends when everyone is out"""
+    page = await open_page(cdp_port, base + '?demo=0')
+    modes = []
+    for _ in range(3):
+        await page.press('Tab', 'Tab', 9)
+        modes.append(await page.eval('window.game.mode'))
+    print(f"modes: Tab -> {' -> '.join(modes)}")
+    assert modes == ['race', 'coop', 'battle'], modes
+    await page.ws.close()
+
+    page = await open_page(cdp_port, base + '?coop=1')
+    await tap(page, 'Space', ' ', 32)
+    await pad_press(page, [0])
+    await page.press('Enter', 'Enter', 13)
+    r = await page.eval("""(() => { const g = window.game, c = g.coop;
+      // every zombie appears off screen
+      const add = c.addZombie.bind(c); window.__onscreen = 0;
+      c.addZombie = (x, y) => { const [x0, y0, x1, y1] = c.bounds(); if (x > x0 && x < x1 && y > y0 && y < y1) window.__onscreen++; return add(x, y); };
+      g.updateDemoPads = () => {};
+      const d0 = c.d; let worst = 99;
+      for (let i = 0; i < 60 * 20; i++) {
+        // the tanks keep up: parked at the camera's centre, out of the zombies' reach
+        for (const p of g.players) if (p.tank && p.tank.alive) { const [x, y] = g.coop.spawnSpot(0); p.tank.x = x; p.tank.y = y; p.tank.invuln = 9; }
+        g.update(1 / 60);
+      }
+      return { state: c.state, players: g.players.length, metres: c.d - d0, spawned: c.spawned, onscreen: window.__onscreen,
+               hp: g.players.map(p => p.tank && p.tank.hp), out: g.players.map(p => !!p.out) }; })()""")
+    print(f"coop: {r['players']} tanks, camera {r['metres']:.0f} m in 20 s, {r['spawned']} zombies trickled in "
+          f"({r['onscreen']} on screen), hp {r['hp']}")
+    assert r['state'] == 'play' and r['players'] == 2 and 60 < r['metres'] < 120, r
+    assert 6 <= r['spawned'] <= 12 and r['onscreen'] == 0, r
+
+    # shells: a zombie 12 m in front of the first tank, the second tank beyond it: three shells kill the zombie,
+    # none hurts the other tank; then a zombie next to a tank bites it
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, [a, b] = g.players.map(p => p.tank);
+      for (const z of c.zombies) g.scene.remove(z.mesh);
+      c.zombies = []; c.spawnTimer = 1e9;
+      const f = g.map.tank; let spot = null;
+      for (let r = 0; r < 200 && !spot; r += 2) for (let k = 0; k < 6.3 && !spot; k += 0.3) {
+        const x = c.centre()[0] + Math.cos(k) * r, y = c.centre()[1] + Math.sin(k) * r;
+        let ok = true; for (let d = 0; d <= 25 && ok; d++) ok = f.at(x + d, y) > 3 && g.map.shot.at(x + d, y) > 2 && g.map.water.at(x + d, y) > 3;
+        if (ok) spot = [x, y]; }
+      const [x, y] = spot;
+      Object.assign(a, { x, y, turret: 0, angle: 0, ammo: 5, cooldown: 0, invuln: 0, hp: 5 });
+      Object.assign(b, { x: x + 22, y, invuln: 0, hp: 5 });
+      const z = c.addZombie(x + 12, y); z.speed = 0;
+      const pin = () => { a.x = x; a.y = y; b.x = x + 22; b.y = y; z.x = x + 12; z.y = y; };
+      const kills0 = c.kills;
+      for (let s = 0; s < 3; s++) { g.fire(a); for (let i = 0; i < 30; i++) { g.update(1 / 60); pin(); } }
+      const killed = c.kills - kills0, hpB = b.hp, score = a.player.score;
+      const z2 = c.addZombie(b.x + 1.8, b.y); z2.speed = 0; b.invuln = 0;
+      for (let i = 0; i < 20; i++) { g.update(1 / 60); b.x = x + 22; b.y = y; z2.x = b.x + 1.8; z2.y = b.y; }
+      return { killed, hpB, score, bitten: hpB - b.hp, zombies: c.zombies.length }; })()""")
+    print(f"coop: three shells -> {r['killed']} zombie killed (score {r['score']}), tank beyond it at {r['hpB']} hp; "
+          f"a zombie next to a tank bit it {r['bitten']} time(s)")
+    assert r['killed'] == 1 and r['score'] >= 1 and r['hpB'] == 5 and r['bitten'] >= 1, r
+
+    # the tesla hits zombies only
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, [a, b] = g.players.map(p => p.tank);
+      for (const z of c.zombies) g.scene.remove(z.mesh);
+      c.zombies = [];
+      b.x = a.x + 6; b.y = a.y; b.invuln = 0; const hp = b.hp;
+      const z = c.addZombie(a.x + 10, a.y); z.speed = 0;
+      g.bank.person(a.player.name).items.tesla = 1;
+      g.weapons.use(a, 'tesla');
+      return { zhp: z.hp, tank: b.hp - hp }; })()""")
+    print(f"coop: tesla -> zombie at {r['zhp']} hp, the other tank lost {r['tank']}")
+    assert r['zhp'] == 2 and r['tank'] == 0, r
+
+    # crushed: the trailing screen edge pushes a tank into a building with open ground only behind it
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, f = g.map.tank, t = g.players[1].tank;
+      const [hw, hh] = g.halfView(105), m = g.tankR + 0.5;
+      for (let y = 300; y < 900; y += 3) for (let x = 300; x < 900; x += 3) {
+        const d = f.at(x, y); if (d > -2.5 || d < -3.5) continue;
+        const [nx, ny] = f.normal(x, y); if (nx > -0.95) continue;
+        // screen's left edge (plus margin) right here; the tank just off screen to the left, on open ground
+        const tx = x - 2.5 - 3.5; if (f.at(tx, y) < 2) continue;
+        g.cam.x = x - m + hw; g.cam.y = y;
+        t.x = tx; t.y = y; t.alive = true;
+        c.holdTanks();
+        return { crushed: c.crushed, alive: t.alive, out: !!t.player.out, at: [x, y] };
+      }
+      return null; })()""")
+    print(f"coop: a tank pushed into a wall by the screen edge at {r and [round(v) for v in r['at']]} -> crushed {r and r['crushed']}, out {r and r['out']}")
+    assert r and r['crushed'] == 1 and not r['alive'] and r['out'], r
+    await step(page, 60 * 5)
+    r = await page.eval("""(() => { const g = window.game; return { out: g.players.map(p => !!p.out),
+      alive: g.players.map(p => !!(p.tank && p.tank.alive)), state: g.coop.state }; })()""")
+    print(f"coop: 5 s later {r}")
+    assert r['out'] == [False, True] and r['alive'] == [True, False], r
+
+    # the last tank destroyed: game over; Enter starts again with everyone in
+    await page.eval("""(() => { const g = window.game, t = g.players[0].tank; t.invuln = 0; t.shield = 0; g.hitTank(t, null, 9); g.update(1 / 60); })()""")
+    over = await page.eval('window.game.coop.state')
+    await page.press('Enter', 'Enter', 13)
+    r = await page.eval("""(() => { const g = window.game; return { state: g.coop.state, d: g.coop.d, zombies: g.coop.zombies.length,
+      alive: g.players.map(p => !!(p.tank && p.tank.alive) && !p.out), hp: g.players.map(p => p.tank.hp) }; })()""")
+    print(f"coop: everyone out -> {over}; Enter -> {r}")
+    # (real frames run between the key and the check, so the camera may already have moved a little)
+    assert over == 'over' and r['state'] == 'play' and r['d'] < 2 and r['alive'] == [True, True] and r['hp'] == [5, 5], r
+    if args.shots:
+        await step(page, 60 * 8)
+        await page.advance(0.3)
+        await page.shot(os.path.join(args.shots, 'coop.png'))
+    # back to battle: normal tanks again
+    await page.press('Tab', 'Tab', 9)
+    r = await page.eval("""(() => { const g = window.game; return [g.mode, g.players.map(p => p.tank && p.tank.maxHp), g.coop.zombies.length]; })()""")
+    print(f"coop: Tab -> {r}")
+    assert r[0] == 'battle' and r[1] == [3, 3] and r[2] == 0, r
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
 async def run(args, base, cdp_port):
     want = lambda name: not args.only or args.only == name
     if want('demo'):
@@ -730,12 +845,15 @@ async def run(args, base, cdp_port):
     if want('shop'):
         await shop(args, base, cdp_port)
 
+    if want('coop'):
+        await coop(args, base, cdp_port)
+
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
-    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop'],
+    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop', 'coop'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     args = ap.parse_args()
     if args.shots:

@@ -16,7 +16,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
   `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
 - `src/race.js`: tracks from `data/tracks.json`, their ground markings (`TrackMarks`), laps and checkpoints (`Race`).
-  `game.mode` is 'battle' or 'race'; a race goes lobby -> countdown -> racing -> done. While racing,
+  `game.mode` is 'battle', 'race' or 'coop' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
 - `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
 - `src/destruction.js`: destructible buildings, battle mode only (`Destruction`): hit points from volume
@@ -30,6 +30,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine, mortar (hold to aim), tesla, laser;
   power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
+- `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
+  track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
+  crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, interval `SPAWN_START` ->
+  `SPAWN_MIN`), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
+  the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
 - `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Block/open areas and building
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
@@ -56,7 +61,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
   lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
-  it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon.
+  it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon; in co-op it
+  checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart.
   `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
 
 ## Conventions

@@ -28,7 +28,8 @@ class Hud {
     const players = race ? [...game.players].sort((a, b) => a.race.position - b.race.position) : game.players;
     const bar = players.map(p => {
       const t = p.tank, alive = t && t.alive;
-      const hp = alive ? '●'.repeat(t.hp) + '○'.repeat(3 - t.hp) : `${Math.ceil(Math.max(0, p.respawn))} s`;
+      const hp = alive ? '●'.repeat(t.hp) + '○'.repeat(Math.max(0, t.maxHp - t.hp))
+        : p.out ? 'izpadel' : `${Math.ceil(Math.max(0, p.respawn))} s`;
       const [r, g, b] = p.color;
       // shells left, and the one coming back filling up
       const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(5 - t.ammo)}</span>` : '';
@@ -37,6 +38,7 @@ class Hud {
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
                     (key ? `<span class="item">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
       let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
+      if (game.mode === 'coop' && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
       if (race) {
         const pr = p.race, lap = Math.min(race.laps, Math.max(1, pr.lap + 1));
         const where = pr.finished != null ? `cilj ${formatTime(pr.finished)}` : `krog ${lap}/${race.laps}`;
@@ -53,8 +55,10 @@ class Hud {
     }
     let prompt = '', big = !game.players.length;
     const free = game.players.length < PLAYER_COLORS.length;
-    if (!race) {
-      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu</div>`;
+    if (game.mode === 'coop') {
+      ({ prompt, big } = this.coopPrompt(game, free));
+    } else if (!race) {
+      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji</div>`;
       else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka' +
                     '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje';
     } else {
@@ -62,10 +66,10 @@ class Hud {
       if (race.state === 'lobby') {
         const km = (tr.length / 1000).toFixed(2).replace('.', ',') + ' km · ' + laps(race.laps);
         prompt = game.players.length
-          ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka` +
+          ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: zombiji` +
             '<br>X, F ali /: zamenjaj ime' +
             (free ? ` · ${JOIN_SMALL}` : '')
-          : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: bitka</div>` +
+          : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: zombiji</div>` +
             `<div class="hint">${JOIN_BIG}</div>`;
       } else if (race.state === 'countdown') {
         big = true;
@@ -81,7 +85,7 @@ class Hud {
           .map((p, k) => `<div class="row">${k + 1}. ${p.name} · ${formatTime(p.race.finished)}` +
                          ` · najboljši krog ${formatTime(p.race.best)}</div>`).join('');
         prompt = `<div class="title">CILJ</div>${rows || 'Nihče ni prišel do cilja.'}` +
-                 '<div class="hint"><b>Start</b> ali <b>Enter</b>: nova dirka · LB/RB: druga proga · Y ali Tab: bitka</div>';
+                 '<div class="hint"><b>Start</b> ali <b>Enter</b>: nova dirka · LB/RB: druga proga · Y ali Tab: zombiji</div>';
       }
     }
     if (!game.input.gamepadsAvailable && big) prompt += '<div class="warn">Kontrolerji delujejo le prek https ali localhost.</div>';
@@ -99,11 +103,32 @@ class Hud {
     }
   }
 
-  // the track and every tank on it, top left
+  coopPrompt(game, free) {
+    const c = game.coop, tr = game.race.track, route = `Pot ${tr.number}/${game.race.tracks.length}: <b>${tr.name}</b>`;
+    const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
+    if (c.state === 'lobby') {
+      return { big: !game.players.length, prompt: game.players.length
+        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: bitka` +
+          (free ? ` · ${JOIN_SMALL}` : '')
+        : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
+          `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: bitka</div><div class="hint">${JOIN_BIG}</div>` };
+    }
+    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL}` : '') };
+    const rows = [...game.players].sort((a, b) => b.score - a.score)
+      .map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
+    const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;
+    return { big: true, prompt: `<div class="title">KONEC</div>Prišli ste ${Math.round(c.d)} m daleč in ` +
+      `ustavili ${stopped}.${rows}` +
+      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · LB/RB: druga pot · Y ali Tab: bitka</div>' };
+  }
+
+  // the track (or co-op route) and every tank on it, top left; zombies too
   drawMinimap(game, race) {
     const c = this.map;
-    c.hidden = !race;
-    if (!race) return;
+    const coop = game.mode === 'coop';
+    c.hidden = !race && !coop;
+    if (!race && !coop) return;
+    race = race || game.race;
     const tr = race.track, size = 170, dpr = Math.min(2, devicePixelRatio || 1);
     if (this.mapTrack !== tr) {
       this.mapTrack = tr;
@@ -127,6 +152,17 @@ class Hud {
     const [sx, sy] = P(...tr.pts[0]);
     g.fillStyle = '#fff';
     g.fillRect(sx - 4 * dpr, sy - 4 * dpr, 8 * dpr, 8 * dpr);
+    if (coop) {
+      for (const z of game.coop.zombies) {
+        const [x, y] = P(z.x, z.y);
+        g.fillStyle = '#9fd07a';
+        g.fillRect(x - 1.5 * dpr, y - 1.5 * dpr, 3 * dpr, 3 * dpr);
+      }
+      const [x0, y0, x1, y1] = game.coop.bounds(), [ax, ay] = P(x0, y1), [bx, by] = P(x1, y0);
+      g.strokeStyle = 'rgba(255, 230, 120, 0.9)';
+      g.lineWidth = 1.5 * dpr;
+      g.strokeRect(ax, ay, bx - ax, by - ay);
+    }
     for (const p of game.players) {
       if (!p.tank || !p.tank.alive) continue;
       const [x, y] = P(p.tank.x, p.tank.y);
