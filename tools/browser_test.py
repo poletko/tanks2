@@ -3,7 +3,8 @@
 
 Checks that the game loads without errors, that demo bots drive and shoot for a while without ever
 ending up inside a building, that a keyboard player can join and drive, that a (simulated) controller can
-join, drive and aim, the editor, falling into the river, and a bot lap of every race track.
+join, drive and aim, the editor, falling into the river, a bot lap of every race track, ammo and catch-up,
+and shooting a house down (and it coming back).
 Prints OK at the end, or exits with an error.
 
     python3 tools/browser_test.py [--shots DIR] [--seconds 20] [--only SECTION]

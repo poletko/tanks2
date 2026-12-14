@@ -19,6 +19,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `game.mode` is 'battle' or 'race'; a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
 - `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
+- `src/destruction.js`: destructible buildings, battle mode only (`Destruction`): hit points from volume
+  (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
+  `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
+  on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
 - `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Block/open areas and building
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
@@ -43,7 +47,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `collision.png` or the tank speed/size (its constants mirror `game.js`).
 - `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
-  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s).
+  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back.
+  `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
 
 ## Conventions
 - World units are metres, x east, y north, (0, 0) the map's SW corner. Pads report y down; the game flips it.
@@ -54,6 +59,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   last spot it was more than `TANK_R + 0.6` from the water, facing away from it.
 - Building heights: LiDAR `hl` (planned: nDMP sheets from clss.si, D96/TM km sheets E461-462 x N100-101),
   else OSM `h`, else a 12-14 m guess.
+- Destruction is never saved: it doesn't touch `corrections.json` or `collision.png`. `Game.refreshArea` applies
+  correction areas first, then rubble areas (`destruction.areas()`), to the tank field; the shell field gets rubble only.
+  `setBuildingHeight` uploads only that building's vertices (`addUpdateRange`).
 - On-screen text is Slovenian; code, comments and docs English.
 - Must work in Safari on iPad: no APIs newer than Safari 16, controllers via `navigator.getGamepads()` only.
 - Run `python3 tools/browser_test.py` after changes; it must print OK. It runs on a software renderer

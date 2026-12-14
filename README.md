@@ -4,7 +4,9 @@ A local multiplayer top-down tank game on the real centre of Ljubljana: the map 
 (25 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
 taken from OpenStreetMap. Bridges and passages through buildings are open; narrow streets a tank could
 get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then comes back on the same bank.
-Two modes: a battle, and races on ten loops through the city. On-screen text is in Slovenian.
+Two modes: a battle, and races on ten loops through the city. In a battle, buildings can be shot down: each
+takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
+after 2 minutes, and races always run through the whole city; the castle cannot be destroyed. On-screen text is in Slovenian.
 
 ## Run
 
