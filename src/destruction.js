@@ -3,7 +3,7 @@
 // every building back.
 import * as THREE from '../vendor/three.module.js';
 import { buildingHeight, setBuildingDamage, setBuildingHeight, Z } from './world.js';
-import { pointInPolygon, polygonBounds } from './map.js';
+import { pointInPolygon, GRID_RES } from './map.js';
 import { sound } from './audio.js';
 
 const HP_PER = 600;          // m3 of building per hit point
@@ -13,6 +13,7 @@ export const GROW = 0.35;    // metres a footprint is grown when opened, so no r
 export const REBUILD_TIME = 120;    // seconds after collapse before a ruin rises again
 const HIT_MARGIN = 1.0;      // metres outside a footprint an impact still counts for that building
 const CELL = 32;             // metres, lookup grid
+const REACH_SLACK = 1.0;     // metres, see offReach
 const TANK_R = 1.05;         // game.js TANK_R: a ruin waits to rise until no tank is this close to it (plus GROW)
 export const SHAKE = 1.5;           // metres of camera shake as a building comes down
 export const SHAKE_TIME = 0.6;      // seconds it takes to fade
@@ -172,10 +173,22 @@ export class Destruction {
     g.refreshArea(this.footprint(i), { reach: false });
   }
 
-  // a live tank on or next to building i's rubble (it would be shut inside if the building rose)
+  // a live tank on or next to building i's rubble, or anywhere the intact city doesn't reach (a yard it got
+  // into over rubble): it would be shut in if the building rose
   occupied(i) {
     return this.game.players.some(p => p.tank && p.tank.alive &&
-                                       this.distance(i, p.tank.x, p.tank.y) <= GROW + TANK_R);
+                                       (this.distance(i, p.tank.x, p.tank.y) <= GROW + TANK_R || this.offReach(p.tank)));
+  }
+
+  // no cell within REACH_SLACK of the tank is in game.reach (the flood fill of the city without rubble, which
+  // keeps TANK_R + 0.3 from walls, so a tank along a wall is a cell or two outside it)
+  offReach(t) {
+    const g = this.game, n = g.map.tank.n, c0 = Math.floor(t.x / GRID_RES), r0 = Math.floor(t.y / GRID_RES);
+    const k = Math.ceil(REACH_SLACK / GRID_RES);
+    for (let r = Math.max(0, r0 - k); r <= Math.min(n - 1, r0 + k); r++) {
+      for (let c = Math.max(0, c0 - k); c <= Math.min(n - 1, c0 + k); c++) if (g.reach[r * n + c]) return false;
+    }
+    return true;
   }
 
   // building i whole again. refresh: false leaves the fields to the caller (restoreAll does them at once)
@@ -234,12 +247,14 @@ export class Destruction {
 
   // the building an impact at (x, y) belongs to, or -1: the nearest within margin, ties to the lower index,
   // so the shared wall of two houses belongs to exactly one of them
-  buildingAt(x, y, margin = HIT_MARGIN) {
+  // standing: only buildings still up (a ruin next door must not swallow the hit)
+  buildingAt(x, y, margin = HIT_MARGIN, standing = false) {
     const list = this.grid.get(Math.floor(x / CELL) * 65536 + Math.floor(y / CELL));
     let best = -1, bestD = Infinity;
     for (const i of list || []) {
       const [x0, y0, x1, y1] = this.bounds[i];
       if (x < x0 - margin || x > x1 + margin || y < y0 - margin || y > y1 + margin) continue;
+      if (standing && this.state[i].phase !== 'standing') continue;
       const d = this.distance(i, x, y);
       if (d <= margin && (d < bestD || (d === bestD && i < best))) { best = i; bestD = d; }
     }
@@ -250,7 +265,7 @@ export class Destruction {
   hit(x, y) {
     const g = this.game;
     if (g.mode !== 'battle') return;
-    const i = this.buildingAt(x, y);
+    const i = this.buildingAt(x, y, HIT_MARGIN, true);
     if (i < 0) return;
     const s = this.state[i];
     if (s.max === Infinity || s.phase !== 'standing') return;

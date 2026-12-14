@@ -275,6 +275,35 @@ async def destruction(args, base, cdp_port):
     assert b == {'parked': 'ruin', 'after': 'standing'}, b
     assert c['phase'] == 'standing' and c['full'] and c['tank'] < 0 and c['areas'] == 0, c
     assert e['phase'] == 'standing' and e['areas'] == 0 and e['meshes'] == 0 and abs(e['top'] - h) < 0.01, (e, h)
+    # a ruin doesn't count for hits: with one of two terraced houses down, a hit on their shared wall goes to the other
+    await page.eval("window.game.setMode('battle')")
+    f = await page.eval("""(() => { const g = window.game, d = g.destruction, B = g.map.buildings;
+      const a = Math.min(%d, %d), b = Math.max(%d, %d);
+      const shared = B[a].o[0].find(p => B[b].o[0].some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01));
+      while (d.state[a].phase === 'standing') d.hit(shared[0], shared[1]);
+      window.__step(2);
+      const before = d.state[b].hp;
+      d.hit(shared[0], shared[1]);
+      return { ruin: d.state[a].phase, lost: before - d.state[b].hp }; })()""" % (r2['i'], r2['j'], r2['i'], r2['j']))
+    # a tank somewhere only rubble could have let it in (off the intact city's reach): the ruin waits for it
+    g = await page.eval("""(() => { const g = window.game, d = g.destruction, h = window.__house, t = g.players[0].tank;
+      const n = g.map.tank.n, R = 0.5;
+      let pocket = null;
+      for (let c = 0; c < n * n && !pocket; c += 7) {
+        const x = (c %% n + 0.5) * R, y = (Math.floor(c / n) + 0.5) * R;
+        if (!g.reach[c] && g.map.tank.at(x, y) > 2 && g.map.water.at(x, y) > 2 && Math.hypot(x - h.cx, y - h.cy) > 60) pocket = [x, y];
+      }
+      window.__down(); window.__step(2);
+      t.x = pocket[0]; t.y = pocket[1]; t.invuln = 999;
+      window.__step(121);
+      const waited = window.__whole().phase;
+      t.x = %f; t.y = %f;
+      window.__step(1);
+      return { pocket, waited, after: window.__whole().phase }; })()""" % (spot[0], spot[1]))
+    print(f"destruction: shared wall next to a ruin ({f['ruin']}) -> neighbour lost {f['lost']}; "
+          f"tank off the city's reach at {g['pocket'][0]:.0f},{g['pocket'][1]:.0f} -> {g['waited']}, back -> {g['after']}")
+    assert f == {'ruin': 'ruin', 'lost': 1}, f
+    assert g['waited'] == 'ruin' and g['after'] == 'standing', g
     assert not page.errors, page.errors
     await page.ws.close()
 
