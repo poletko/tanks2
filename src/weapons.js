@@ -356,7 +356,8 @@ export class Weapons {
   // ---------------------------------------------------------------- shared
 
   foes(owner) {
-    return this.game.targets().filter(o => o !== owner && this.game.foe(owner, o));
+    // never the one who fired, nor their next tank (a mine outlives a respawn)
+    return this.game.targets().filter(o => o !== owner && o.player !== owner.player && this.game.foe(owner, o));
   }
 
   blast(x, y, owner) {

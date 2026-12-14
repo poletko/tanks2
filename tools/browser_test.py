@@ -594,6 +594,17 @@ async def coop(args, base, cdp_port):
     print(f"coop: 5 s later {r}")
     assert r['out'] == [False, True] and r['alive'] == [True, False], r
 
+    # review fixes: an out player who leaves and joins again stays out; the river costs a hit point, no repair
+    await pad_press(page, [1])
+    await pad_press(page, [0])
+    r = await page.eval("""(() => { const g = window.game, p = g.players[1], t = g.players[0].tank;
+      const rejoined = [!!p.out, !!(p.tank && p.tank.alive)];
+      t.hp = 3; g.fallIn(t); for (let i = 0; i < 120; i++) g.update(1 / 60);
+      const back = g.players[0].tank, [x0, y0, x1, y1] = g.coop.bounds();
+      return { rejoined, hp: back.hp, alive: back.alive, onscreen: back.x > x0 && back.x < x1 && back.y > y0 && back.y < y1 }; })()""")
+    print(f"coop: out player left and rejoined -> out/alive {r['rejoined']}; river -> back at {r['hp']} hp, on screen {r['onscreen']}")
+    assert r['rejoined'] == [True, False] and r['hp'] == 2 and r['alive'] and r['onscreen'], r
+
     # the last tank destroyed: game over; Enter starts again with everyone in
     await page.eval("""(() => { const g = window.game, t = g.players[0].tank; t.invuln = 0; t.shield = 0; g.hitTank(t, null, 9); g.update(1 / 60); })()""")
     over = await page.eval('window.game.coop.state')

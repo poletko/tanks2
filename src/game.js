@@ -347,7 +347,12 @@ export class Game {
       const [x, y, a] = this.race.gridSpot(this.players.length - 1, (x, y) => this.map.tank.at(x, y));
       p.tank = new Tank(this, p, x, y, a);
     } else if (this.mode === 'coop') {
-      p.tank = this.newTank(p, ...this.coop.spawnSpot(this.players.length - 1), COOP_HP);
+      if (this.coop.state === 'play' && this.coop.outPads.has(padId)) {
+        p.out = true;
+        p.respawn = Infinity;
+      } else {
+        p.tank = this.newTank(p, ...this.coop.spawnSpot(this.players.length - 1), COOP_HP);
+      }
     } else {
       this.spawn(p);
     }
@@ -357,6 +362,10 @@ export class Game {
   leave(p) {
     if (p.tank) p.tank.remove(this.scene);
     this.players = this.players.filter(q => q !== p);
+    if (this.mode === 'coop' && this.coop.state === 'play') {
+      if (p.out) this.coop.outPads.add(p.padId);   // leaving and joining again doesn't bring a player back
+      if (!this.players.length) this.coop.enter();
+    }
   }
 
   addDemoPlayer() {
@@ -385,9 +394,15 @@ export class Game {
     let spot = p.respawnAt;   // back on the bank after the river
     p.respawnAt = null;
     if (!spot && this.mode === 'race') spot = this.race.respawnSpot(p);
-    if (!spot && this.mode === 'coop') spot = this.coop.spawnSpot(this.players.indexOf(p));
+    if (this.mode === 'coop') {   // back from the river: on screen, and no free repair
+      const [x0, y0, x1, y1] = this.coop.bounds(), m = TANK_R + 2;
+      if (spot && (spot[0] < x0 + m || spot[0] > x1 - m || spot[1] < y0 + m || spot[1] > y1 - m)) spot = null;
+      if (!spot) spot = this.coop.spawnSpot(this.players.indexOf(p));
+    }
     const [x, y, angle] = spot || this.spawnPoint();
     p.tank = new Tank(this, p, x, y, angle, this.mode === 'coop' ? COOP_HP : TANK_HP);
+    if (this.mode === 'coop' && p.keepHp) p.tank.hp = p.keepHp;
+    p.keepHp = null;
   }
 
   newTank(p, x, y, angle, hp) {
@@ -405,6 +420,11 @@ export class Game {
   onKey(e) {
     if (this.editor?.active) return;
     if (this.quiz) {   // typing an answer
+      if (e.repeat) return;   // a held key doesn't use up tries
+      if (e.code === 'Escape') {   // a way out, e.g. when a keyboard half joined by accident
+        this.quiz = null;
+        return;
+      }
       const digit = /^(Digit|Numpad)(\d)$/.exec(e.code), padOf = p => this.livePad(p);
       if (digit) this.quiz.typeDigit(+digit[2], padOf);
       else if (e.code === 'Backspace') this.quiz.backspace(padOf);
@@ -463,6 +483,9 @@ export class Game {
     const was = this.mode;
     this.mode = mode;
     this.weapons.clear();
+    for (const b of this.bullets) this.scene.remove(b.mesh);
+    this.bullets = [];
+    for (const p of this.players) p.boost = 0;
     this.destruction.restoreAll();   // races never see damage, and a battle starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
@@ -950,7 +973,7 @@ export class Game {
       t.player.respawn = RACE_RESPAWN_TIME;
     } else {
       t.player.respawn = RESPAWN_TIME;
-      if (by && by !== t) by.player.score++;
+      if (by && by.player !== t.player) by.player.score++;
       else t.player.score = Math.max(0, t.player.score - 1);
     }
     this.explode(t);
@@ -974,6 +997,14 @@ export class Game {
     t.remove(this.scene);
     const [x, y] = t.safe, [nx, ny] = this.map.water.normal(x, y);
     t.player.respawnAt = [x, y, Math.atan2(ny, nx)];
+    if (this.mode === 'coop') {   // the river costs a hit point there, and the last one puts the tank out
+      if (t.hp <= 1) {
+        t.player.out = true;
+        t.player.respawn = Infinity;
+        return;
+      }
+      t.player.keepHp = t.hp - 1;
+    }
     t.player.respawn = SPLASH_RESPAWN;
   }
 

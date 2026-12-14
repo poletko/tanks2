@@ -94,6 +94,7 @@ export class Coop {
     this.game = game;
     this.state = 'lobby';     // 'lobby' | 'play' | 'over'
     this.zombies = [];
+    this.outPads = new Set();   // controllers of players out of this game who left (they rejoin out)
     this.textures = zombieTextures();
     this.reset();
   }
@@ -110,6 +111,7 @@ export class Coop {
     this.kills = 0;
     this.spawned = 0;
     this.crushed = 0;
+    this.outPads = new Set();
   }
 
   // a point on the route, d metres along it (wrapping around the loop)
@@ -166,9 +168,10 @@ export class Coop {
     return [cx, cy, 0];
   }
 
-  // the screen in metres (the camera stops at the map's edge, so this can differ from centre())
+  // the screen in metres (the camera stops at the map's edge, so this can differ from centre(); and it zooms in
+  // to COOP_VIEW over a moment after switching modes)
   bounds() {
-    const g = this.game, [hw, hh] = g.halfView(COOP_VIEW);
+    const g = this.game, [hw, hh] = g.halfView(Math.max(COOP_VIEW, g.cam.view));
     return [g.cam.x - hw, g.cam.y - hh, g.cam.x + hw, g.cam.y + hh];
   }
 

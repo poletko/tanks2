@@ -214,9 +214,10 @@ export class Quiz {
   }
 
   // keyboard typing goes to the first keyboard player answering
+  // (a card pausing after a right answer keeps the keyboard: typing then is ignored, not sent to the next player)
   keyboardSlot(padOf) {
-    return this.active(padOf).find(s => s.mode === 'question' && s.solved <= 0 &&
-                                        ['kb1', 'kb2'].includes(padOf(s.player).kind));
+    const s = this.active(padOf).find(s => s.mode === 'question' && ['kb1', 'kb2'].includes(padOf(s.player).kind));
+    return s && s.solved <= 0 ? s : null;
   }
 
   typeDigit(d, padOf) { this.keyboardSlot(padOf)?.typeDigit(d); }
