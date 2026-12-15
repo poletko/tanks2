@@ -15,7 +15,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   stone, arched windows and battlements on a parapet above its roof.
 - `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
   `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
-- `src/race.js`: tracks from `data/tracks.json` with the track editor's changes, their ground markings (`TrackMarks`),
+- `src/race.js`: tracks from `data/tracks.json` with the track editor's changes, their markings (`TrackMarks`: amber in corners, every
+  `STRAIGHT_GAP` on straights, on the roof over a passage via `roofAt`, back on the ground once that building is down),
   checkpoint gates (`Gates`: each player's next one lit in their colour), laps and checkpoints (`Race`; `race.all`
   includes tracks hidden in the editor, `race.tracks` doesn't).
 - `src/tracks.js`: edited tracks: control points (`ctrl`) -> points, clearance, corners, checkpoints (`buildTrack`, as
@@ -24,16 +25,21 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `game.mode` is 'battle', 'race' or 'coop' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
 - `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
-- `src/destruction.js`: destructible buildings, battle mode only (`Destruction`): hit points from volume
+- `src/destruction.js`: destructible buildings, in every mode (`Destruction`): hit points from volume
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
   on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
+- `src/icons.js`: canvas icons for the shop's items: in shop tiles, player chips, and beside each tank (`Tank.icon`).
 - `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
-- `src/quiz.js`: the math break every `QUIZ_INTERVAL` (600 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
+- `src/quiz.js`: the math break every `QUIZ_INTERVAL` (480 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
   `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, then the shop. While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
-- `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine, mortar (hold to aim), tesla, laser;
+  `QUIZ_SUBJECT` ('druzba' for now, the user asked for it temporarily; 'math' to go back) switches to social studies
+  from `src/druzba.js` (5th grade textbook, pages 10-37): `makeChoice` deals from a shuffled deck shared by all players,
+  three options, up/down or keys 1-3, two tries; wrongly tried options are struck through and skipped.
+- `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
+  `MINE_FUSE`), mortar (hold to aim), tesla, laser; the cycle button picks the next one owned (`Weapons.cycle`);
   power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
 - `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
   track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
@@ -61,7 +67,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   space at both ends) by carving buildings back to `CLEAR`; only collision changes, not the 3D buildings.
 - `tools/build_tracks.py`: race loops along `data/streets.json` (OSM centrelines, written by `fetch_map.py`),
   kept where a bot lap simulated with the game's driving model takes `LAP_TIME`, scored mostly on corners per km.
-  Loops may cross themselves (a junction passed twice, never a street twice); the start goes on a straight. Rerun after changing
+  Loops may cross themselves (a junction passed twice, never a street twice) but not run alongside themselves
+  (`SIDE_DIST`) for more than `SIDE_MAX`; the start goes on a straight. Rerun after changing
   `collision.png` or the tank speed/size (its constants mirror `game.js`).
 - `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot

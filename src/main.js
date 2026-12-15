@@ -2,6 +2,7 @@ import { Game, PLAYER_COLORS } from './game.js';
 import { formatTime } from './race.js';
 import { QuizView } from './quiz.js';
 import { ITEMS } from './bank.js';
+import { iconURL } from './icons.js';
 import { sound } from './audio.js';
 
 const $ = sel => document.querySelector(sel);
@@ -38,7 +39,7 @@ class Hud {
       // coins, and the selected special item with how many are left
       const key = game.weapons.selected(p), n = key ? game.bank.count(p.name, key) : 0;
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
-                    (key ? `<span class="item">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
+                    (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
       let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
       if (game.mode === 'coop' && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
       if (race) {
@@ -78,7 +79,8 @@ class Hud {
         prompt = `<div class="count">${Math.ceil(race.timer)}</div>`;
       } else if (race.state === 'racing') {
         prompt = race.clock < 1 ? '<div class="count">START!</div>' : `${head} · ${formatTime(race.clock)}` +
-                 (race.finishTimer != null ? ` · do konca ${Math.ceil(Math.max(0, race.finishTimer))} s` : '');
+                 (race.finishTimer != null ? ` · do konca ${Math.ceil(Math.max(0, race.finishTimer))} s` : '') +
+                 ' · <b>Start</b> ali <b>Enter</b>: prekini';
         big = race.clock < 1;
       } else {
         big = true;
@@ -116,7 +118,7 @@ class Hud {
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
           `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: bitka</div><div class="hint">${JOIN_BIG}</div>` };
     }
-    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL}` : '') };
+    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL}` : '') + ' · <b>Start</b> ali <b>Enter</b>: prekini' };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
       .map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
     const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;

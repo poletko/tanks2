@@ -1,5 +1,5 @@
-// Destructible buildings (battle mode only): shells wear a building down until the whole of it collapses
-// into rubble tanks can drive and shoot over. Nothing here is saved: races, the editor and time bring
+// Destructible buildings, in every mode: shells wear a building down until the whole of it collapses
+// into rubble tanks can drive and shoot over. Nothing here is saved: a mode switch, the editor and time bring
 // every building back.
 import * as THREE from '../vendor/three.module.js';
 import { buildingHeight, setBuildingDamage, setBuildingHeight, Z } from './world.js';
@@ -212,7 +212,7 @@ export class Destruction {
     return opened;
   }
 
-  // every building whole: for races and the editor
+  // every building whole: on a mode switch and for the editor
   restoreAll() {
     let box = null;
     this.state.forEach((s, i) => {
@@ -264,7 +264,6 @@ export class Destruction {
   // a shell met a wall at (x, y)
   hit(x, y) {
     const g = this.game;
-    if (g.mode !== 'battle') return;
     const i = this.buildingAt(x, y, HIT_MARGIN, true);
     if (i < 0) return;
     const s = this.state[i];

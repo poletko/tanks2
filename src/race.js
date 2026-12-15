@@ -1,5 +1,5 @@
 // Race mode: ten loops through the city from data/tracks.json (tools/build_tracks.py), painted on the ground
-// at the corners and now and then along the straights, raced over LAPS laps. A lap counts once every checkpoint (one each 50 m, the first on the
+// all the way round (amber in the corners, on the roof where the track runs under a building), raced over LAPS laps. A lap counts once every checkpoint (one each 50 m, the first on the
 // start line) has been driven past in order, so cutting through other streets doesn't pay.
 import * as THREE from '../vendor/three.module.js';
 import { Z } from './world.js';
@@ -10,7 +10,6 @@ export const LAPS = 3;
 export const COUNTDOWN = 3;
 export const FINISH_WAIT = 25;   // seconds the others get after the winner crosses the line
 const GRID_GAP = 6;       // metres between grid rows
-const MID_GAP = 45;       // metres between the markings along a straight
 
 // every track: the automatic ones from data/tracks.json with the track editor's changes from
 // data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
@@ -78,15 +77,26 @@ function checkerTexture() {
   return tex;
 }
 
-// ground markings of one track: chevrons through every corner (amber for sharp ones), a faint pair every
-// MID_GAP metres along the straights in between, and a chequered start line
+// markings of one track: amber chevrons through every corner (bigger for sharp ones), a fainter white one every
+// STRAIGHT_GAP metres along the straights, the whole way round, and a chequered start line. Where the track goes
+// through a building (a passage) the chevrons are painted on its roof, closer together, and on the ground again
+// once the building has fallen (destruction.js).
+const STRAIGHT_GAP = 16;  // metres between the chevrons along a straight
+const CORNER_GAP = 6;     // ... through a corner
+const ROOF_GAP = 4;       // ... on a roof over the track
+const CORNER_PAD = 6;     // metres before and after a corner still marked as one
+const AMBER = 0xffc21a;
+
 export class TrackMarks {
-  constructor(scene, renderOrder) {
+  // roofAt(x, y): [building index, roof height in metres] of the building over that point, or null
+  constructor(scene, renderOrder, roofAt = () => null) {
     this.scene = scene;
     this.renderOrder = renderOrder;
+    this.roofAt = roofAt;
     this.chevron = chevronTexture();
     this.checker = checkerTexture();
     this.group = new THREE.Group();
+    this.roofs = [];      // { i: building, roof: mesh up there, ground: mesh for when it is down }
     scene.add(this.group);
   }
 
@@ -96,46 +106,73 @@ export class TrackMarks {
       m.material.dispose();
     }
     this.group.clear();
+    this.roofs = [];
     if (!track) return;
-    const n = track.n, spots = [], bend = new Uint8Array(n);
+    const n = track.n, step = track.step, at = i => ((i % n) + n) % n;
+    // which points are in a corner (with a little run-up), and which under a roof
+    const bend = new Int8Array(n);   // 0 straight, 1 corner, 2 sharp corner
+    const pad = Math.round(CORNER_PAD / step);
     for (const c of track.corners) {
-      const kind = Math.abs(c.turn) > 1.3 ? 1 : 0;   // 1: sharp
-      // from a little before the bend to a little after it, one chevron every 6 m
-      for (let k = c.from - 3; k <= c.to + 3; k += 3) spots.push([(k + n) % n, kind]);
-      for (let k = c.from - 10; k <= c.to + 10; k++) bend[(k + n) % n] = 1;
+      const kind = Math.abs(c.turn) > 1.3 ? 2 : 1;
+      const to = c.to < c.from ? c.to + n : c.to;
+      for (let k = c.from - pad; k <= to + pad; k++) bend[at(k)] = Math.max(bend[at(k)], kind);
     }
-    // the straights: a small double chevron every MID_GAP metres, kept clear of the bends and the start
-    const gap = Math.round(MID_GAP / track.step);
-    for (let i = Math.round(20 / track.step); i < n - 10; i++) {
-      if (bend[i]) continue;
-      let run = 0;
-      while (i + run < n && !bend[i + run]) run++;
-      const count = Math.floor(run / gap);
-      for (let k = 1; k <= count; k++) {
-        const j = i + Math.round(k * run / (count + 1));
-        if (j < n - 10) spots.push([j, 2], [j + 1, 2]);
-      }
-      i += run;
+    const roof = track.pts.map(([x, y]) => this.roofAt(x, y));
+    const spots = [];   // [point index, look]
+    // walk round from a point where the kind of stretch changes (or the start), a mark every gap of that kind
+    const kindOf = i => (roof[i] ? 3 : bend[i]);
+    let i0 = 0;
+    for (let i = 0; i < n; i++) if (kindOf(i) !== kindOf(at(i - 1))) { i0 = i; break; }
+    let since = Infinity, last = -1;
+    for (let k = 0; k < n; k++) {
+      const i = at(i0 + k), kind = kindOf(i);
+      if (kind !== last) since = Infinity;   // a new stretch starts with a mark (straights: half a gap in)
+      if (kind !== last && kind === 0) since = STRAIGHT_GAP / 2;
+      last = kind;
+      const gap = kind === 3 ? ROOF_GAP : kind ? CORNER_GAP : STRAIGHT_GAP;
+      since += step;
+      if (since < gap) continue;
+      const fromStart = Math.min(i, n - i) * step;
+      if (fromStart < 4) continue;   // the start line has its own marking
+      spots.push([i, kind]);
+      since = 0;
     }
+    this.spots = spots;   // for the browser test
     const geo = new THREE.PlaneGeometry(1, 1);
-    const looks = [[0xffffff, 0.85, 1], [0xffb020, 0.85, 1], [0xffffff, 0.5, 0.6]];
-    for (const [kind, [color, opacity, scale]] of looks.entries()) {
-      const list = spots.filter(s => s[1] === kind);
-      if (!list.length) continue;
+    const looks = [[0xffffff, 0.55, 0.7], [AMBER, 0.9, 1], [AMBER, 0.95, 1.2], [AMBER, 0.95, 1]];
+    const mesh = (list, look, z) => {
+      const [color, opacity, scale] = looks[look];
       const mat = new THREE.MeshBasicMaterial({ map: this.chevron, transparent: true, depthWrite: false, opacity, color });
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
-      list.forEach(([i], k) => {
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+      list.forEach((i, k) => {
         const [x, y] = track.pts[i], [dx, dy] = track.dir[i];
         q.setFromAxisAngle(zAxis, Math.atan2(dy, dx));
-        const size = Math.min(4.5, Math.max(2.6, track.clear[i] * 0.9)) * scale;
-        m.compose(new THREE.Vector3(x, y, Z.marks), q, new THREE.Vector3(size, size, 1));
-        mesh.setMatrixAt(k, m);
+        const size = (look === 3 ? 3.6 : Math.min(4.5, Math.max(2.6, track.clear[i] * 0.9))) * scale;
+        mx.compose(new THREE.Vector3(x, y, typeof z === 'function' ? z(i) : z), q, new THREE.Vector3(size, size, 1));
+        m.setMatrixAt(k, mx);
       });
-      mesh.renderOrder = this.renderOrder;
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
+      m.renderOrder = this.renderOrder;
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    };
+    for (let look = 0; look < 3; look++) {
+      const list = spots.filter(s => s[1] === look).map(s => s[0]);
+      if (list.length) mesh(list, look, Z.marks);
     }
+    // on the roofs, one pair of meshes per building
+    const byBuilding = new Map();
+    for (const [i, kind] of spots) {
+      if (kind !== 3) continue;
+      const b = roof[i][0];
+      if (!byBuilding.has(b)) byBuilding.set(b, []);
+      byBuilding.get(b).push(i);
+    }
+    for (const [b, list] of byBuilding) {
+      this.roofs.push({ i: b, roof: mesh(list, 3, i => roof[i][1] + 0.3), ground: mesh(list, 3, Z.marks) });
+    }
+    this.update(() => true);
     const [x, y] = track.pts[0], [dx, dy] = track.dir[0];
     const width = Math.min(14, track.clear[0] * 2);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(1.6, width),
@@ -147,6 +184,15 @@ export class TrackMarks {
     line.rotation.z = Math.atan2(dy, dx);
     line.renderOrder = this.renderOrder;
     this.group.add(line);
+  }
+
+  // standing(i): is building i up; the roof marks of one that is down move to the ground
+  update(standing) {
+    for (const r of this.roofs) {
+      const up = standing(r.i);
+      r.roof.visible = up;
+      r.ground.visible = !up;
+    }
   }
 }
 

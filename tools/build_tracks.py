@@ -8,7 +8,7 @@ the game) and checkpoints a lap has to pass in order.
 
 How: street segments are kept where a tank fits (nodes nudged off walls first), joined into a graph,
 and loops are routed through 4-7 random anchors (sometimes as a figure eight through one junction, so a
-track may cross itself; a street is never driven twice). Loops whose simulated lap (game.js driving
+track may cross itself; a street is never driven twice, nor one alongside another for more than SIDE_MAX). Loops whose simulated lap (game.js driving
 model, a bot steering along the line) lands in LAP_TIME are scored (corners first, then named streets,
 roads before footpaths, width, crossing the river) and the best ten that overlap little are kept. The
 start line goes on a straight away from any crossing.
@@ -35,6 +35,8 @@ LAP_TIME = (58, 80)      # simulated bot lap in seconds; people drive a little s
 TRACKS = 10
 TROMOSTOVJE = (490, 555)
 STEP = 2.0               # metres between track points
+SIDE_DIST = 20           # two parts of a track this close and nearly parallel run side by side ...
+SIDE_MAX = 30            # ... for at most this many metres: longer confuses players (crossings are fine)
 ROADS = {"primary", "secondary", "tertiary", "residential", "living_street", "pedestrian", "service",
          "unclassified"}
 SKIP_SUB = {"sidewalk", "crossing"}   # sidewalks run beside the road they belong to
@@ -384,6 +386,26 @@ def crossings(pts):
     return (d < 6) & (k * STEP > 40)
 
 
+def side_by_side(pts):
+    """metres of the longest stretch running alongside another part of the loop (within SIDE_DIST, more than
+    40 m further along, heading the same way or back within ~37 degrees); a crossing counts a few metres"""
+    P = np.array(pts)
+    n = len(P)
+    D = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+    D /= np.linalg.norm(D, axis=1)[:, None] + 1e-9
+    d = np.hypot(P[:, None, 0] - P[None, :, 0], P[:, None, 1] - P[None, :, 1])
+    k = np.abs(np.arange(n)[:, None] - np.arange(n)[None, :])
+    k = np.minimum(k, n - k)
+    side = ((d < SIDE_DIST) & (k * STEP > 40) & (np.abs(D @ D.T) > 0.8)).any(axis=1)
+    if side.all():
+        return n * STEP
+    best = run = 0
+    for v in np.concatenate([side, side]):
+        run = run + 1 if v else 0
+        best = max(best, run)
+    return best * STEP
+
+
 def pick_start(pts, cross):
     """rotate the loop so it starts on the straightest stretch (grid behind, 40 m ahead) away from crossings"""
     P = np.array(pts)
@@ -408,6 +430,8 @@ def finish(c, edges, field):
     pts = resample(pts, STEP)
     clear = [field.at(x, y) for x, y in pts]
     if min(clear) < CLEAR_MIN:
+        return None
+    if side_by_side(pts) > SIDE_MAX:
         return None
     cross = crossings(pts)
     c['crosses'] = bool(cross.any())

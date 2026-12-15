@@ -10,10 +10,10 @@ const ROCKET_SPEED = 70;      // m/s (shells fly 48)
 const ROCKET_LIFE = 2.5;
 const BLAST_R = 6;            // rocket, mine and mortar blasts: radius in metres
 const BLAST_DAMAGE = 2;
-const BLAST_HITS = 3;         // hits a blast does to a building (destruction.js, battle only)
+const BLAST_HITS = 3;         // hits a blast does to a building (destruction.js)
 const MINE_ARM = 1.0;         // seconds before a dropped mine goes off when touched
 const MINE_TOUCH = 2.4;       // metres from a target's edge
-const MINE_LIFE = 90;
+const MINE_FUSE = 10;         // seconds until a mine nobody touched goes off by itself
 const MINE_MAX = 16;
 const MORTAR_MIN = 15;        // the target walks out from here while the button is held ...
 const MORTAR_MAX = 80;        // ... up to here
@@ -210,9 +210,11 @@ export class Weapons {
   updateMines(dt) {
     for (const m of this.mines) {
       m.age += dt;
-      m.light.visible = m.age > MINE_ARM && Math.floor(m.age * 2.5) % 2 === 0;
-      if (m.age > MINE_LIFE) m.dead = true;
-      else if (m.age > MINE_ARM && this.foes(m.owner).some(o => Math.hypot(o.x - m.x, o.y - m.y) < o.r + MINE_TOUCH)) {
+      // blinks faster as the fuse runs down
+      const rate = m.age > MINE_FUSE - 2 ? 10 : m.age > MINE_FUSE - 5 ? 5 : 2.5;
+      m.light.visible = m.age > MINE_ARM && Math.floor(m.age * rate) % 2 === 0;
+      if (m.age >= MINE_FUSE || (m.age > MINE_ARM &&
+          this.foes(m.owner).some(o => Math.hypot(o.x - m.x, o.y - m.y) < o.r + MINE_TOUCH))) {
         m.dead = true;
         this.blast(m.x, m.y, m.owner);
       }

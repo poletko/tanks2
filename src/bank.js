@@ -1,5 +1,5 @@
 // Coins and bought items per player name, kept in the browser (localStorage) so they last between visits.
-// Earned in the math break every 10 minutes (quiz.js), spent in its shop, used with the special button (weapons.js).
+// Earned in the math break every 8 minutes (quiz.js), spent in its shop, used with the special button (weapons.js).
 
 const KEY = 'tromostovje.bank';
 export const COINS_PER_ANSWER = 3;
@@ -9,7 +9,7 @@ export const MISTAKES_PER_COIN = 3;   // every third wrong try costs a coin
 // Weapons are fired with the special button; power-ups (as in race boxes) take effect when used.
 export const ITEMS = {
   raketa:  { label: 'RAKETA',       price: 4, count: 3, desc: 'hitra, eksplodira' },
-  mina:    { label: 'MINA',         price: 3, count: 3, desc: 'odvržeš jo za sabo' },
+  mina:    { label: 'MINA',         price: 3, count: 3, desc: 'za sabo, poči v 10 s' },
   minomet: { label: 'MINOMET',      price: 5, count: 3, desc: 'drži za domet, čez hiše' },
   tesla:   { label: 'TESLA',        price: 5, count: 2, desc: 'strela skače naprej' },
   laser:   { label: 'LASER',        price: 6, count: 2, desc: 'žarek skozi vse' },

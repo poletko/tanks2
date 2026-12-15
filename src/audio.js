@@ -106,14 +106,39 @@ class Engine {
     this.tread.gain.value = 0;
     this.noise.connect(band).connect(this.tread).connect(this.out);
     this.noise.start(t, Math.random());
+    // tyre squeal for sharp turns at speed: a high, fluttering tone plus a narrow band of noise
+    this.squeal = ctx.createGain();
+    this.squeal.gain.value = 0;
+    this.squeal.connect(this.out);
+    this.screech = ctx.createOscillator();
+    this.screech.type = 'triangle';
+    this.screech.frequency.value = 1900;
+    const flutter = ctx.createOscillator(), flutterDepth = ctx.createGain();
+    flutter.frequency.value = 23;
+    flutterDepth.gain.value = 70;
+    flutter.connect(flutterDepth).connect(this.screech.frequency);
+    const tone = ctx.createGain();
+    tone.gain.value = 0.5;
+    this.screech.connect(tone).connect(this.squeal);
+    const hiss = ctx.createBiquadFilter();
+    hiss.type = 'bandpass';
+    hiss.frequency.value = 2700;
+    hiss.Q.value = 6;
+    this.noise.connect(hiss).connect(this.squeal);
+    this.screech.start(t);
+    flutter.start(t);
+    this.flutter = flutter;
   }
 
-  update(speed, pan, share) {
+  // speed: 1 = normal top speed; squeal 0-1: how hard the tank is cornering
+  update(speed, pan, share, squeal = 0) {
     const t = ctx.currentTime, v = Math.min(2.2, Math.max(0, speed));
     for (const [o, mul] of this.oscs) o.frequency.setTargetAtTime((38 + 30 * v) * mul, t, 0.12);
     this.lfo.frequency.setTargetAtTime(8 + 10 * v, t, 0.12);
     this.filter.frequency.setTargetAtTime(220 + 260 * v, t, 0.12);
     this.tread.gain.setTargetAtTime(0.5 * Math.min(1, v), t, 0.08);
+    this.squeal.gain.setTargetAtTime(squeal * 1.6, t, squeal > 0 ? 0.04 : 0.09);
+    this.screech.frequency.setTargetAtTime(1700 + 500 * squeal + 150 * Math.min(1, v), t, 0.05);
     this.out.gain.setTargetAtTime((0.05 + 0.07 * Math.min(1.5, v)) * Math.sqrt(share), t, 0.1);
     if (this.pan) this.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)) * 0.7, t, 0.1);
   }
@@ -121,7 +146,7 @@ class Engine {
   stop() {
     const t = ctx.currentTime;
     this.out.gain.setTargetAtTime(0, t, 0.05);
-    for (const n of [...this.oscs.map(o => o[0]), this.lfo, this.noise]) n.stop(t + 0.4);
+    for (const n of [...this.oscs.map(o => o[0]), this.lfo, this.noise, this.screech, this.flutter]) n.stop(t + 0.4);
     setTimeout(() => (this.pan || this.out).disconnect(), 600);
   }
 }

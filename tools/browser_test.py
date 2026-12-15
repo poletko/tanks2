@@ -201,8 +201,9 @@ async def destruction(args, base, cdp_port):
     hp_race = await page.eval('window.game.destruction.state[window.__house.i].hp')   # whole again for the race
     hp2 = await page.eval(fire)
     await page.eval("window.game.setMode('battle')")
-    print(f"destruction: one shell -> {hp1}/{r['max']} hit points, in a race still {hp2}")
-    assert 1 <= r['max'] - hp1 <= 2 and hp_race == r['max'] and hp2 == hp_race, (hp1, hp_race, hp2)   # it bounces once: the house may take both
+    print(f"destruction: one shell -> {hp1}/{r['max']} hit points, whole again for a race, then {hp2} there")
+    # it bounces once: the house may take both; buildings fall in races too
+    assert 1 <= r['max'] - hp1 <= 2 and hp_race == r['max'] and 1 <= hp_race - hp2 <= 2, (hp1, hp_race, hp2)
     # the shared wall of two houses: a hit there counts for one of them only
     r2 = await page.eval("""(() => { const g = window.game, d = g.destruction, B = g.map.buildings, seen = new Map();
       for (let i = 0; i < B.length; i++) {
@@ -347,6 +348,16 @@ async def shop(args, base, cdp_port):
       return { bad: bad.slice(0, 3), longest }; })""")
     print(f"quiz: 5000 questions, longest {r['longest']} characters, bad {r['bad']}")
     assert not r['bad'], r
+    # the social studies deck: every question once per round, three different options, the right one among them
+    r = await page.eval("""Promise.all([import('./src/quiz.js'), import('./src/druzba.js')]).then(([m, d]) => {
+      const n = d.DRUZBA.length, seen = new Set(), bad = [];
+      for (let i = 0; i < n; i++) { const q = m.makeChoice(); seen.add(q.text);
+        if (q.options.length !== 3 || new Set(q.options).size !== 3 || !(q.answer >= 0) ||
+            q.options[q.answer] !== d.DRUZBA.find(e => e[0] === q.text)[1]) bad.push(q); }
+      return { n, seen: seen.size, bad: bad.slice(0, 3), subject: m.QUIZ_SUBJECT }; })""")
+    print(f"quiz: {r['n']} social studies questions, {r['seen']} different in one round, bad {r['bad']}; asking {r['subject']}")
+    assert r['seen'] == r['n'] and not r['bad'], r
+    choice = r['subject'] == 'druzba'
 
     # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
     await tap(page, 'Space', ' ', 32)
@@ -370,7 +381,7 @@ async def shop(args, base, cdp_port):
     coins = lambda: page.eval('window.game.bank.coins("Klara")')
 
     async def type_answer(n):
-        for ch in f'{n:02d}':
+        for ch in (str(n + 1) if choice else f'{n:02d}'):   # a choice: its key 1-3
             await page.press(f'Digit{ch}', ch, 48 + int(ch))
         await page.press('Enter', 'Enter', 13)
 
@@ -380,33 +391,45 @@ async def shop(args, base, cdp_port):
     msg = await page.eval('window.game.quiz.slots[0].msg[0]')
     print(f"quiz: right answer {a} -> {c1} coins ({msg})")
     assert c1 == 3, c1
-    # three wrong tries on one question: a coin less, the solution shown and a new question
+    # three wrong tries on one question (two on a choice, both wrong options): a coin less, the solution shown, a new question
     await step_until(page, 'g.quiz.slots[0].solved <= 0')
     a = await answer()
-    for _ in range(3):
-        await type_answer((a + 1) % 31)
+    if choice:
+        right = await page.eval('window.game.quiz.slots[0].options[window.game.quiz.slots[0].answer]')
+        for w in [i for i in range(3) if i != a]:
+            await type_answer(w)
+        await page.eval("window.game.bank.mistake('Klara')")   # the third mistake costs the coin
+        expect = 'Pravilno je: ' + right.rstrip('.')
+    else:
+        for _ in range(3):
+            await type_answer((a + 1) % 31)
+        expect = f'Pravilno je {a}'
     c2 = await coins()
     msg = await page.eval('window.game.quiz.slots[0].msg[0]')
-    print(f"quiz: three wrong tries -> {c2} coins ({msg})")
-    assert c2 == 2 and msg.startswith(f'Pravilno je {a}'), (c2, msg)
+    print(f"quiz: wrong tries -> {c2} coins ({msg})")
+    assert c2 == 2 and msg.startswith(expect), (c2, msg)
     # two more right answers (the second one with the digit wheels: up/down and left/right, A to submit)
     a = await answer()
     await type_answer(a)
     await step_until(page, 'g.quiz.slots[0].solved <= 0')
     a = await answer()
-    await page.press('Backspace', 'Backspace', 8)
-    await page.press('Backspace', 'Backspace', 8)
-    tens, ones = divmod(a, 10)
-    for _ in range(ones):
-        await tap(page, 'KeyW', 'w', 87)
-    await tap(page, 'KeyA', 'a', 65)
-    for _ in range(tens):
-        await tap(page, 'KeyW', 'w', 87)
+    if choice:   # down (S) from the first option to the right one
+        for _ in range(a):
+            await tap(page, 'KeyS', 's', 83)
+    else:
+        await page.press('Backspace', 'Backspace', 8)
+        await page.press('Backspace', 'Backspace', 8)
+        tens, ones = divmod(a, 10)
+        for _ in range(ones):
+            await tap(page, 'KeyW', 'w', 87)
+        await tap(page, 'KeyA', 'a', 65)
+        for _ in range(tens):
+            await tap(page, 'KeyW', 'w', 87)
     shown = await page.eval('window.game.quiz.slots[0].value()')
     await tap(page, 'Space', ' ', 32)
     await step_until(page, 'g.quiz.slots[0].mode === "shop"')
     c3 = await coins()
-    print(f"quiz: wheels showed {shown} for {a}; after 3 right answers {c3} coins, the shop is open")
+    print(f"quiz: {'picked option' if choice else 'wheels showed'} {shown} for {a}; after 3 right answers {c3} coins, the shop is open")
     assert shown == a and c3 == 8, (shown, a, c3)
     if args.shots:
         await page.shot(os.path.join(args.shots, 'quiz.png'))
@@ -474,6 +497,20 @@ async def shop(args, base, cdp_port):
       const v = g.players[1].tank; window.__step(0.5); v.x = m.x; v.y = m.y; window.__step(0.1);
       const early = window.__hp()[1]; window.__step(0.6); v.x = m.x; v.y = m.y; window.__step(0.2);
       return [...window.__hp(), early]; })()""")
+    # a mine nobody touches goes off by itself after 10 s
+    fuse = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
+      g.bank.person(t.player.name).items.mina = 1; window.__reset(); g.weapons.use(t, 'mina');
+      window.__step(9.8); const before = g.weapons.mines.length; window.__step(0.4);
+      return [before, g.weapons.mines.length]; })()""")
+    print(f"weapons: untouched mine at 9.8 s / 10.2 s: {fuse}")
+    assert fuse == [1, 0], fuse
+    # a destroyed tank comes back on screen, not at Tromostovje
+    seen = await page.eval("""(() => { const g = window.game, [hw, hh] = g.halfView(g.cam.view);
+      for (let k = 0; k < 20; k++) { const [x, y] = g.spawnPoint();
+        if (Math.abs(x - g.cam.x) > hw || Math.abs(y - g.cam.y) > hh) return [x, y, g.cam.x, g.cam.y, hw, hh]; }
+      return true; })()""")
+    print(f"respawn on screen: {seen}")
+    assert seen is True, seen
     left = await page.eval('JSON.stringify(window.game.bank.person(window.game.players[0].name).items)')
     print(f"weapons (hp of shooter, 20 m, 22.5 m, 45 m): {results}; left {left}")
     assert results['laser'][:4] == [3, 1, 1, 1], results     # the beam goes through all three: 2 damage each
@@ -500,7 +537,10 @@ async def shop(args, base, cdp_port):
       return [i, hp0, d.state[i].hp]; })()""")
     print(f"weapons: rocket into building {r[0]}: hit points {r[1]} -> {r[2]}")
     assert r and r[1] - r[2] == 3, r
-    if args.shots:
+    if args.shots:   # with an item each, so their icons show beside the tanks and on the chips
+        await page.eval("""(() => { const g = window.game, keys = ['laser', 'tesla', 'mina', 'shield'];
+          g.players.forEach((p, k) => { g.bank.person(p.name).items[keys[k % 4]] = 2; p.item = null; });
+          g.update(1 / 60); return 1; })()""")
         await page.shot(os.path.join(args.shots, 'weapons.png'))
     assert not page.errors, page.errors
     await page.ws.close()
@@ -623,6 +663,15 @@ async def coop(args, base, cdp_port):
         await step(page, 60 * 8)
         await page.advance(0.3)
         await page.shot(os.path.join(args.shots, 'coop.png'))
+    # during a game only Start (Enter) stops it: Tab, Y, Back and Esc do nothing
+    await page.press('Tab', 'Tab', 9)
+    await page.press('Escape', 'Escape', 27)
+    await pad_press(page, [3])
+    await pad_press(page, [8])
+    still = await page.eval('[window.game.mode, window.game.coop.state, !!window.game.quiz]')
+    assert still == ['coop', 'play', False], still
+    await page.press('Enter', 'Enter', 13)
+    assert await page.eval('window.game.coop.state') == 'lobby'
     # back to battle: normal tanks again
     await page.press('Tab', 'Tab', 9)
     r = await page.eval("""(() => { const g = window.game; return [g.mode, g.players.map(p => p.tank && p.tank.maxHp), g.coop.zombies.length]; })()""")
@@ -663,9 +712,53 @@ async def tracks(args, base, cdp_port):
     print(f"gates: {r['gates']} meshes, next gate lit {r['lit']} ({off:.1f} m from its checkpoint), "
           f"{len(r['passed'])} driven through in 15 s")
     assert r['lit'] and off < 3 and len(r['passed']) >= 3 and r['passed'][:3] == sorted(r['passed'][:3]), r
+    # one lap, then into the river: the lap count stays when the tank comes back on the bank
+    r = await page.eval("""(() => { const g = window.game, m = g.map, p = g.players[0], pad = g.fakePads[0];
+      const st = n => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+      g.abortRace(); g.selectTrack(0); g.startRace(); st(60 * 3.2);
+      const orig = g.updateDemoPads; g.updateDemoPads = () => {};
+      const T = g.race.track;
+      for (const cp of [...T.checkpoints, 0, ...T.checkpoints.slice(1, 4)]) {
+        const [x, y] = T.pts[cp]; p.tank.x = x; p.tank.y = y; p.tank.safe = [x, y]; st(2); }
+      const before = [p.race.lap, p.race.next], t = p.tank;
+      let spot = null;
+      for (let r = 2; r < 500 && !spot; r++) for (let a = 0; a < 6.3; a += 0.03) {
+        const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r, w = m.water.at(x, y);
+        if (w > 3.5 && w < 4.5 && m.tank.at(x, y) > 2) { spot = [x, y]; break; } }
+      const [nx, ny] = m.water.normal(...spot);
+      Object.assign(t, { x: spot[0], y: spot[1], angle: Math.atan2(-ny, -nx) });
+      pad.move = [-nx, ny]; g.splashes = 0;
+      for (let i = 0; i < 600 && !g.splashes; i++) st(1);
+      pad.move = [0, 0]; st(60 * 4);
+      g.updateDemoPads = orig;
+      return { before, after: [p.race.lap, p.race.next], splashes: g.splashes, alive: p.tank.alive, state: g.race.state }; })()""")
+    print(f"lap and river: lap/next {r['before']} -> fell in ({r['splashes']}) -> {r['after']}, {r['state']}")
+    assert r['splashes'] == 1 and r['alive'] and r['after'] == r['before'] == [1, 4] and r['state'] == 'racing', r
     if args.shots:
+        await page.eval('window.game.abortRace(); window.game.selectTrack(0); window.game.startRace()')
+        await step(page, 60 * 5)
         await page.advance(0.3)
         await page.shot(os.path.join(args.shots, 'gates.png'))
+    # markings all the way round: amber through corners, at most STRAIGHT_GAP (16 m) apart on straights, and on
+    # the roof where a track runs through a building
+    m = await page.eval("""(() => { const g = window.game, out = [];
+      g.abortRace();
+      g.race.tracks.forEach((t, k) => { g.selectTrack(k); const s = g.marks.spots;
+        let gap = 0;
+        for (let j = 0; j < s.length; j++) gap = Math.max(gap, ((s[(j + 1) % s.length][0] - s[j][0] + t.n) % t.n) * t.step);
+        out.push({ n: s.length, gap, corner: s.filter(x => x[1] === 1 || x[1] === 2).length,
+                   roofs: g.marks.roofs.length, roofMarks: s.filter(x => x[1] === 3).length }); });
+      g.selectTrack(0); return out; })()""")
+    print('marks (count, widest gap, in corners, roofs):', [(x['n'], x['gap'], x['corner'], x['roofs']) for x in m])
+    assert all(x['gap'] <= 22 and x['corner'] > 10 for x in m), m
+    assert any(x['roofs'] for x in m), m
+    if args.shots:   # the first roof over a track, from above
+        k = next(k for k, x in enumerate(m) if x['roofs'])
+        await page.eval(f"""(() => {{ const g = window.game; g.abortRace(); g.selectTrack({k});
+        const t = g.race.track, i = g.marks.spots.find(s => s[1] === 3)[0];
+        g.players.forEach(p => {{ p.tank.x = t.pts[0][0]; p.tank.y = t.pts[0][1]; }});
+        g.cam.x = t.pts[i][0]; g.cam.y = t.pts[i][1]; g.cam.view = 120; g.applyCamera(); return 1; }})()""")
+        await page.shot(os.path.join(args.shots, 'roof-marks.png'))
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -774,6 +867,14 @@ async def run(args, base, cdp_port):
         await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: { 0: true } }")
         await page.wait_for('window.game.players.length === 2')
         await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+        # it comes back somewhere on screen: put it where it has 35 m of open street to the south (no river)
+        await page.eval("""(() => { const g = window.game, t = g.players[1].tank;
+          for (let r = 0; r < 300; r += 2) for (let a = 0; a < 6.3; a += 0.3) {
+            const x = g.cam.x + Math.cos(a) * r, y = g.cam.y + Math.sin(a) * r;
+            let ok = true;
+            for (let d = 0; d <= 35 && ok; d += 0.5) ok = g.map.tank.at(x, y - d) > 2.5 && g.map.water.at(x, y - d) > 2.5;
+            if (ok) { t.x = x; t.y = y; t.invuln = 99; return [x, y]; } }
+          return null; })()""")
         await asyncio.sleep(0.3)
         a = await page.eval(STATS)
         # stick down = south on screen; right stick right = aim east (angle 0)

@@ -6,7 +6,7 @@ import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.j
 import { Input } from './input.js';
 import { makeTankTextures, makeGlowTexture, makeScorchTexture } from './sprites.js';
 import { sound } from './audio.js';
-import { buildWorld, updateFieldTexture, Z } from './world.js';
+import { buildWorld, buildingHeight, updateFieldTexture, Z } from './world.js';
 import { Editor } from './editor.js';
 import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
 import { PowerUps, POWERUPS } from './powerups.js';
@@ -14,6 +14,7 @@ import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { Bank } from './bank.js';
 import { Quiz } from './quiz.js';
 import { Weapons } from './weapons.js';
+import { iconTexture } from './icons.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
@@ -21,6 +22,8 @@ const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
 const TANK_R = 1.5 * TANK_SCALE;
 const TANK_SPEED = 24.375;    // m/s (Tank Arena's 15, +25%, +30%)
 const TURN_SPEED = 7.0;       // rad/s
+const SQUEAL_FROM = 0.3;      // tyres squeal above this share of top speed x share of top turn rate ...
+const SQUEAL_RANGE = 0.3;     // ... at full volume this much above it
 const TURRET_SPEED = 14.0;
 const KB_TURRET_SPEED = 3.5;
 const BULLET_SPEED = 48;
@@ -50,15 +53,17 @@ const RACE_RESPAWN_TIME = 1.5;
 const SINK_TIME = 1.0;        // seconds a tank takes to go under after driving into the river
 const SPLASH_RESPAWN = 0.6;   // then this long until it is back on the bank
 const VIEW_MIN = 120;         // shorter screen side in metres, close up
-const VIEW_MAX = 380;         // furthest the shared camera zooms out
+const VIEW_MAX = 220;         // furthest the shared camera zooms out (tanks still ~15 px on a 1080p screen)
 const VIEW_MARGIN = 30;       // room kept around the tanks
 const SPAWN_CENTER = [490, 555];   // Tromostovje in map metres
 const SPAWN_RADIUS = 140;
+const SPAWN_EDGE = 12;        // metres a tank coming back keeps from the screen edge
+const ICON_SIZE = 2.6;        // metres, the selected special item's icon beside a tank (icons.js)
 const SHADOW_OFFSET = [-0.35 * TANK_SCALE, -0.45 * TANK_SCALE];
 const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
 const FOV = 40;
-const QUIZ_INTERVAL = 600;     // seconds of play between math breaks (quiz.js)                // vertical field of view: how strongly walls lean out toward the screen edges
+const QUIZ_INTERVAL = 480;     // seconds of play between breaks (quiz.js)                // vertical field of view: how strongly walls lean out toward the screen edges
 
 // the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
 export const PLAYER_COLORS = [
@@ -143,6 +148,7 @@ class Tank {
     this.alive = true;
     this.r = TANK_R;      // for weapons.js, which treats tanks and zombies alike
     this.aim = null;      // mortar range while its button is held (weapons.js)
+    this.game = game;
     const tex = player.tex;
     this.shadow = quad(TANK_SIZE, TANK_SIZE, tex.shadow, { opacity: 0.35 });
     this.body = quad(TANK_SIZE, TANK_SIZE, tex.bodies[0]);
@@ -154,10 +160,13 @@ class Tank {
     // glow under a tank with a shield (cyan) or turbo (orange)
     this.aura = quad(TANK_SIZE * 2.2, TANK_SIZE * 2.2, game.glow, { blending: THREE.AdditiveBlending });
     this.aura.renderOrder = L.shadow;
+    // the special item selected (weapons.js), beside the tank
+    this.icon = quad(ICON_SIZE, ICON_SIZE, null);
+    this.icon.renderOrder = L.fx;
     this.shadow.renderOrder = L.shadow;
     this.body.renderOrder = L.body;
     this.top.renderOrder = L.turret;
-    game.scene.add(this.shadow, this.body, this.top, this.ghost, this.aura);
+    game.scene.add(this.shadow, this.body, this.top, this.ghost, this.aura, this.icon);
     this.sync();
   }
 
@@ -186,6 +195,16 @@ class Tank {
     this.aura.visible = !!glow && k === 1 && (this.shield > 1 || this.turbo > 0 || Math.floor(this.shield * 8) % 2 === 0);
     if (glow) this.aura.material.color.setRGB(...glow.map(v => v * 0.8));
     this.aura.position.set(this.x, this.y, Z.shadow);
+    const item = this.game.weapons.selected(this.player);
+    this.icon.visible = !!item && k === 1;
+    if (item) {
+      const map = iconTexture(item);
+      if (this.icon.material.map !== map) {
+        this.icon.material.map = map;
+        this.icon.material.needsUpdate = true;
+      }
+      this.icon.position.set(this.x + TANK_SIZE * 0.75, this.y + TANK_SIZE * 0.75, Z.fx);
+    }
   }
 
   silence() {
@@ -195,7 +214,7 @@ class Tank {
 
   remove(scene) {
     this.silence();
-    scene.remove(this.shadow, this.body, this.top, this.ghost, this.aura);
+    scene.remove(this.shadow, this.body, this.top, this.ghost, this.aura, this.icon);
     if (this.aimMesh) scene.remove(this.aimMesh);
   }
 }
@@ -278,7 +297,11 @@ export class Game {
 
     const params = new URLSearchParams(location.search);
     this.race = new Race(await loadTracks(this.map), +params.get('laps') || LAPS);
-    this.marks = new TrackMarks(this.scene, L.marks);
+    // track markings go on the roof where a track runs through a building
+    this.marks = new TrackMarks(this.scene, L.marks, (x, y) => {
+      const i = this.destruction.buildingAt(x, y, 0);
+      return i < 0 ? null : [i, buildingHeight(this.map.buildings[i], i, this.corrections.heights)];
+    });
     this.gates = new Gates(this.scene, L.marks, glow);
     this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
     addEventListener('keydown', e => this.onKey(e));
@@ -381,12 +404,22 @@ export class Game {
     this.join(pad.id);
   }
 
+  // somewhere on screen (around Tromostovje only if there is no room there), away from other tanks
   spawnPoint() {
     const others = this.players.filter(p => p.tank && p.tank.alive).map(p => p.tank);
+    const [hw, hh] = this.halfView(this.cam.view);
     let best = null, bestD = -1;
-    for (let i = 0; i < 300; i++) {
-      const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * SPAWN_RADIUS;
-      const x = SPAWN_CENTER[0] + Math.cos(a) * r, y = SPAWN_CENTER[1] + Math.sin(a) * r;
+    for (let i = 0; i < 500; i++) {
+      if (i === 300 && best) break;   // on screen, if not quite 30 m from everyone
+      let x, y;
+      if (i < 300) {
+        x = this.cam.x + rand(-1, 1) * Math.max(0, hw - SPAWN_EDGE);
+        y = this.cam.y + rand(-1, 1) * Math.max(0, hh - SPAWN_EDGE);
+      } else {
+        const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * SPAWN_RADIUS;
+        x = SPAWN_CENTER[0] + Math.cos(a) * r;
+        y = SPAWN_CENTER[1] + Math.sin(a) * r;
+      }
       const cell = Math.floor(y / GRID_RES) * this.map.tank.n + Math.floor(x / GRID_RES);
       if (!this.reach[cell] || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
       const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
@@ -440,7 +473,7 @@ export class Game {
     }
     if (e.code === 'Tab') {
       e.preventDefault();
-      this.nextMode();
+      this.nextMode();   // not while a race or co-op game is on
     } else if (e.code === 'KeyM' && this.mode === 'battle') {
       this.openShop();
     } else if (this.mode !== 'battle') {
@@ -448,30 +481,33 @@ export class Game {
       if (digit) this.selectTrack((+digit[2] + 9) % 10);
       else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
       else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
-      else if (e.code === 'Escape') this.abortRace();
       else if (e.code === 'KeyM') this.openShop();
-      else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        if (this.mode === 'race') this.startRace();
-        else this.startCoop();
-      }
+      else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.startOrAbort();   // the keyboard's Start
     }
   }
 
-  // buttons any controller may press, joined or not: Y mode, LB/RB track, Start race, Back abort
+  // buttons any controller may press, joined or not: Y mode, LB/RB track, Start starts or aborts a race or
+  // co-op game (the only way to stop one), Back the shop
   handleMenu(pad) {
     const pr = pad.pressed;
     if (pr.has('y')) this.nextMode();
     if (this.mode === 'battle') return;
     if (pr.has('lb')) this.selectTrack(this.race.index - 1);
     if (pr.has('rb')) this.selectTrack(this.race.index + 1);
-    if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') {   // keyboards: Enter in onKey
-      if (this.mode === 'race') this.startRace();
-      else this.startCoop();
-    }
-    if (pr.has('back')) {   // between games: the math break and shop; during one: abort it
-      if (!this.shopAllowed()) this.abortRace();
-      else this.openShop();
-    }
+    if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') this.startOrAbort();   // keyboards: Enter in onKey
+    if (pr.has('back')) this.openShop();   // between games only (shopAllowed)
+  }
+
+  // a race (countdown included) or co-op game going on: only Start (Enter) stops it
+  running() {
+    if (this.mode === 'race') return this.race.state === 'countdown' || this.race.state === 'racing';
+    return this.mode === 'coop' && this.coop.state === 'play';
+  }
+
+  startOrAbort() {
+    if (this.running()) this.abortRace();
+    else if (this.mode === 'race') this.startRace();
+    else this.startCoop();
   }
 
   // the math break and shop on request: any time but in the middle of a race or a co-op game
@@ -489,6 +525,7 @@ export class Game {
 
   // Y or Tab: battle -> race -> co-op -> battle
   nextMode() {
+    if (this.running()) return;
     const i = MODES.indexOf(this.mode);
     for (let k = 1; k <= MODES.length; k++) {
       const m = MODES[(i + k) % MODES.length];
@@ -511,7 +548,7 @@ export class Game {
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
     for (const p of this.players) p.boost = 0;
-    this.destruction.restoreAll();   // races never see damage, and a battle starts with the city whole
+    this.destruction.restoreAll();   // every mode starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
     if (mode === 'race') this.toGrid();
@@ -888,6 +925,7 @@ export class Game {
     this.updateBullets(dt);
     this.weapons.update(dt);
     this.destruction.update(dt);
+    this.marks.update(i => this.destruction.state[i].phase === 'standing');
     this.updateParticles(dt);
     this.updateCamera(dt);
     this.updateEngines(false);
@@ -897,9 +935,17 @@ export class Game {
   updateEngines(mute) {
     const live = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
     const [hw] = this.halfView(this.cam.view);
+    const dt = Math.max(1e-3, this.dt || 1 / 60);
     for (const t of live) {
       if (!t.engine) t.engine = sound.engine();
-      t.engine?.update((t.speedNow || 0) / TANK_SPEED, (t.x - this.cam.x) / hw, mute ? 0 : 1 / live.length);
+      // tyre squeal: how fast it turns (smoothed, rad/s) times how fast it goes, from a sharp corner at speed up
+      const spin = Math.abs(angleDiff(t.angle, t.lastAngle ?? t.angle)) / dt;
+      t.lastAngle = t.angle;
+      t.spin = (t.spin || 0) + (spin - (t.spin || 0)) * Math.min(1, dt * 10);
+      const corner = ((t.speedNow || 0) / TANK_SPEED) * (t.spin / TURN_SPEED);
+      const squeal = Math.min(1, Math.max(0, (corner - SQUEAL_FROM) / SQUEAL_RANGE));
+      t.squeal = mute ? 0 : Math.max(squeal, (t.squeal || 0) - dt * 2.5);   // dies away over 0.4 s, not in stutters
+      t.engine?.update((t.speedNow || 0) / TANK_SPEED, (t.x - this.cam.x) / hw, mute ? 0 : 1 / live.length, t.squeal);
     }
   }
 

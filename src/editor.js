@@ -304,12 +304,14 @@ export class Editor {
     this.drag = -1;
     const g = this.game;
     g.race.refresh();
-    // the track may have changed under a race (or the co-op route): start it again from the lobby
-    if (g.mode === 'race' || g.mode === 'coop') {
+    // a track changed under a race (or the co-op route): start again from the lobby; otherwise leave it running
+    const changed = this.trackChanged;
+    this.trackChanged = false;
+    if (changed && (g.mode === 'race' || g.mode === 'coop')) {
       g.abortRace();
       g.selectTrack(g.race.index);
     } else {
-      g.showTrack(null);
+      g.showTrack(g.mode === 'race' || (g.mode === 'coop' && g.coop.state !== 'play') ? g.race.track : null);
     }
   }
 
@@ -384,6 +386,7 @@ export class Editor {
   }
 
   saveTracks() {
+    this.trackChanged = true;
     const tracks = {};
     for (const t of this.game.race.all) {
       if (!t.edited && !t.hidden) continue;

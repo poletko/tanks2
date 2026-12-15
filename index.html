@@ -66,7 +66,9 @@
   body.editing #editlayer, body.editing #editbar { display: block; }
   body.editing #prompt, body.editing #players { display: none; }
   .chip .coins { font-size: 12px; color: #ffd23a; }
-  .chip .item { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.14); }
+  .chip .item { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.14);
+                display: inline-flex; align-items: center; gap: 4px; }
+  .chip .item img { width: 18px; height: 18px; margin-left: -4px; }
   #quiz { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
           gap: 10px; padding: 12px; background: rgba(10, 12, 16, 0.9); }
   #quiz[hidden] { display: none; }
@@ -92,6 +94,16 @@
   .digits .d i.up { top: -17px; border-bottom-color: #ffe678; }
   .digits .d i.dn { bottom: -17px; border-top-color: #ffe678; }
   .digits .unit { font-size: 24px; margin-left: 4px; }
+  .opts { display: flex; flex-direction: column; gap: 5px; }
+  .opts .opt { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: #262b38;
+               border: 3px solid #3a404e; font-size: 17px; line-height: 1.2; }
+  .opts .opt .k { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+                  background: #3a404e; font-size: 14px; font-weight: 800; }
+  .opts .opt.sel { border-color: #ffe678; background: #323848; }
+  .opts .opt.sel .k { background: #ffe678; color: #1a1c18; }
+  .opts .opt.wrong { border-color: #6a3530; color: #9a8a88; text-decoration: line-through; }
+  .opts .opt.right { border-color: #7fe67f; background: #24402a; }
+  .qcards.many .opts .opt { font-size: 14px; padding: 4px 8px; }
   .qmsg { text-align: center; font-size: 14px; min-height: 1.3em; }
   .qwait { text-align: center; font-size: 18px; padding: 30px 0; color: #7fe67f; }
   .shop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
@@ -99,6 +111,8 @@
   .shop .tile { border: 2px solid #3a404e; border-radius: 8px; padding: 2px 6px; font-size: 12px; line-height: 1.25;
                 display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
   .shop .tile b { font-size: 12px; }
+  .shop .tile .ic { width: 22px; height: 22px; align-self: center; }
+  .qcards.many .shop .tile .ic { width: 16px; height: 16px; }
   .shop .tile .price { margin-left: auto; color: #ffd23a; }
   .shop .tile .desc { flex-basis: 100%; font-size: 10px; font-weight: 500; opacity: 0.7; }
   .shop .tile.cant { opacity: 0.5; }

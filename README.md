@@ -4,9 +4,9 @@ A local multiplayer top-down tank game on the real centre of Ljubljana: the map 
 (25 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
 taken from OpenStreetMap. Bridges and passages through buildings are open; narrow streets a tank could
 get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then comes back on the same bank.
-Two modes: a battle, and races on ten loops through the city. In a battle, buildings can be shot down: each
+Two modes: a battle, and races on ten loops through the city. In every mode, buildings can be shot down: each
 takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
-after 2 minutes, and races always run through the whole city; the castle cannot be destroyed. On-screen text is in Slovenian.
+after 2 minutes, and switching modes brings the whole city back; the castle cannot be destroyed. On-screen text is in Slovenian.
 
 ## Run
 
@@ -36,21 +36,21 @@ played as last time; in the race lobby X (F, /) switches to the next free name.
 | B | leave |
 | Y | switch battle / race / co-op |
 | LB / RB | previous / next track (race) or route (co-op) |
-| Start | start the race or co-op game |
-| Back | abort the race or co-op game |
+| Start | start the race or co-op game; during one, abort it (the only way to stop it) |
+| Back | the math break and shop (between games) |
 
 - **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
-- **Both:** Tab battle / race / co-op, 1–0 or Page Up/Down track, Enter start, Esc abort
+- **Both:** Tab battle / race / co-op (not during a race or co-op game), 1–0 or Page Up/Down track, Enter start / abort, M shop
 
 Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 3 seconds
-(the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds.
+(the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds, somewhere on screen.
 The camera follows everyone and zooms out as players spread, up to a limit; then the screen edge holds tanks back.
 
 **Races:** three laps of one of ten tracks along real streets (1.5–1.9 km with plenty of corners, roughly 1 to
-1.5 minutes a lap; some cross themselves). Corners are painted on the ground with chevrons (amber for sharp
-ones), the straights get a faint double chevron now and then, and the start is a chequered line; the minimap
-top left shows the whole loop. A lap only counts once every checkpoint (one each 50 m) has been passed in
+1.5 minutes a lap; some cross themselves, but none runs alongside itself for more than 30 m). Chevrons are
+painted all the way round: amber through corners, a fainter white one every 16 m along the straights, and on the
+roof where a track runs through a building. The start is a chequered line; the minimap top left shows the whole loop. A lap only counts once every checkpoint (one each 50 m) has been passed in
 order. Every checkpoint is a faint gate across the road; each player's next gate glows in their colour, and a
 gate flashes (with a ping) as it is driven through. Shells still fly; a destroyed tank comes back at its last checkpoint after 1.5 s.
 
@@ -70,10 +70,14 @@ Start or Enter plays again.
 
 ## Math break and shop
 
-Every 10 minutes of play (in a race, once it is over) each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
+Every 8 minutes of play (in a race, once it is over) each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
 subtracting within 30, and word problems) on two digit wheels: stick or D-pad up/down changes the digit,
 left/right picks the digit, A submits. Keyboard players can also type the digits, Backspace and Enter.
 The game waits until everyone is done. Demo bots don't take part.
+
+**For now the break asks social studies instead** (`QUIZ_SUBJECT = 'druzba'` in `src/quiz.js`; set it to `'math'` to go
+back): questions from the 5th grade textbook Radovednih pet, Družba, pages 10-37 (`src/druzba.js`), each with three
+answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
   and a new question asked.
@@ -86,14 +90,15 @@ The game waits until everyone is done. Demo bots don't take part.
 | Item | Price | Uses | What it does |
 |---|---|---|---|
 | RAKETA | 4 | 3 | fast rocket that explodes on the first wall or tank: 2 damage within 6 m |
-| MINA | 3 | 3 | dropped behind the tank, armed after 1 s, goes off under the next enemy: 2 damage within 6 m |
+| MINA | 3 | 3 | dropped behind the tank, armed after 1 s, goes off under the next enemy, or by itself after 10 s: 2 damage within 6 m |
 | MINOMET | 5 | 3 | hold to walk the target out (15-80 m), let go to fire over the rooftops: 2 damage within 6 m |
 | TESLA | 5 | 2 | zaps the nearest enemy within 28 m, then jumps to anyone within 9 m of the last one: 1 damage each |
 | LASER | 6 | 2 | an instant beam to the first wall that hits everyone along it: 2 damage each |
 | TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
 
-Special weapons never hurt the one who fired them. In battle, rocket, mine and mortar blasts also wear down
-buildings (3 hits each).
+Special weapons never hurt the one who fired them. Rocket, mine and mortar blasts also wear down
+buildings (3 hits each). LB, R or right Shift switches to the next weapon a player owns; its icon shows on the
+player's chip and beside the tank.
 
 ## Editor
 
