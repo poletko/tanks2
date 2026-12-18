@@ -238,7 +238,7 @@ export class Coop {
     this.met = new Set();     // kinds of monster that have come already
     for (const b of this.beams || []) this.game.scene.remove(b.mesh);
     this.beams = [];          // hermits' laser beams fading out
-    for (const f of this.flights || []) Object.assign(f.t, { carried: null, lift: 0, spin: 0 });
+    for (const f of this.flights || []) Object.assign(f.t, { carried: null, lift: 0, tumble: 0 });
     this.flights = [];        // tanks a bad Santa threw (or dropped), in the air
   }
 
@@ -1123,10 +1123,10 @@ export class Coop {
       t.x = x0 + (x1 - x0) * u;
       t.y = y0 + (y1 - y0) * u;
       t.lift = z0 * (1 - u) + f.arc * Math.sin(Math.PI * u);
-      t.spin = f.arc ? u * Math.PI * 2 : 0;
+      t.tumble = f.arc ? u * Math.PI * 2 : 0;
       t.speedNow = 0;
       if (u < 1) continue;
-      Object.assign(t, { carried: null, lift: 0, spin: 0 });
+      Object.assign(t, { carried: null, lift: 0, tumble: 0 });
       if (!t.alive || t.sinking) continue;
       [t.x, t.y] = g.map.tank.collideCircle(t.x, t.y, g.tankR);
       if (f.wall) {

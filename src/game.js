@@ -181,10 +181,11 @@ class Tank {
     const z = this.z;
     this.model.pose(this.x, this.y, this.angle, this.turret,
                     { k, kick: this.kick, rolled: this.treadPhase / TANK_SCALE, flash: this.flash > 0 });
-    // lift: held up or thrown by a bad Santa (coop.js), drawn only; spin: tumbling through the air
+    // lift: held up or thrown by a bad Santa (coop.js), drawn only; tumble: turning over through the air
+    // (not `spin`: that is how fast the tank turns, for the tyre squeal)
     const lift = this.lift || 0;
     this.model.root.position.z += z + lift;
-    if (this.spin) this.model.root.rotateX(this.spin);
+    if (this.tumble) this.model.root.rotateX(this.tumble);
     this.shadow.visible = this.ghost.visible = k === 1;
     this.ghost.position.set(this.x, this.y, z + lift + GHOST_Z);
     this.ghost.rotation.z = this.angle;

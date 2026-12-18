@@ -51,7 +51,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
   `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
   at `past(t, HERMIT_LAG)`, from `t.past` (each tank's recent positions, recorded in `updateZombies`). A bad Santa sets `t.carried` on a
-  tank he holds (no driving, `holdTanks` skips it) and throws it at `throwSpot` (`flights`); `t.lift`/`t.spin` only draw it higher
+  tank he holds (no driving, `holdTanks` skips it) and throws it at `throwSpot` (`flights`); `t.lift`/`t.tumble` only draw it higher
   (`Tank.sync`), unlike `t.z`, which means up on the castle walls. A worm under the ground
   has `under` set; it can be hit there too, and hits count `WORM_SOFT` times while it is up.
 - `src/castle.js`: castle defence (`Castle extends Coop`, `game.mode === 'castle'`, lobby -> prepare -> wave -> ... ->

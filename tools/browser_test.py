@@ -993,6 +993,8 @@ async def coop(args, base, cdp_port):
       g.damage(sa, 1, t); g.damage(sa, 1, t); g.damage(sa, 1, t);
       for (i = 0; i < 40; i++) st(1);
       out.santaDrop = [sa.prey, t.lift, !!t.carried, t.hp];
+      // turning fast (t.spin, the turn rate for the tyre squeal) keeps the tank upright
+      t.spin = 3; t.sync(); out.upright = [t.model.root.rotation.x, t.model.root.rotation.y]; t.spin = 0;
       const s5 = g.players[0].score; g.damage(sa, 99, t); out.santaDead = [sa.dead, g.players[0].score - s5];
       const suit = c.remains.corpses[c.remains.corpses.length - 1].objects[0];
       st(20); out.smoke = [c.remains.puffs.length > 20, suit.visible]; st(60); out.smoke.push(suit.visible);
@@ -1028,6 +1030,7 @@ async def coop(args, base, cdp_port):
     assert r['santaGrab'][0] and r['santaThrow'][0] > 4 and r['santaThrow'][1:3] == [0, False], r
     assert r['santaThrow'][3] == (3 if r['santaThrow'][4] else 4) and r['santaThrow'][5], r
     assert r['santaDrop'] == [None, 0, False, 5] and r['santaDead'] == [True, 5], r
+    assert r['upright'] == [0, 0], r
     print(f"coop deaths: pieces {r['bits']}, hermit [columns of light, fading] {r['light']}, santa [smoke, suit at 0.3 s, suit at 1.3 s] {r['smoke']}, "
           f"3 s later [flying, columns, fading, lowest, highest above the ground] {r['rest']}")
     assert r['bits']['dino'] >= 12 and r['bits']['spider'] == 17 and r['light'] == [1, True], r
