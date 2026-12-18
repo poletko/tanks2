@@ -13,6 +13,7 @@ export const ITEMS = {
   minomet: { label: 'MINOMET',      price: 5, count: 3, desc: 'drži za domet, čez hiše' },
   tesla:   { label: 'TESLA',        price: 5, count: 2, desc: 'strela skače naprej' },
   laser:   { label: 'LASER',        price: 6, count: 2, desc: 'žarek skozi vse' },
+  plamen:  { label: 'PLAMENOMET',   price: 5, count: 2, desc: 'ogenj 2,5 s, obračaj cev' },
   turbo:   { label: 'TURBO',        price: 2, count: 1, desc: 'hitrost za 3 s' },
   shield:  { label: 'ŠČIT',         price: 3, count: 1, desc: '5 s brez škode' },
   triple:  { label: 'TROJNI STREL', price: 2, count: 1, desc: '3 streli po 3' },
@@ -52,6 +53,12 @@ export class Bank {
 
   correct(name) {
     this.person(name).coins += COINS_PER_ANSWER;
+    this.save();
+  }
+
+  // coins for something other than an answer
+  earn(name, n) {
+    this.person(name).coins += n;
     this.save();
   }
 

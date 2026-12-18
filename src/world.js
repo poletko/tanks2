@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { facadeTexture, facadeMaterial, BAY, MODERN_FROM, MODERN_STYLES, CASTLE_STYLE } from './facades.js';
 import { loadImage } from './load.js';
 
-const SUN = new THREE.Vector2(0.45, -0.89);   // toward the sun: south-south-east, as in the orthophoto
+export const SUN = new THREE.Vector2(0.45, -0.89);   // toward the sun: south-south-east, as in the orthophoto
 const RUN_TURN = 0.45;   // radians: edges meeting at less than this form one wall, windows spaced along all of it
 const MODERN_H = 15;     // metres: at least this tall and without a tiled roof (rt, tools/roof_colors.py) is modern
 const TOWER_H = 30;      // and from this tall, one of the high-rise styles
@@ -13,7 +13,7 @@ const NEIGHBOURS = 90;   // metres: modern buildings this close to each other ge
 
 // overlay layer heights (metres above ground); everything is depth-tested against the buildings
 export const Z = { overlay: 0.02, marks: 0.03, treads: 0.04, scorch: 0.05, wreck: 0.2, shadow: 0.15, body: 0.3, turret: 0.45,
-                   bullet: 1.0, fx: 1.2 };
+                   bullet: 1.0, fx: 2.0 };
 
 function hash(i) {
   let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);

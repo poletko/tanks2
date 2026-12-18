@@ -57,7 +57,7 @@ export function reachable(field, water, x, y, r) {
   return out;
 }
 
-class Field {
+export class Field {
   constructor(sdf, n) {
     this.sdf = sdf;
     this.n = n;

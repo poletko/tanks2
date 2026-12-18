@@ -10,6 +10,7 @@ export const LAPS = 3;
 export const COUNTDOWN = 3;
 export const FINISH_WAIT = 25;   // seconds the others get after the winner crosses the line
 const GRID_GAP = 6;       // metres between grid rows
+const RESPAWN_GAP = 8;    // metres behind the next tank a lost one comes back
 
 // every track: the automatic ones from data/tracks.json with the track editor's changes from
 // data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
@@ -235,13 +236,45 @@ export class Race {
     return [px, py, Math.atan2(dy, dx)];
   }
 
-  // where a tank comes back after being destroyed: its last checkpoint, facing on
-  respawnSpot(p) {
-    const t = this.track, r = p.race;
-    if (!r || r.lap < 0) return this.gridSpot(0);
-    const cp = t.checkpoints[(r.next - 1 + t.checkpoints.length) % t.checkpoints.length];
-    const [x, y] = t.pts[cp], [dx, dy] = t.dir[cp];
-    return [x, y, Math.atan2(dy, dx)];
+  // track points from the start of the race to the one nearest (x, y), looking only between the last checkpoint p
+  // passed and the next (the track may cross itself); negative before the start line
+  along(p, x, y) {
+    const t = this.track, r = p.race, cps = t.checkpoints;
+    const from = cps[(r.next - 1 + cps.length) % cps.length], to = r.next === 0 ? t.n : cps[r.next];
+    return r.lap * t.n + this.nearest(x, y, from, to);
+  }
+
+  nearest(x, y, from = 0, to = this.track.n) {
+    let best = from, bestD = Infinity;
+    for (let i = from; i < to; i++) {
+      const [px, py] = this.track.pts[i], d = Math.hypot(px - x, py - y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  // where a tank lost in a race (destroyed or drowned) comes back, facing on: on the track beside where it was lost,
+  // or, if others are further on, RESPAWN_GAP behind the last of them, with the checkpoints up to there counted.
+  // others: the rest still racing with a live tank; busy(x, y): is a tank standing there
+  respawnSpot(p, others, busy) {
+    const t = this.track, r = p.race, { x, y } = p.tank;
+    let at;
+    if (this.state !== 'racing' || r.finished != null) {
+      at = this.nearest(x, y);
+    } else {
+      const own = this.along(p, x, y);
+      const ahead = others.map(q => this.along(q, q.tank.x, q.tank.y)).filter(s => s > own);
+      at = ahead.length ? Math.max(own, Math.min(...ahead) - Math.round(RESPAWN_GAP / t.step)) : own;
+      for (;;) {
+        const next = r.next === 0 ? (r.lap + 1) * t.n : r.lap * t.n + t.checkpoints[r.next];
+        if (next > at) break;
+        this.progress(p, ...t.pts[t.checkpoints[r.next]]);
+      }
+    }
+    const index = s => ((s % t.n) + t.n) % t.n;
+    for (let k = 0; k < 30 && busy(...t.pts[index(at)]); k++) at--;
+    const i = r.at = index(at), [dx, dy] = t.dir[i];
+    return [...t.pts[i], Math.atan2(dy, dx)];
   }
 
   reset(p) {

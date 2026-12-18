@@ -89,6 +89,24 @@ const DRAW = {
     g.lineWidth = 2.5;
     g.stroke();
   },
+  plamen(g) {   // a flame
+    for (const [col, k] of [['#e8401c', 1], ['#ff9a2a', 0.68], ['#ffe98a', 0.38]]) {
+      g.save();
+      g.translate(32, 56);
+      g.scale(k, k);
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(2, -52);
+      g.bezierCurveTo(6, -36, 22, -30, 20, -13);
+      g.bezierCurveTo(19, -3, 10, 0, 0, 0);
+      g.bezierCurveTo(-12, 0, -20, -6, -19, -17);
+      g.bezierCurveTo(-18, -26, -12, -28, -11, -38);
+      g.bezierCurveTo(-5, -34, -4, -30, -3, -27);
+      g.bezierCurveTo(2, -34, 3, -42, 2, -52);
+      g.fill();
+      g.restore();
+    }
+  },
   turbo(g) {
     g.fillStyle = '#ff9a2a';
     for (const x of [12, 30]) {

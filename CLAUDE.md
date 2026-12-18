@@ -22,13 +22,15 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/tracks.js`: edited tracks: control points (`ctrl`) -> points, clearance, corners, checkpoints (`buildTrack`, as
   `build_tracks.py`); saved in `data/custom_tracks.json` by track name (`{ctrl}` or `{hidden: true}`).
 - `src/load.js`: data loads with retries (headless Chrome sometimes aborts the first image request at startup).
-  `game.mode` is 'battle', 'race' or 'coop' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
+  `game.mode` is 'battle', 'race', 'coop' or 'castle' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
 - `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
 - `src/destruction.js`: destructible buildings, in every mode (`Destruction`): hit points from volume
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
   on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
+- `src/help.js`: the help screen (`Help`; ? button, H, F1; sets `game.paused`) and the modes' names (`MODE_TEXT`, for
+  `Hud.showMode`'s switcher and banner), in Slovenian with the English twin of each block commented out below it: change both.
 - `src/icons.js`: canvas icons for the shop's items: in shop tiles, player chips, and beside each tank (`Tank.icon`).
 - `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
@@ -39,13 +41,36 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   from `src/druzba.js` (5th grade textbook, pages 10-37): `makeChoice` deals from a shuffled deck shared by all players,
   three options, up/down or keys 1-3, two tries; wrongly tried options are struck through and skipped.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
-  `MINE_FUSE`), mortar (hold to aim), tesla, laser; the cycle button picks the next one owned (`Weapons.cycle`);
+  `MINE_FUSE`, except in castle defence), mortar (hold to aim), tesla, laser, flamethrower (`streams` following
+  the turret, drawn by `Flames`); the cycle button picks the next one owned (`Weapons.cycle`);
   power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
 - `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
   track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
   crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, interval `SPAWN_START` ->
   `SPAWN_MIN`), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
+  `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
+  at `past(t, HERMIT_LAG)`, from `t.past` (each tank's recent positions, recorded in `updateZombies`). A bad Santa sets `t.carried` on a
+  tank he holds (no driving, `holdTanks` skips it) and throws it at `throwSpot` (`flights`); `t.lift`/`t.spin` only draw it higher
+  (`Tank.sync`), unlike `t.z`, which means up on the castle walls. A worm under the ground
+  has `under` set; it can be hit there too, and hits count `WORM_SOFT` times while it is up.
+- `src/castle.js`: castle defence (`Castle extends Coop`, `game.mode === 'castle'`, lobby -> prepare -> wave -> ... ->
+  over; `game.horde` is whichever of the two is on). `Deck`: the wall-walk along `RING` (`WALK` wide, over the castle,
+  which is lowered to `CASTLE_H` in this mode); `Lift`: the elevator. A tank's height is `t.z`, and `fieldFor(t)` gives
+  the field it drives on (walk, platform or ground). What a tank on the walls fires starts from `below()`, the ground
+  point seen under its barrel, and is drawn over everything (`Game.drawOver`). Walls are `SEGMENTS` with hit points
+  (`hitWall`); monsters attack `foot` points (`quarry`). Each player's questions and shop are their own `Quiz` in
+  `p.desk` (`toggleDesk`, `updateDesks`, drawn by `Hud.drawDesks`), not `game.quiz`, so nothing freezes. `p.free`:
+  free mines on top of bought ones (`Weapons.count/take`). Each wave has a boss (`BOSSES`, `bossOf(n)`, queued as
+  `boss:kind`; `c.boss`, `bossNews` for the HUD banner, names in `BOSS_TEXT` in help.js). Here a sheep walks to the walls
+  (`updateSheep`), a worm goes for their foot (`updateWorm`, `erupt`), an alien squeezes them instead of grabbing tanks,
+  Santa pounds them, and a hermit fires at any tank within `HERMIT_REACH`, up on the walls too (`laserTarget`).
+- `src/monsters.js`: the other monsters' looks: 3D bunny, sheep, dinosaur and worm (`BunnyRig`, `SheepRig`, `DinoRig`, `WormRig`), the worms' `Trail`, the spider's canvas texture, the alien octopus (`AlienRig`: tentacle chains, a bead arm along a curve to the tank it grabs), the hermit (`HermitRig`, glowing eyes unbaked) and bad Santa (`SantaRig`, returns his hands), the spider's legs (`SpiderRig`: 3D bones, feet
+  stepping onto the ground or a roof, `Coop.groundAt`) and the blood fountain (`Gore`: drops with height and gravity).
+  `SuitRig`: the suit a bad Santa leaves.
+- `src/remains.js`: how the big monsters die (`Remains`, `coop.remains`, shared with castle defence): `shatter` /
+  `shatterRig` (a spider's or dinosaur's meshes fly apart and stay lying, as corpses, up to `MAX_CORPSES`), `vanish`
+  (Santa: smoke, then his suit), `ascend` (hermit: a column of light). Cleared when a game restarts.
 - `src/editor.js`: in-game editor (F2), shown only when `/api/ping` answers. Tool 4 edits race tracks (POST `/api/tracks`). Block/open areas and building
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
@@ -53,7 +78,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks`.
 - `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus.
-- `src/sprites.js`: tank sprites drawn on canvas (port of `make_tank_sprites`). `src/audio.js`: synthesised sounds, and an `Engine`
+- `src/rig.js`: 3D models made of simple parts (`Rig`): their own light from the map's sun (`SUN`), and `bake`, which
+  merges parts that don't move into one mesh, shared per kind. `src/tankmodel.js`: the 3D tank (`TankModel`), also the
+  wreck, squashed so tanks drive over it.
+- `src/sprites.js`: a tank's flat shadow and ghost, glow and scorch textures. `src/audio.js`: synthesised sounds, and an `Engine`
   voice per tank (rumble + tread rattle from its speed, panned by screen position; `Game.updateEngines`).
 - `vendor/three.module.js`: Three.js r160, vendored so it works offline.
 - `tools/fetch_map.py`: GURS WMS orthophoto tiles (stitched into `data/ortho.jpg`) and Overpass OSM data
@@ -74,7 +102,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
   lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
   it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon; in co-op it
-  checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart.
+  checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart; in castle defence
+  a full circle of the walls both ways with overtaking, the elevator, waves, falling walls and a player's own questions.
   `tracks`: checkpoint gates light up and flash, and the track editor drags, adds and removes points, hides and resets
   (saving to a temp file, never to `data/custom_tracks.json`).
   `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
@@ -85,7 +114,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   of ground. Everything is depth-tested so buildings hide what's behind them; flat layers sit at `Z` heights and
   are ordered by `renderOrder` (`L`). A tank under a building shows as a `GreaterDepth` ghost.
 - Water is not a wall: a tank whose centre goes 0.2 m over it sinks (`SINK_TIME`) and respawns at `t.safe`, the
-  last spot it was more than `TANK_R + 0.6` from the water, facing away from it.
+  last spot it was more than `TANK_R + 0.6` from the water, facing away from it (in a race on the track).
+- A tank lost in a race comes back on the track (`Race.respawnSpot`): beside where it was lost, or just behind the last
+  of the others further on, with the checkpoints up to there counted.
 - Building heights: LiDAR `hl` (planned: nDMP sheets from clss.si, D96/TM km sheets E461-462 x N100-101),
   else OSM `h`, else a 12-14 m guess.
 - Destruction is never saved: it doesn't touch `corrections.json` or `collision.png`. `Game.refreshArea` applies

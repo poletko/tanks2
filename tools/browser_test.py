@@ -442,7 +442,7 @@ async def shop(args, base, cdp_port):
     r = await page.eval("""(() => { const g = window.game, s = g.quiz.slots[0];
       return [g.bank.coins('Klara'), g.bank.count('Klara', 'raketa'), s.tile, JSON.parse(localStorage['tromostovje.bank']).people.Klara.coins]; })()""")
     print(f"shop: bought a rocket -> {r[0]} coins, {r[1]} rockets, saved {r[3]} coins; on tile {r[2]}")
-    assert r[0] == 4 and r[1] == 3 and r[3] == 4 and r[2] == 10, r
+    assert r[0] == 4 and r[1] == 3 and r[3] == 4 and r[2] == 11, r
     race_clock = await page.eval('window.game.race.state')
     await tap(page, 'Space', ' ', 32)
     await step_until(page, '!g.quiz', 1)
@@ -497,6 +497,33 @@ async def shop(args, base, cdp_port):
       const v = g.players[1].tank; window.__step(0.5); v.x = m.x; v.y = m.y; window.__step(0.1);
       const early = window.__hp()[1]; window.__step(0.6); v.x = m.x; v.y = m.y; window.__step(0.2);
       return [...window.__hp(), early]; })()""")
+    # the flamethrower: 2 damage at 10 m, none at 20 m or beside the cone, and it burns out; then walls stop it
+    fire = await page.eval("""(() => { const g = window.game, [t, v, w, u] = g.players.map(p => p.tank), W = g.weapons;
+      g.bank.person(t.player.name).items.plamen = 2; window.__reset();
+      const ts = g.players.map(p => p.tank), [x, y] = window.__spot;
+      ts[1].x = x + 10; ts[3].x = x + 6; ts[3].y = y + 6 ; ts[2].x = x + 21;
+      W.use(ts[0], 'plamen'); window.__step(0.5); const puffs = W.flames.puffs.length; window.__step(2.1);
+      const hp = window.__hp(), out = { hp, puffs, burning: W.streams.length }; window.__step(1.2); out.left = W.flames.puffs.length;
+      // facing a wall: nothing burns behind it, and the house takes hits
+      window.__reset();
+      const a0 = g.players[0].tank, b = g.players[1].tank, shot = g.map.shot;
+      find: for (let a = 0; a < 6.3; a += 0.05) for (let r = 4; r < 60; r += 0.5) {
+        const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r;
+        if (shot.at(X, Y) > 0.4) continue;
+        const i = g.destruction.buildingAt(X, Y, 1, true);
+        if (i < 0 || !(g.destruction.state[i].hp > 5) || g.destruction.state[i].max === Infinity) continue find;
+        const k = r - 5;
+        Object.assign(a0, { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k, turret: a });
+        Object.assign(b, { x: x + Math.cos(a) * (r + 4), y: y + Math.sin(a) * (r + 4) });
+        const h0 = g.destruction.state[i].hp;
+        W.streams = []; W.use(a0, 'plamen');
+        for (let n = 0; n < 160; n++) W.updateStreams(1 / 60);
+        out.wall = [b.hp, h0 - g.destruction.state[i].hp]; break find; }
+      window.__reset(); delete g.bank.person(a0.player.name).items.plamen;
+      return out; })()""")
+    print(f"weapons: flamethrower {fire}")
+    assert fire['hp'] == [3, 1, 3, 3] and fire['puffs'] > 30 and fire['burning'] == 0 and fire['left'] == 0, fire
+    assert fire['wall'] == [3, 3], fire
     # a mine nobody touches goes off by itself after 10 s
     fuse = await page.eval("""(() => { const g = window.game, t = g.players[0].tank;
       g.bank.person(t.player.name).items.mina = 1; window.__reset(); g.weapons.use(t, 'mina');
@@ -546,6 +573,170 @@ async def shop(args, base, cdp_port):
     await page.ws.close()
 
 
+async def castle(args, base, cdp_port):
+    """castle defence: the elevator, a full circle of the walls with overtaking, mines without a timer, a player's own
+    questions while the others play, waves, walls that fall, and the end"""
+    page = await open_page(cdp_port, base + '?castle=1&demo=3')
+    r = await page.eval("""(() => { const g = window.game, c = g.castle, real = g.update.bind(g);
+      g.update = () => {}; g.updateDemoPads = () => {};
+      const st = window.__st = (s, f) => { for (let i = 0; i < s * 60; i++) { if (f) f(i); real(1 / 60); } };
+      const pads = window.__pads = g.fakePads; pads.forEach(p => { p.move = [0, 0]; p.held = new Set(); p.aim = null; });
+      const still = () => pads.forEach(p => { p.move = [0, 0]; });
+      const go = window.__go = (p, x, y, k = 1) => { const t = p.tank, a = Math.atan2(y - t.y, x - t.x); g.pad(p).move = [Math.cos(a) * k, -Math.sin(a) * k]; };
+      const D = c.deck, L = c.lift, [a, b, d] = g.players, out = { mode: g.mode, state: c.state };
+      st(0.2); c.start(); out.start = [c.state, c.wave, g.weapons.count(a, 'mina'), g.players.map(p => +g.map.tank.at(p.tank.x, p.tank.y).toFixed(1))];
+      out.liftRoom = +g.map.tank.at(L.x + L.out[0] * 3, L.y + L.out[1] * 3).toFixed(1);
+      // a mine outlasts its usual fuse
+      g.weapons.use(a.tank, 'mina'); a.tank.x += L.out[0] * 4; a.tank.y += L.out[1] * 4;
+      c.timer = 99; st(13); out.mines = [g.weapons.mines.length, g.weapons.count(a, 'mina')]; g.weapons.clear();
+      // up: all three drive onto the platform one after another
+      out.up = [];
+      for (const p of g.players) {
+        let n = 0;
+        while (p.tank.z < 8 && n++ < 1500) { c.timer = 99; if (Math.hypot(p.tank.x - L.x, p.tank.y - L.y) > 0.8 && !p.tank.riding && !L.moving && L.z === 0) go(p, L.x, L.y); else still(); st(1 / 60); }
+        still(); const m = n; n = 0;
+        const gi = D.lift, to = D.pts[(gi + g.players.indexOf(p) * 5 + 4) % D.n];
+        while (D.at(p.tank.x, p.tank.y) < 2 && n++ < 400) { c.timer = 99; go(p, ...D.pts[gi]); st(1 / 60); }
+        while (Math.hypot(p.tank.x - to[0], p.tank.y - to[1]) > 0.8 && n++ < 800) { c.timer = 99; go(p, ...to); st(1 / 60); }
+        still(); out.up.push([+p.tank.z.toFixed(1), +D.at(p.tank.x, p.tank.y).toFixed(1), m]);
+      }
+      // a full circle both ways: b stands on the centreline, d drives at half speed, a has to pass both
+      for (const dir of [1, -1]) {
+        const N = D.n, at = t => D.nearest(t.x, t.y), set = (p, i) => { [p.tank.x, p.tank.y] = D.pts[((i % N) + N) % N]; };
+        set(a, 0); set(d, dir * 12); set(b, dir * 150);
+        let done = 0, slow = 0, last = at(a.tank), lastD = at(d.tank), n = 0, clear = 9, passed = 0, gap = 12, steer = 0;
+        const fall = [];
+        while (done < N && n++ < 60 * 60) {
+          c.timer = 99;
+          const turn = (p, lane, k) => { const i = at(p.tank), j = (((i + dir * 4) % N) + N) % N, [x, y] = D.pts[j], [ox, oy] = D.out[j]; go(p, x + ox * lane, y + oy * lane, k); };
+          const near = [b, d].some(q => Math.hypot(q.tank.x - a.tank.x, q.tank.y - a.tank.y) < 11);
+          turn(a, near ? 2.2 : 0, 1); turn(d, -1.6, 0.5);
+          st(1 / 60);
+          const i = at(a.tank), j = at(d.tank), w = v => ((v * dir + N * 1.5) % N) - N / 2;
+          done += w(i - last); slow += w(j - lastD); last = i; lastD = j;
+          clear = Math.min(clear, D.at(a.tank.x, a.tank.y));
+          if (a.tank.z < 8) fall.push(n);
+        }
+        out[dir > 0 ? 'circle' : 'back'] = { secs: +(n / 60).toFixed(1), done: done >= N, passedSlow: done - slow > 12, clear: +clear.toFixed(2), fell: fall.length };
+      }
+      out.length = Math.round(D.length);
+      // down again
+      still(); let n = 0; [a.tank.x, a.tank.y] = D.pts[D.lift];
+      while (a.tank.z > 0 && n++ < 1500) { c.timer = 99; if (L.up) { if (!a.tank.riding) go(a, L.x, L.y); } else still(); st(1 / 60); }
+      still(); st(0.5); n = 0; while (Math.hypot(a.tank.x - L.x, a.tank.y - L.y) < 7 && n++ < 300) { c.timer = 99; go(a, L.x + L.out[0] * 20, L.y + L.out[1] * 20); st(1 / 60); }
+      still(); out.down = [a.tank.z, +g.map.tank.at(a.tank.x, a.tank.y).toFixed(1), n < 300];
+      return out; })()""")
+    print(f"castle: {r}")
+    assert r['mode'] == 'castle' and r['state'] == 'lobby' and r['start'][:3] == ['prepare', 1, 6] and min(r['start'][3]) > 1, r
+    assert r['mines'] == [1, 5], r
+    assert all(u[0] > 8 and u[1] > 1 for u in r['up']), r
+    for way in ('circle', 'back'):
+        assert r[way]['done'] and r[way]['passedSlow'] and r[way]['clear'] > TANK_R - 0.15 and not r[way]['fell'], r
+    assert r['down'][0] == 0 and r['down'][1] > 1 and r['down'][2], r
+    if args.shots:
+        await page.eval("window.__st(0.1)")
+        await asyncio.sleep(2)   # game.update is replaced here: game.time doesn't move on its own
+        await page.shot(os.path.join(args.shots, 'castle_prepare.png'))
+    # a wave: shells from the walls hit what is seen under the aim, monsters wear the walls down, then the next wave
+    r = await page.eval("""(() => { const g = window.game, c = g.castle, st = window.__st, D = c.deck, [a, b, d] = g.players, out = {};
+      g.players.forEach((p, k) => { const i = k * 60; [p.tank.x, p.tank.y] = D.pts[i]; p.tank.z = 8.4; });
+      c.startWave(); out.wave = [c.state, c.waveSize];
+      c.spawnTimer = 99;   // nothing else comes while the aim is checked
+      // a zombie 25 m out, where the screen shows it straight ahead of the barrel
+      const i = D.nearest(632, 278), [ox, oy] = D.out[i]; [a.tank.x, a.tank.y] = D.pts[i]; a.tank.turret = Math.atan2(oy, ox); a.tank.cooldown = 0;
+      const [gx, gy] = c.below(a.tank.x, a.tank.y, 9.4), z = c.addZombie(gx + ox * 25, gy + oy * 25); z.speed = 0;
+      for (let k = 0; k < 2; k++) { g.fire(a.tank); st(0.8); }
+      out.shot = z.dead;
+      c.spawnTimer = 0; const w0 = c.strength;
+      let n = 0; const kinds = new Set();
+      while (c.state === 'wave' && n++ < 90) { st(1, () => g.players.forEach(p => { p.tank.hp = 5; })); c.zombies.forEach(z => kinds.add(z.kind));
+        if (n > 45) c.zombies.forEach(z => g.damage(z, 99, a.tank)); }
+      out.after = [c.state, c.wave, +w0.toFixed(2), +c.strength.toFixed(2), n, [...kinds]];
+      // a later wave with everything in it: nobody at the guns, so the walls come down and the castle with them
+      c.wave = 7; c.startWave(); n = 0; kinds.clear(); let rocks = 0, hurt = 0;
+      while (c.state === 'wave' && n++ < 400) { st(1, () => { rocks = Math.max(rocks, c.rocks.length); g.players.forEach(p => { if (p.tank.hp < 5) { hurt++; p.tank.hp = 5; } }); }); c.zombies.forEach(z => kinds.add(z.kind));
+        if (n === 25) out.mid = +c.strength.toFixed(2); }
+      out.end = [c.state, +c.strength.toFixed(2), n, [...kinds].sort(), rocks, hurt, g.players.map(p => p.out)];
+      st(2); out.fallen = g.destruction.state[c.main].phase;
+      // again, and everyone destroyed
+      c.start(); out.again = [c.state, c.strength, g.destruction.state[c.main].phase, g.players.map(p => p.tank.alive)];
+      c.startWave(); for (const p of g.players) g.killTank(p.tank); st(0.1); out.dead = [c.state, c.strength > 0.9];
+      g.setMode('battle'); st(0.2);
+      out.battle = [g.mode, g.players.map(p => [p.tank.maxHp, p.tank.z]), +g.map.shot.at(630, 270).toFixed(1) < 0];
+      return out; })()""")
+    print(f"castle: {r}")
+    assert r['wave'][0] == 'wave' and r['shot'] and r['after'][:2] == ['prepare', 2] and r['after'][4] > 45, r
+    assert r['end'][0] == 'over' and r['end'][1] == 0 and r['end'][3] == ['bunny', 'dino', 'spider', 'zombie'], r
+    assert r['end'][4] > 0 and r['end'][5] > 0 and all(r['end'][6]) and r['fallen'] == 'ruin', r
+    assert r['again'][0] == 'prepare' and r['again'][1] == 1 and r['again'][2] == 'standing' and all(r['again'][3]), r
+    assert r['dead'] == ['over', True] and r['battle'] == ['battle', [[3, 0]] * 3, True], r
+    # every boss in turn: it comes with a banner and a golden glow, does its harm to the walls or the tanks on them,
+    # and dies its own death
+    r = await page.eval("""(() => { const g = window.game, c = g.castle, st = window.__st, D = c.deck, out = {};
+      g.setMode('castle'); c.start(); st(0.1);
+      out.queued = []; out.boss = {};
+      const hitWall = c.hitWall.bind(c); let wall = 0;
+      c.hitWall = (seg, n) => { if (c.state === 'wave' && c.walls[seg] > 0) wall += n; hitWall(seg, n); };
+      for (let n = 1; n <= 7; n++) {
+        c.wave = n; c.startWave(); out.queued.push(c.queue.filter(k => k.startsWith('boss:')).join());
+        c.queue = []; c.spawnTimer = 99;
+        for (const z of c.zombies) z.dead = true;
+        g.players.forEach((p, k) => { const i = 10 + k * 70; [p.tank.x, p.tank.y] = D.pts[i]; p.tank.z = 8.4; p.tank.hp = 5; });
+        const kind = c.bossOf(n), z = c.arrive('boss:' + kind), crowned = !!z.crown && c.boss === z;
+        let hurt = 0, sec = 0; wall = 0;
+        while (sec++ < 50 && !z.dead && !wall && !hurt) {
+          st(1, () => g.players.forEach(p => { if (p.tank.alive && p.tank.hp < 5) { hurt++; p.tank.hp = 5; } }));
+        }
+        const news = c.bossNews && c.bossNews.kind, c0 = c.remains.corpses.length;
+        g.damage(z, 99, g.players[0].tank); st(0.5);
+        out.boss[kind] = [news === kind, crowned, sec, wall, hurt, z.dead, c.boss, c.remains.corpses.length - c0];
+        g.players.forEach(p => { if (!p.tank.alive) { p.out = false; c.place(p, 0); } });
+        c.walls = c.walls.map(() => 25);
+      }
+      c.hitWall = hitWall; c.leave(); g.setMode('battle'); st(0.1);
+      return out; })()""")
+    print(f"castle bosses: queued {r['queued']}")
+    for kind, v in r['boss'].items():
+        print(f"  {kind}: [banner, glow, seconds, walls lost, tanks hit, killed, boss left, remains] {v}")
+    assert r['queued'] == ['boss:' + k for k in ['sheep', 'worm', 'hermit', 'spider', 'santa', 'alien', 'dino']], r
+    for kind, v in r['boss'].items():
+        assert v[0] and v[1] and (v[3] > 0 or v[4] > 0) and v[5] and v[6] is None, (kind, v)
+    assert [r['boss'][k][7] for k in ['spider', 'santa', 'dino']] == [1, 1, 1], r
+    if args.shots:
+        await page.eval("""(() => { const g = window.game, c = g.castle, D = c.deck; g.setMode('castle'); c.start(); c.wave = 5; c.startWave();
+          g.players.forEach((p, k) => { const i = 10 + k * 70; [p.tank.x, p.tank.y] = D.pts[i]; p.tank.z = 8.4; p.tank.turret = Math.atan2(D.out[i][1], D.out[i][0]); });
+          window.__st(12, i => { if (i % 40 === 0) g.players.forEach(p => { p.tank.hp = p.tank.ammo = 5; g.fire(p.tank); }); }); })()""")
+        await asyncio.sleep(2)
+        await page.shot(os.path.join(args.shots, 'castle_wave.png'))
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+    # a player's own panel: the others and the clock go on, the panel takes the keys, B closes it without leaving
+    page = await open_page(cdp_port, base + '?castle=1&demo=1')
+    await tap(page, 'Space', ' ', 32)
+    await page.wait_for('window.game.players.length === 2')
+    await page.press('Enter', 'Enter', 13)
+    await page.wait_for("window.game.castle.state === 'prepare'")
+    await page.press('KeyM', 'm', 77)
+    await page.wait_for("!!document.querySelector('.desk')")
+    t0 = await page.eval('[window.game.castle.timer, window.game.players[1].tank.x]')
+    await page.eval("window.game.players[1].desk.slots[0].pick = window.game.players[1].desk.slots[0].answer; 1")
+    await page.press('Enter', 'Enter', 13)
+    await asyncio.sleep(1)
+    r = await page.eval("""(() => { const g = window.game, p = g.players[1], e = document.querySelector('.desk').getBoundingClientRect();
+      return [g.castle.state, g.castle.timer, !!g.quiz, p.desk.slots[0].done, g.bank.coins(p.name), e.left > innerWidth * 0.7 || e.right < innerWidth * 0.3]; })()""")
+    if args.shots:
+        await page.eval("window.game.players[1].desk.slots[0].mode = 'shop'; 1")
+        await page.advance(0.4)
+        await page.shot(os.path.join(args.shots, 'castle_desk.png'))
+    await tap(page, 'KeyX', 'x', 88)
+    shut = await page.eval('[window.game.players.length, !!window.game.players[1].desk]')
+    print(f"castle: own questions {r}, closed {shut}")
+    assert r[0] == 'prepare' and r[1] < t0[0] and not r[2] and r[3] == 1 and r[4] == 3 and r[5] and shut == [2, False], (t0, r, shut)
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
 async def coop(args, base, cdp_port):
     """10. co-op: the camera leads along the route, zombies trickle in off screen, shells (not tanks) kill them,
     the screen edge crushes a tank left behind a wall, and the game ends when everyone is out"""
@@ -555,7 +746,7 @@ async def coop(args, base, cdp_port):
         await page.press('Tab', 'Tab', 9)
         modes.append(await page.eval('window.game.mode'))
     print(f"modes: Tab -> {' -> '.join(modes)}")
-    assert modes == ['race', 'coop', 'battle'], modes
+    assert modes == ['race', 'coop', 'castle'], modes
     await page.ws.close()
 
     page = await open_page(cdp_port, base + '?coop=1')
@@ -580,7 +771,7 @@ async def coop(args, base, cdp_port):
     assert r['state'] == 'play' and r['players'] == 2 and 100 < r['metres'] < 130, r
     assert 6 <= r['spawned'] <= 12 and r['onscreen'] == 0, r
 
-    # shells: a zombie 12 m in front of the first tank, the second tank beyond it: three shells kill the zombie,
+    # shells: a zombie 12 m in front of the first tank, the second tank beyond it: two shells kill the zombie,
     # none hurts the other tank; then a zombie next to a tank bites it
     r = await page.eval("""(() => { const g = window.game, c = g.coop, [a, b] = g.players.map(p => p.tank);
       for (const z of c.zombies) g.scene.remove(z.mesh);
@@ -596,12 +787,12 @@ async def coop(args, base, cdp_port):
       const z = c.addZombie(x + 12, y); z.speed = 0;
       const pin = () => { a.x = x; a.y = y; b.x = x + 22; b.y = y; z.x = x + 12; z.y = y; };
       const kills0 = c.kills;
-      for (let s = 0; s < 3; s++) { g.fire(a); for (let i = 0; i < 30; i++) { g.update(1 / 60); pin(); } }
+      for (let s = 0; s < 2; s++) { g.fire(a); for (let i = 0; i < 30; i++) { g.update(1 / 60); pin(); } }
       const killed = c.kills - kills0, hpB = b.hp, score = a.player.score;
       const z2 = c.addZombie(b.x + 1.8, b.y); z2.speed = 0; b.invuln = 0;
       for (let i = 0; i < 20; i++) { g.update(1 / 60); b.x = x + 22; b.y = y; z2.x = b.x + 1.8; z2.y = b.y; }
       return { killed, hpB, score, bitten: hpB - b.hp, zombies: c.zombies.length }; })()""")
-    print(f"coop: three shells -> {r['killed']} zombie killed (score {r['score']}), tank beyond it at {r['hpB']} hp; "
+    print(f"coop: two shells -> {r['killed']} zombie killed (score {r['score']}), tank beyond it at {r['hpB']} hp; "
           f"a zombie next to a tank bit it {r['bitten']} time(s)")
     assert r['killed'] == 1 and r['score'] >= 1 and r['hpB'] == 5 and r['bitten'] >= 1, r
 
@@ -615,7 +806,7 @@ async def coop(args, base, cdp_port):
       g.weapons.use(a, 'tesla');
       return { zhp: z.hp, tank: b.hp - hp }; })()""")
     print(f"coop: tesla -> zombie at {r['zhp']} hp, the other tank lost {r['tank']}")
-    assert r['zhp'] == 2 and r['tank'] == 0, r
+    assert r['zhp'] == 1 and r['tank'] == 0, r
 
     # crushed: the trailing screen edge pushes a tank into a building with open ground only behind it
     r = await page.eval("""(() => { const g = window.game, c = g.coop, f = g.map.tank, t = g.players[1].tank;
@@ -663,6 +854,184 @@ async def coop(args, base, cdp_port):
         await step(page, 60 * 8)
         await page.advance(0.3)
         await page.shot(os.path.join(args.shots, 'coop.png'))
+    # the other monsters: a bunny goes off next to a tank (2 hit points, a fountain of blood), a worm
+    # leaves a trail, bursts up where it felt a tank and is hurt twice as much there as under the
+    # ground, a spider climbs onto a roof and can be shot down, an alien floats over it and grabs a tank
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, t = g.players[0].tank, out = {};
+      const st = n => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+      const fresh = () => { for (const p of g.players) Object.assign(p.tank, { hp: 5, invuln: 0 }); };
+      for (const z of c.zombies) z.dead = true;
+      c.spawnTimer = 1e9; st(1); fresh();
+      // 8 m away along an open line (a fixed spot could be inside a building)
+      const room = a => Math.min(...[2, 3, 4, 5, 6, 7, 8].map(d => g.map.tank.at(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d)));
+      let way = 0;
+      for (let a = 0; a < 6.3; a += 0.2) if (room(a) > room(way)) way = a;
+      out.room = [room(0), room(way)];
+      const b = c.addMonster('bunny', t.x + Math.cos(way) * 8, t.y + Math.sin(way) * 8);
+      let i = 0;
+      while (!b.dead && i < 300) { st(1); i++; }
+      out.bunny = [Math.min(...g.players.map(p => p.tank.hp)), c.gore.drops.length];
+      fresh();
+      // a sheep: calm with the tanks away, then off in blood and wool once one is close; shot, it goes off too
+      const was = g.players.map(p => [p.tank.x, p.tank.y]);
+      const s = c.addMonster('sheep', t.x + Math.cos(way) * 12, t.y + Math.sin(way) * 12);
+      for (const p of g.players) if (p.tank !== t) [p.tank.x, p.tank.y] = [t.x, t.y - 0.1];
+      c.gore.clear(); st(60);
+      out.sheepCalm = !s.dead && !s.fuse;
+      s.x = t.x + Math.cos(way) * 5; s.y = t.y + Math.sin(way) * 5;
+      i = 0;
+      while (!s.dead && i < 120) { st(1); i++; }
+      out.sheep = [s.dead, i, t.hp, c.gore.drops.filter(d => d.fur).length, c.gore.drops.filter(d => !d.fur).length];
+      const s2 = c.addMonster('sheep', t.x + Math.cos(way) * 12, t.y + Math.sin(way) * 12);
+      for (let k = 0; k < 3; k++) g.damage(s2, 1, t);
+      out.sheepShot = s2.dead;
+      g.players.forEach((p, k) => { [p.tank.x, p.tank.y] = was[k]; });
+      c.gore.clear(); st(1); fresh();
+      c.met.add('sheep');
+      const d0 = c.d; out.placed = 0;   // the game's own placing, all along the route: in a street, off screen
+      for (c.d = 0; c.d < 1800; c.d += 60) {
+        const n = c.zombies.length;
+        if (!c.spawnSheep(110)) continue;
+        const z = c.zombies[n], gap = g.map.tank.at(z.x, z.y);
+        if (gap >= 2.5 && gap <= 7) out.placed++; else out.placed = -1e9;
+        z.dead = true;
+      }
+      c.d = d0; st(1);
+      // a dinosaur: roars and charges at a tank it has a clear run at, bites; off line, it runs into a wall
+      let run = null;
+      for (let r = 0; r < 120 && !run; r += 3) for (let a = 0; a < 6.3 && !run; a += 0.2) {
+        const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
+        for (let e = 0; e < 6.3 && !run; e += 0.2) {
+          let ok = true;
+          for (let d = 0; d <= 25 && ok; d++) { const X = x + Math.cos(e) * d, Y = y + Math.sin(e) * d;
+            ok = g.map.tank.at(X, Y) > 3 && g.map.water.at(X, Y) > 3; }
+          if (ok) run = [x, y, e]; } }
+      const [dx, dy, de] = run, dino = c.addMonster('dino', dx, dy), bait = { x: dx + Math.cos(de) * 22, y: dy + Math.sin(de) * 22, r: t.r };
+      dino.facing = de; dino.rest = 0;
+      const seen = [], real = g.targets.bind(g), bitten = [], hitTank = g.hitTank.bind(g);
+      bait.player = t.player;   // stands in for a tank, so the camera's edge doesn't get in the way
+      g.targets = () => [bait]; g.hitTank = (o, by, n) => bitten.push(n);
+      const go = n => { for (let k = 0; k < n; k++) { c.updateDino(dino, 1 / 60, bait, Math.hypot(bait.x - dino.x, bait.y - dino.y));
+        dino.bite -= 1 / 60; c.draw(dino); if (seen[seen.length - 1] !== dino.state) seen.push(dino.state); } };
+      go(180);
+      out.dino = [seen.slice(), bitten.slice(0, 1)];
+      seen.length = 0; dino.state = 'charge'; dino.timer = 60; bait.x = dino.x + Math.cos(de) * 500; bait.y = dino.y + Math.sin(de) * 500;
+      for (let k = 0; k < 1500 && dino.state === 'charge'; k++) go(1);
+      out.dinoWall = [dino.state, g.map.tank.at(dino.x, dino.y) > 1.5, Math.hypot(dino.head[0] - dino.x, dino.head[1] - dino.y)];
+      g.targets = real; g.hitTank = hitTank;
+      const s1 = g.players[0].score; g.damage(dino, 15, t); out.dinoDead = [!!dino.dead]; g.damage(dino, 1, t);
+      out.dinoDead.push(dino.dead, g.players[0].score - s1); c.gore.clear(); st(1); fresh();
+      out.bits = { dino: c.remains.corpses.length && c.remains.corpses[c.remains.corpses.length - 1].objects.length };
+      const w = c.addMonster('worm', t.x + 40, t.y);
+      out.wormHittable = g.targets().includes(w);
+      const under0 = w.hp; c.hurt(c.zombieAt(w.x, w.y, 0.3), 1, t); const under1 = w.hp;
+      w.goal = [t.x, t.y]; w.cool = 0;
+      i = 0;
+      while (w.state === 'under' && i < 600) { st(1); i++; }
+      out.worm = [w.state, t.hp, g.targets().includes(w)];
+      out.trail = c.trail.parts.length;
+      const h0 = w.hp; g.damage(w, 1, t); out.soft = [under0 - under1, h0 - w.hp];
+      const s0 = g.players[0].score;
+      g.damage(w, 99, t);
+      out.wormDead = [w.dead, g.players[0].score - s0];
+      fresh();
+      let roof = null;
+      for (let r = 5; r < 80 && !roof; r += 2) for (let a = 0; a < 6.3; a += 0.2) {
+        const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
+        if (c.groundAt(x, y) > 6 && c.groundAt(x + 4, y) > 6 && c.groundAt(x - 4, y) > 6) { roof = [x, y]; break; } }
+      const sp = c.addMonster('spider', ...roof);
+      const keep = sp.rig.update.bind(sp.rig);
+      for (i = 0; i < 40; i++) { sp.x = roof[0]; sp.y = roof[1]; st(1); }
+      out.spider = [c.groundAt(...roof), sp.z, sp.rig.legs.filter(l => l.foot).length];
+      g.damage(sp, 99, t);
+      out.spiderDead = sp.dead;
+      out.bits.spider = c.remains.corpses[c.remains.corpses.length - 1].objects.length;
+      // an alien floats over the roof, grabs a tank, holds it however it drives, squeezes, lets go when shot
+      const al = c.addMonster('alien', ...roof);
+      for (i = 0; i < 90; i++) { al.x = roof[0]; al.y = roof[1]; al.cool = 1; st(1); }
+      out.alienRoof = [c.groundAt(...roof), al.z];
+      fresh();
+      al.x = t.x + Math.cos(way) * 8; al.y = t.y + Math.sin(way) * 8; al.cool = 0;
+      i = 0;
+      while (!al.prey && i < 120) { st(1); i++; }
+      const held = al.prey && al.prey.player ? al.prey : t, hold = al.hold && al.hold.slice();
+      held.x += 5; st(1);
+      out.alienHold = [!!al.prey, hold && Math.hypot(held.x - al.hold[0], held.y - al.hold[1]) < 0.01];
+      for (i = 0; i < 150; i++) { held.invuln = 0; st(1); }
+      out.alienSqueeze = held.hp;
+      for (let k = 0; k < 3; k++) g.damage(al, 1, t);
+      st(1);
+      out.alienLet = [al.prey, !!al.dead];
+      const a0 = g.players[0].score; g.damage(al, 99, t); out.alienDead = [al.dead, g.players[0].score - a0];
+      st(2); fresh();
+      // a hermit: fires at a tank standing still; at where a tank was 2 s before, not where it is
+      const he = c.addMonster('hermit', t.x + Math.cos(way) * 8, t.y + Math.sin(way) * 8);
+      he.cool = 0; i = 0;
+      while (t.hp === 5 && i < 180) { st(1); i++; }
+      out.hermitHit = [t.hp, i, c.beams.length > 0];
+      st(30); fresh();
+      const fake = [t.x + Math.cos(way) * 4, t.y + Math.sin(way) * 4];
+      t.past = [[g.time - 1.6, ...fake]];
+      he.cool = 0; st(1);
+      out.hermitAim = [he.charge > 0, he.spot && Math.hypot(he.spot[0] - fake[0], he.spot[1] - fake[1]), he.mark.visible];
+      st(60);
+      out.hermitMiss = t.hp;
+      const e0 = g.players[0].score; g.damage(he, 99, t); out.hermitDead = [he.dead, g.players[0].score - e0];
+      st(30); out.light = [c.remains.pillars.length, c.remains.fading.length > 0];
+      st(2); fresh();
+      // a bad Santa: grabs a tank, lifts it over his head and throws it at a house (or the ground)
+      const sa = c.addMonster('santa', t.x + Math.cos(way) * 5, t.y + Math.sin(way) * 5);
+      sa.cool = 0; i = 0;
+      while (sa.prey !== t && i < 180) { st(1); i++; }
+      out.santaGrab = [sa.prey === t, i];
+      let top = 0;
+      for (i = 0; i < 240 && (t.carried || c.flights.length || i < 5); i++) { st(1); top = Math.max(top, t.lift || 0); }
+      out.santaThrow = [top, t.lift, !!t.carried, t.hp, !!(sa.goal && sa.goal.wall), g.map.tank.at(t.x, t.y) > 0];
+      fresh(); sa.cool = 0; sa.x = t.x + Math.cos(way) * 5; sa.y = t.y + Math.sin(way) * 5; i = 0;
+      while (sa.prey !== t && i < 180) { st(1); i++; }
+      st(10);
+      g.damage(sa, 1, t); g.damage(sa, 1, t); g.damage(sa, 1, t);
+      for (i = 0; i < 40; i++) st(1);
+      out.santaDrop = [sa.prey, t.lift, !!t.carried, t.hp];
+      const s5 = g.players[0].score; g.damage(sa, 99, t); out.santaDead = [sa.dead, g.players[0].score - s5];
+      const suit = c.remains.corpses[c.remains.corpses.length - 1].objects[0];
+      st(20); out.smoke = [c.remains.puffs.length > 20, suit.visible]; st(60); out.smoke.push(suit.visible);
+      // everything that fell apart lies still on the ground (or a roof) by now, and the light has gone up
+      st(180);
+      const low = c.remains.lowest((x, y) => c.groundAt(x, y));
+      out.rest = [c.remains.pieces.length, c.remains.pillars.length, c.remains.fading.length, +Math.min(...low).toFixed(2), +Math.max(...low).toFixed(2)];
+      st(2); fresh();
+      out.left = c.zombies.length;
+      return out; })()""")
+    print(f"coop monsters: bunny (room {r['room'][1]:.1f} m, due east {r['room'][0]:.1f}) -> lowest tank hp {r['bunny'][0]}, {r['bunny'][1]} drops; worm under hittable {r['wormHittable']}, "
+          f"then {r['worm']}, damage under/up {r['soft']}, trail {r['trail']}, shot {r['wormDead']}; spider on a {r['spider'][0]:.0f} m roof at {r['spider'][1]:.1f} m, "
+          f"{r['spider'][2]} feet, shot {r['spiderDead']}; alien on a {r['alienRoof'][0]:.0f} m roof at {r['alienRoof'][1]:.1f} m, "
+          f"[grabs, holds] {r['alienHold']}, hp after 2.5 s squeezing {r['alienSqueeze']}, shot 3x [prey, dead] {r['alienLet']}, killed {r['alienDead']}")
+    assert r['bunny'][0] == 3 and r['bunny'][1] > 100, r
+    print(f"coop dinosaur: {r['dino']}, straight on {r['dinoWall']}, shot {r['dinoDead']}")
+    assert r['dino'][0][:2] == ['roar', 'charge'] and r['dino'][1] == [2], r
+    assert r['dinoWall'][0] in ('stun', 'stalk') and r['dinoWall'][1] and r['dinoDead'] == [False, True, 6], r
+    print(f"coop sheep: calm at 12 m {r['sheepCalm']}, at 5 m [gone, frames, tank hp, wool, blood] {r['sheep']}, "
+          f"shot {r['sheepShot']}, placed {r['placed']} along the route")
+    assert r['sheepCalm'] and r['sheep'][0] and 20 < r['sheep'][1] < 45 and r['sheep'][2] == 3, r
+    assert r['sheep'][3] > 100 and r['sheep'][4] > 100 and r['sheepShot'] and r['placed'] > 3, r
+    assert r['wormHittable'] and r['soft'] == [1, 2] and r['trail'] > 10 and r['worm'] == ['up', 3, True] and r['wormDead'] == [True, 3], r
+    assert r['spider'][1] > r['spider'][0] + 1 and r['spider'][2] == 8 and r['spiderDead'] and r['left'] == 0, r
+    assert r['alienRoof'][1] > r['alienRoof'][0] + 3 and r['alienHold'] == [True, True] and r['alienSqueeze'] <= 3, r
+    assert r['alienLet'] == [None, False] and r['alienDead'] == [True, 5], r
+    print(f"coop hermit: [hp, frames, beam] standing still {r['hermitHit']}, [charging, aim off by, marked] {r['hermitAim']}, "
+          f"hp aiming 2 s back {r['hermitMiss']}, killed {r['hermitDead']}")
+    assert r['hermitHit'][0] == 4 and r['hermitHit'][2] and r['hermitAim'][0] and r['hermitAim'][1] < 0.01, r
+    assert r['hermitAim'][2] and r['hermitMiss'] == 5 and r['hermitDead'] == [True, 3], r
+    print(f"coop santa: grabs {r['santaGrab']}, [highest, lift, carried, hp, at a house, on open ground] {r['santaThrow']}, "
+          f"shot 3x while holding [prey, lift, carried, hp] {r['santaDrop']}, killed {r['santaDead']}")
+    assert r['santaGrab'][0] and r['santaThrow'][0] > 4 and r['santaThrow'][1:3] == [0, False], r
+    assert r['santaThrow'][3] == (3 if r['santaThrow'][4] else 4) and r['santaThrow'][5], r
+    assert r['santaDrop'] == [None, 0, False, 5] and r['santaDead'] == [True, 5], r
+    print(f"coop deaths: pieces {r['bits']}, hermit [columns of light, fading] {r['light']}, santa [smoke, suit at 0.3 s, suit at 1.3 s] {r['smoke']}, "
+          f"3 s later [flying, columns, fading, lowest, highest above the ground] {r['rest']}")
+    assert r['bits']['dino'] >= 12 and r['bits']['spider'] == 17 and r['light'] == [1, True], r
+    assert r['smoke'] == [True, False, True] and r['rest'][:3] == [0, 0, 0] and -0.3 < r['rest'][3] and r['rest'][4] < 1.5, r
     # during a game only Start (Enter) stops it: Tab, Y, Back and Esc do nothing
     await page.press('Tab', 'Tab', 9)
     await page.press('Escape', 'Escape', 27)
@@ -672,8 +1041,11 @@ async def coop(args, base, cdp_port):
     assert still == ['coop', 'play', False], still
     await page.press('Enter', 'Enter', 13)
     assert await page.eval('window.game.coop.state') == 'lobby'
-    # back to battle: normal tanks again
-    await page.press('Tab', 'Tab', 9)
+    # back to battle (through castle defence): normal tanks again
+    for _ in range(3):
+        await page.press('Tab', 'Tab', 9)
+        if await page.eval('window.game.mode') == 'battle':
+            break
     r = await page.eval("""(() => { const g = window.game; return [g.mode, g.players.map(p => p.tank && p.tank.maxHp), g.coop.zombies.length]; })()""")
     print(f"coop: Tab -> {r}")
     assert r[0] == 'battle' and r[1] == [3, 3] and r[2] == 0, r
@@ -988,6 +1360,77 @@ async def run(args, base, cdp_port):
         assert not page.errors, page.errors
         await page.ws.close()
 
+    if want('help'):
+        # the mode switcher and banner, and the help: it pauses the game and keeps keys from it
+        page = await open_page(cdp_port, base + '?demo=2')
+        look = """(() => { const on = document.querySelectorAll('#modes .on');
+          return [window.game.mode, on.length, on[0].textContent.trim(), document.querySelector('#modebanner').className,
+                  document.querySelector('#modebanner').textContent, document.querySelectorAll('#modes button').length]; })()"""
+        seen = []
+        await page.wait_for("!!document.querySelector('#modes .on')")
+        seen.append(await page.eval(look))
+        for mode in ('race', 'coop'):
+            await page.eval(f"document.querySelector('#modes [data-mode={mode}]').click()")
+            await page.wait_for(f"document.querySelector('#modes .on').dataset.mode === '{mode}'")
+            seen.append(await page.eval(look))
+        print(f"modes shown: {seen}")
+        assert [s[0] for s in seen] == ['battle', 'race', 'coop'] and all(s[1] == 1 and s[5] == 4 for s in seen), seen
+        assert [s[2].split()[-1] for s in seen] == ['BITKA', 'DIRKA', 'ZOMBIJI'], seen
+        assert seen[0][3] == 'off' and seen[1][3] == '' and 'DIRKA' in seen[1][4], seen
+        await page.press('KeyH', 'h', 72)
+        t0 = await page.eval('window.game.time')
+        await page.press('Tab', 'Tab', 9)
+        await asyncio.sleep(0.6)
+        r = await page.eval("""[!document.querySelector('#help').hidden, window.game.time, window.game.mode,
+          document.querySelectorAll('#help section').length, document.querySelector('#help').innerText.includes('NAVODILA')]""")
+        if args.shots:
+            await page.shot(os.path.join(args.shots, 'help.png'))
+        await page.press('Escape', 'Escape', 27)
+        shut = await page.eval("[document.querySelector('#help').hidden, window.game.paused]")
+        await page.wait_for(f'window.game.time > {t0}')
+        print(f"help: {r} -> closed {shut}")
+        assert r == [True, t0, 'coop', 7, True] and shut == [True, None], (r, t0, shut)
+        assert not page.errors, page.errors
+        await page.ws.close()
+
+    if want('respawn'):
+        # a tank lost in a race comes back on the track, up with the others
+        page = await open_page(cdp_port, base + '?race=1&demo=3&laps=2')
+        await page.wait_for('window.game && window.game.players.length === 3')
+        r = await page.eval("""(() => { const g = window.game, R = g.race;
+          g.update = g.update.bind(g); const real = g.update; g.update = () => {};   // only stepped from here
+          const step = s => { for (let i = 0; i < s * 60; i++) real(1 / 60); };
+          if (R.state !== 'countdown' && R.state !== 'racing') g.startRace();
+          while (R.state === 'countdown') step(0.1);
+          const t = R.track, cps = t.checkpoints, [a, b, c] = g.players;
+          const put = (p, i, k) => { p.race.lap = 0; p.race.next = k; [p.tank.x, p.tank.y] = t.pts[i]; p.tank.invuln = 0; };
+          const back = p => { g.spawn(p); const i = R.nearest(p.tank.x, p.tank.y);
+            return { i, off: Math.hypot(t.pts[i][0] - p.tank.x, t.pts[i][1] - p.tank.y), next: p.race.next, lap: p.race.lap }; };
+          const out = { step: t.step, cps: cps.slice(0, 6) };
+          // far behind both others
+          put(a, cps[1] + 3, 2); put(b, cps[4] + 8, 5); put(c, cps[5] + 8, 6); out.b = cps[4] + 8;
+          g.killTank(a.tank); out.behind = back(a);
+          // leading: where it was lost, not the last checkpoint
+          put(a, cps[5] + 12, 6); put(b, cps[2] + 3, 3); put(c, cps[1] + 3, 2); out.a = cps[5] + 12;
+          g.killTank(a.tank); out.leading = back(a);
+          // drowned well off the track
+          put(b, cps[2] + 3, 3); b.tank.x += 12; g.fallIn(b.tank);
+          while (b.tank.alive) g.sink(b.tank, 0.1);
+          out.river = back(b);
+          // two lost together don't come back inside each other
+          put(a, cps[4] + 8, 5); put(b, cps[1] + 3, 2); put(c, cps[1] + 3, 2);
+          g.killTank(b.tank); g.killTank(c.tank); back(b); back(c);
+          out.apart = Math.hypot(b.tank.x - c.tank.x, b.tank.y - c.tank.y);
+          return out; })()""")
+        print('respawn:', r)
+        gap = (r['b'] - r['behind']['i']) * r['step']
+        assert 5 < gap < 12 and r['behind']['next'] in (4, 5) and r['behind']['lap'] == 0, r
+        assert abs(r['leading']['i'] - r['a']) <= 1 and r['leading']['next'] == 6, r
+        assert max(r[k]['off'] for k in ('behind', 'leading', 'river')) < 0.01, r
+        assert r['apart'] >= TANK_R * 2 - 0.01, r
+        assert not page.errors, page.errors
+        await page.ws.close()
+
     if want('races'):
         # 6. races: a bot drives one lap of every track (simulated at 60 Hz without drawing)
         page = await open_page(cdp_port, base + '?race=1&demo=1&laps=1')
@@ -1053,6 +1496,9 @@ async def run(args, base, cdp_port):
     if want('shop'):
         await shop(args, base, cdp_port)
 
+    if want('castle'):
+        await castle(args, base, cdp_port)
+
     if want('coop'):
         await coop(args, base, cdp_port)
 
@@ -1064,7 +1510,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
-    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'races', 'destruction', 'shop', 'coop',
+    ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
                                        'tracks'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     args = ap.parse_args()

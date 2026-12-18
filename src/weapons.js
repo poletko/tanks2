@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { Z } from './world.js';
-import { ITEMS } from './bank.js';
+import { ITEMS, ITEM_KEYS } from './bank.js';
 
 const ROCKET_SPEED = 70;      // m/s (shells fly 48)
 const ROCKET_LIFE = 2.5;
@@ -14,7 +14,7 @@ const BLAST_HITS = 3;         // hits a blast does to a building (destruction.js
 const MINE_ARM = 1.0;         // seconds before a dropped mine goes off when touched
 const MINE_TOUCH = 2.4;       // metres from a target's edge
 const MINE_FUSE = 10;         // seconds until a mine nobody touched goes off by itself
-const MINE_MAX = 16;
+const MINE_MAX = 16, MINE_MAX_CASTLE = 80;
 const MORTAR_MIN = 15;        // the target walks out from here while the button is held ...
 const MORTAR_MAX = 80;        // ... up to here
 const MORTAR_AIM_SPEED = 35;  // m/s
@@ -26,6 +26,16 @@ const LASER_RANGE = 150;
 const LASER_WIDTH = 1.2;      // how close to the beam counts as hit
 const LASER_DAMAGE = 2;
 const LASER_FADE = 0.35;
+const FLAME_TIME = 2.5;       // seconds one use of the flamethrower burns; it follows the turret
+const FLAME_RANGE = 16;
+const FLAME_SPREAD = 0.24;    // half angle of the cone, radians
+const FLAME_DAMAGE = 1;
+const FLAME_TICK = 0.35;      // seconds between hits on a monster in the fire ...
+const FLAME_TANK_TICK = 1.05; // ... and on a tank (it can't be hurt again for a second anyway) ...
+const FLAME_TANK_MAX = 2;     // ... which one use hurts at most this much
+const FLAME_WALL_TICK = 0.8;  // seconds between hits on a building
+const FLAME_SPEED = 26;       // m/s
+const FLAMES_MAX = 600;
 const POWER_UPS = ['turbo', 'shield', 'triple', 'repair'];
 const LAYER = { mine: 4, mortar: 9, beam: 10 };
 
@@ -71,10 +81,87 @@ function mineTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+let over = false;   // castle defence: what is fired shows over the castle (Game.drawOver)
+
 function flat(w, h, map, opts = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-                           new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...opts }));
+                           new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: !over, ...opts }));
   return m;
+}
+
+// a soft, ragged puff
+function puffTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 9; i++) {
+    const a = i / 8 * Math.PI * 2, d = i ? 11 : 0, r = i ? 11 + Math.random() * 7 : 22;
+    const x = 32 + Math.cos(a) * d, y = 32 + Math.sin(a) * d, grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+// Fire: puffs thrown out of the barrel that swell, rise and cool from yellow through red to smoke. They lick along
+// walls instead of going through.
+class Flames {
+  constructor(scene) {
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, depthWrite: false }), FLAMES_MAX);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES_MAX * 3), 3);
+    this.mesh.renderOrder = LAYER.beam;
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+    this.puffs = [];
+  }
+
+  add(x, y, vx, vy, life, size) {
+    if (this.puffs.length >= FLAMES_MAX) this.puffs.shift();
+    this.puffs.push({ x, y, z: Z.bullet, vx, vy, age: 0, life, size, turn: Math.random() * 6 });
+  }
+
+  update(dt, shot) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1);
+    const at = new THREE.Vector3(), s = new THREE.Vector3();
+    for (const p of this.puffs) {
+      p.age += dt / p.life;
+      const drag = Math.exp(-1.3 * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += (0.6 + 3 * p.age) * dt;
+      if (shot.at(p.x, p.y) < 0.4) {
+        const [nx, ny] = shot.normal(p.x, p.y), into = p.vx * nx + p.vy * ny;
+        if (into < 0) {
+          p.vx -= into * nx;
+          p.vy -= into * ny;
+        }
+        [p.x, p.y] = shot.collideCircle(p.x, p.y, 0.4);
+      }
+    }
+    this.puffs = this.puffs.filter(p => p.age < 1);
+    this.puffs.forEach((p, i) => {
+      const k = p.age, size = p.size * (0.35 + 1.5 * k) * Math.min(1, (1 - k) * 3.5);
+      m.compose(at.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.turn + k * 2), s.set(size, size * 0.8, 1));
+      this.mesh.setMatrixAt(i, m);
+      const c = k < 0.3 ? [1, 0.95 - k * 1.2, 0.5 - k * 1.5] : k < 0.75 ? [1 - (k - 0.3) * 0.6, 0.59 - (k - 0.3) * 1.15, 0.04]
+        : [0.2, 0.15, 0.13];
+      this.mesh.instanceColor.setXYZ(i, ...c);
+    });
+    this.mesh.count = this.puffs.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  clear() {
+    this.puffs = [];
+    this.mesh.count = 0;
+  }
 }
 
 export class Weapons {
@@ -84,20 +171,36 @@ export class Weapons {
     this.mines = [];
     this.shells = [];      // mortar rounds in the air
     this.beams = [];       // laser beams fading out
+    this.streams = [];     // flamethrowers burning
+    this.flames = new Flames(game.scene);
     this.ring = ringTexture();
     this.mineTex = mineTexture();
     this.used = {};        // uses per item, for the browser test
   }
 
+  drawOver(on) {
+    over = on;
+    this.flames.mesh.material.depthTest = !on;
+  }
+
+  // how many of an item a player has: bought ones, and the free ones of a castle defence (castle.js)
+  count(p, key) { return this.game.bank.count(p.name, key) + (p.free?.[key] || 0); }
+  owned(p) { return ITEM_KEYS.filter(k => this.count(p, k) > 0); }
+  take(p, key) {
+    if (!(p.free?.[key] > 0)) return this.game.bank.take(p.name, key);
+    p.free[key]--;
+    return true;
+  }
+
   // the item a player has selected, or the first one they own
   selected(p) {
-    const bank = this.game.bank, owned = bank.owned(p.name);
+    const owned = this.owned(p);
     if (!owned.includes(p.item)) p.item = owned[0] || null;
     return p.item;
   }
 
   cycle(p) {
-    const owned = this.game.bank.owned(p.name);
+    const owned = this.owned(p);
     if (!owned.length) return;
     p.item = owned[(owned.indexOf(this.selected(p)) + 1) % owned.length];
     sound.tick();
@@ -115,6 +218,7 @@ export class Weapons {
       return;
     }
     if (held || !key || !pad.pressed.has('special')) return;
+    if (key === 'plamen' && this.streams.some(s => s.owner === t)) return;   // already burning: don't waste one
     if (key === 'minomet') {
       t.aim = MORTAR_MIN;
       this.showAim(t);
@@ -126,18 +230,19 @@ export class Weapons {
   use(t, key) {
     const p = t.player;
     if (POWER_UPS.includes(key)) {
-      this.game.bank.take(p.name, key);
+      this.take(p, key);
       this.game.powerUp(t, key);
     } else if (key === 'raketa') this.rocket(t);
     else if (key === 'mina') this.mine(t);
     else if (key === 'laser') this.laser(t);
+    else if (key === 'plamen') this.flamethrower(t);
     else if (key === 'tesla') {
       if (!this.tesla(t)) {   // nothing in range: the charge isn't used
         sound.wall();
         return;
       }
     }
-    if (!POWER_UPS.includes(key)) this.game.bank.take(p.name, key);
+    if (!POWER_UPS.includes(key)) this.take(p, key);
     this.used[key] = (this.used[key] || 0) + 1;
     p.label = { text: ITEMS[key].label, time: this.game.time };
   }
@@ -145,9 +250,13 @@ export class Weapons {
   muzzle(t) {
     const c = Math.cos(t.turret), s = Math.sin(t.turret);
     let x = t.x + c * 1.8, y = t.y + s * 1.8;
-    if (this.game.map.shot.at(x, y) < 0.5) { x = t.x; y = t.y; }
+    if (t.z > 0) [x, y] = this.game.castle.below(x, y, t.z + 1);   // up on the castle walls
+    else if (this.game.map.shot.at(x, y) < 0.5) { x = t.x; y = t.y; }
     return [x, y, c, s];
   }
+
+  // where a tank counts as standing for what it fires at
+  spot(t) { return t.z > 0 ? this.game.castle.below(t.x, t.y, t.z) : [t.x, t.y]; }
 
   // ---------------------------------------------------------------- rocket
 
@@ -189,17 +298,23 @@ export class Weapons {
   mine(t) {
     const c = Math.cos(t.angle), s = Math.sin(t.angle);
     let x = t.x - c * 2.6, y = t.y - s * 2.6;
-    if (this.game.map.tank.at(x, y) < 0.5) { x = t.x; y = t.y; }
-    const mesh = flat(1.8, 1.8, this.mineTex);
+    if (t.z > 0) {   // from the castle walls: thrown where the turret points, clear of the wall
+      const [mx, my, tc, ts] = this.muzzle(t);
+      let d = 8;
+      while (d < 30 && this.game.map.tank.at(mx + tc * d, my + ts * d) < 1.5) d++;
+      x = mx + tc * d;
+      y = my + ts * d;
+    } else if (this.game.map.tank.at(x, y) < 0.5) { x = t.x; y = t.y; }
+    const mesh = flat(1.8, 1.8, this.mineTex, { depthTest: true });
     mesh.position.set(x, y, Z.wreck);
     mesh.renderOrder = LAYER.mine;
-    const light = flat(1.2, 1.2, this.game.glow, { blending: THREE.AdditiveBlending });
+    const light = flat(1.2, 1.2, this.game.glow, { blending: THREE.AdditiveBlending, depthTest: true });
     light.material.color.setRGB(1, 0.15, 0.1);
     light.position.set(x, y, Z.wreck + 0.01);
     light.renderOrder = LAYER.mine;
     this.game.scene.add(mesh, light);
     this.mines.push({ x, y, owner: t, age: 0, mesh, light });
-    if (this.mines.length > MINE_MAX) this.removeMine(this.mines.shift());
+    if (this.mines.length > (this.game.mode === 'castle' ? MINE_MAX_CASTLE : MINE_MAX)) this.removeMine(this.mines.shift());
     sound.tick();
   }
 
@@ -210,10 +325,11 @@ export class Weapons {
   updateMines(dt) {
     for (const m of this.mines) {
       m.age += dt;
+      const timed = this.game.mode !== 'castle';   // castle defence: they wait for as long as it takes
       // blinks faster as the fuse runs down
-      const rate = m.age > MINE_FUSE - 2 ? 10 : m.age > MINE_FUSE - 5 ? 5 : 2.5;
+      const rate = !timed ? 1 : m.age > MINE_FUSE - 2 ? 10 : m.age > MINE_FUSE - 5 ? 5 : 2.5;
       m.light.visible = m.age > MINE_ARM && Math.floor(m.age * rate) % 2 === 0;
-      if (m.age >= MINE_FUSE || (m.age > MINE_ARM &&
+      if ((timed && m.age >= MINE_FUSE) || (m.age > MINE_ARM &&
           this.foes(m.owner).some(o => Math.hypot(o.x - m.x, o.y - m.y) < o.r + MINE_TOUCH))) {
         m.dead = true;
         this.blast(m.x, m.y, m.owner);
@@ -237,7 +353,8 @@ export class Weapons {
   }
 
   aimPoint(t) {
-    return [t.x + Math.cos(t.turret) * t.aim, t.y + Math.sin(t.turret) * t.aim];
+    const [x, y] = this.spot(t);
+    return [x + Math.cos(t.turret) * t.aim, y + Math.sin(t.turret) * t.aim];
   }
 
   // button let go (or the tank held, e.g. a race ended): fire unless cancelled
@@ -246,13 +363,13 @@ export class Weapons {
     t.aimMesh = null;
     const aim = t.aim;
     t.aim = null;
-    if (cancel || !this.game.bank.take(t.player.name, 'minomet')) return;
-    const [tx, ty] = [t.x + Math.cos(t.turret) * aim, t.y + Math.sin(t.turret) * aim];
+    if (cancel || !this.take(t.player, 'minomet')) return;
+    const [x0, y0] = this.spot(t), [tx, ty] = [x0 + Math.cos(t.turret) * aim, y0 + Math.sin(t.turret) * aim];
     const mesh = flat(1.6, 1.6, this.game.glow, { blending: THREE.AdditiveBlending });
     mesh.material.color.setRGB(1, 0.75, 0.3);
     mesh.renderOrder = LAYER.mortar;
     this.game.scene.add(mesh);
-    this.shells.push({ x0: t.x, y0: t.y, tx, ty, t: 0, owner: t, mesh });
+    this.shells.push({ x0, y0, tx, ty, t: 0, owner: t, mesh });
     this.used.minomet = (this.used.minomet || 0) + 1;
     t.player.label = { text: ITEMS.minomet.label, time: this.game.time };
     sound.mortar();
@@ -279,9 +396,10 @@ export class Weapons {
   // returns false when nothing is in range
   tesla(t) {
     const foes = this.foes(t);
-    let from = t, best = null, bestD = TESLA_RANGE;
+    const [tx, ty] = this.spot(t);
+    let from = { x: tx, y: ty }, best = null, bestD = TESLA_RANGE;
     for (const o of foes) {
-      const d = Math.hypot(o.x - t.x, o.y - t.y);
+      const d = Math.hypot(o.x - tx, o.y - ty);
       if (d < bestD) { bestD = d; best = o; }
     }
     if (!best) return false;
@@ -331,7 +449,7 @@ export class Weapons {
     const [r, gr, b] = t.player.color.map(v => Math.min(1, v / 255 + 0.35));
     for (const [w, col] of [[1.4, [r, gr, b]], [0.45, [1, 1, 1]]]) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, w), new THREE.MeshBasicMaterial({
-        color: new THREE.Color(...col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        color: new THREE.Color(...col), transparent: true, depthWrite: false, depthTest: !over, blending: THREE.AdditiveBlending }));
       mesh.position.set(x0 + c * len / 2, y0 + s * len / 2, Z.bullet);
       mesh.rotation.z = t.turret;
       mesh.renderOrder = LAYER.beam;
@@ -340,6 +458,66 @@ export class Weapons {
     }
     sound.laser();
     g.pad(t.player)?.rumble(0.5, 0.6, 150);
+  }
+
+  // ---------------------------------------------------------------- flamethrower
+
+  flamethrower(t) {
+    this.streams.push({ owner: t, left: FLAME_TIME, roar: 0, wall: 0.3, puff: 0, hits: new Map() });
+  }
+
+  updateStreams(dt) {
+    const g = this.game, shot = g.map.shot;
+    for (const f of this.streams) {
+      const t = f.owner;
+      f.left -= dt;
+      const held = g.mode === 'race' && g.race.state !== 'racing';
+      if (f.left <= 0 || !t.alive || t.sinking || held) {
+        f.dead = true;
+        continue;
+      }
+      const [x, y, c, s] = this.muzzle(t);
+      f.roar -= dt;
+      if (f.roar <= 0) {
+        f.roar = 0.18;
+        sound.flame();
+        g.pad(t.player)?.rumble(0.25, 0.35, 200);
+      }
+      for (f.puff += dt * 110; f.puff >= 1; f.puff--) {
+        const a = t.turret + (Math.random() + Math.random() - 1) * FLAME_SPREAD, v = FLAME_SPEED * (0.75 + Math.random() * 0.4);
+        this.flames.add(x + c * 0.4, y + s * 0.4, Math.cos(a) * v, Math.sin(a) * v, 0.7 + Math.random() * 0.35, 2.4 + Math.random() * 1.8);
+      }
+      // how far it is open along a direction
+      const open = (dx, dy, far) => {
+        let d = 0;
+        while (d < far && shot.at(x + dx * d, y + dy * d) > 0.2) d += 0.4;
+        return d;
+      };
+      for (const o of this.foes(t)) {
+        const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy) || 1e-3;
+        if (d > FLAME_RANGE + o.r) continue;
+        const off = Math.abs(Math.atan2(dy * c - dx * s, dx * c + dy * s));
+        if (d > o.r + 1 && off > FLAME_SPREAD + Math.asin(Math.min(1, o.r / d))) continue;
+        if (open(dx / d, dy / d, d - o.r) < d - o.r) continue;   // behind a wall
+        const h = f.hits.get(o) || { next: f.left, n: 0 };
+        f.hits.set(o, h);
+        if (Math.random() < dt * 25) this.flames.add(o.x, o.y, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 0.6, 2.2);
+        if (f.left > h.next || (o.player && h.n >= FLAME_TANK_MAX)) continue;
+        h.next = f.left - (o.player ? FLAME_TANK_TICK : FLAME_TICK);
+        h.n++;
+        g.damage(o, FLAME_DAMAGE, t);
+      }
+      const reach = open(c, s, FLAME_RANGE), ex = x + c * reach, ey = y + s * reach;
+      f.wall -= dt;
+      if (f.wall <= 0) {
+        f.wall = FLAME_WALL_TICK;
+        if (reach < FLAME_RANGE) g.destruction.hit(ex, ey);
+        const k = reach * (0.5 + Math.random() * 0.4);   // scorched paving
+        g.scorches.add(x + c * k, y + s * k, Math.random() * 6.3, 4, 4);
+      }
+    }
+    this.streams = this.streams.filter(f => !f.dead);
+    this.flames.update(dt, shot);
   }
 
   updateBeams(dt) {
@@ -380,6 +558,7 @@ export class Weapons {
     this.updateMines(dt);
     this.updateShells(dt);
     this.updateBeams(dt);
+    this.updateStreams(dt);
   }
 
   // a race back on the grid, or a mode switch: nothing left flying or lying around
@@ -392,5 +571,7 @@ export class Weapons {
     this.shells = [];
     this.beams = [];
     this.mines = [];
+    this.streams = [];
+    this.flames.clear();
   }
 }

@@ -4,10 +4,12 @@ import { QuizView } from './quiz.js';
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { sound } from './audio.js';
+import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
 
 const $ = sel => document.querySelector(sel);
 const showFps = new URLSearchParams(location.search).has('fps');
 
+const BANNER_TIME = 2800;   // ms the new mode's name stays up
 const JOIN_BIG = 'Pritisni <b>A</b> na kontrolerju, <b>preslednico</b> (WASD) ali <b>desni Ctrl</b> (puščice)';
 // 1 krog, 2 kroga, 3 krogi, 5 krogov
 const laps = n => `${n} ${n % 100 === 1 ? 'krog' : n % 100 === 2 ? 'kroga' : n % 100 === 3 || n % 100 === 4 ? 'krogi' : 'krogov'}`;
@@ -24,9 +26,53 @@ class Hud {
     this.mapTrack = null;
     this.quiz = new QuizView($('#quiz'));
     this.soundHint = $('#soundhint');
+    this.modes = $('#modes');
+    this.banner = $('#modebanner');
+    this.lastMode = null;
+  }
+
+  // which mode is on: the switcher at the left (under the minimap), and a banner for a moment after a switch
+  showMode(game) {
+    const run = game.running(), key = game.mode + run;
+    const top = this.map.hidden ? '' : `${this.map.offsetTop + this.map.offsetHeight + 8}px`;
+    if (this.modes.style.top !== top) this.modes.style.top = top;
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+    this.modes.className = run ? 'running' : '';
+    document.body.dataset.mode = game.mode;
+    this.modes.innerHTML = Object.entries(MODE_TEXT).map(([m, t]) =>
+      `<button data-mode="${m}" class="${m === game.mode ? 'on' : ''}" style="--m:${t.color}">${t.icon} ${t.name}</button>`).join('');
+    for (const b of this.modes.children) {
+      b.addEventListener('click', () => { if (!game.running() && !game.quiz) game.setMode(b.dataset.mode); });
+    }
+    if (this.lastMode && this.lastMode !== game.mode && game.players.length) {   // with no players the prompt says it
+      const t = MODE_TEXT[game.mode];
+      this.banner.style.setProperty('--m', t.color);
+      this.banner.innerHTML = `<b>${t.icon} ${t.name}</b>${t.goal}`;
+      this.banner.className = '';
+      clearTimeout(this.bannerTimer);
+      this.bannerTimer = setTimeout(() => { this.banner.className = 'off'; }, BANNER_TIME);
+    }
+    if (run) this.banner.className = 'off';
+    this.lastMode = game.mode;
+  }
+
+  // castle defence: a banner when a wave's boss arrives
+  showBoss(game) {
+    const news = game.mode === 'castle' && game.castle.bossNews;
+    if (!news || news === this.lastBoss) return;
+    this.lastBoss = news;
+    if (game.time - news.time > 1) return;
+    const t = BOSS_TEXT[news.kind];
+    this.banner.style.setProperty('--m', '#ffc23a');
+    this.banner.innerHTML = `<b>👑 ${t.icon} ${t.name}</b>${t.tip}`;
+    this.banner.className = '';
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => { this.banner.className = 'off'; }, BANNER_TIME);
   }
 
   update(game) {
+    this.showBoss(game);
     const race = game.mode === 'race' ? game.race : null;
     const players = race ? [...game.players].sort((a, b) => a.race.position - b.race.position) : game.players;
     const bar = players.map(p => {
@@ -37,11 +83,11 @@ class Hud {
       // shells left, and the one coming back filling up
       const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(5 - t.ammo)}</span>` : '';
       // coins, and the selected special item with how many are left
-      const key = game.weapons.selected(p), n = key ? game.bank.count(p.name, key) : 0;
+      const key = game.weapons.selected(p), n = key ? game.weapons.count(p, key) : 0;
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
                     (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
       let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
-      if (game.mode === 'coop' && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
+      if (game.horde && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
       if (race) {
         const pr = p.race, lap = Math.min(race.laps, Math.max(1, pr.lap + 1));
         const where = pr.finished != null ? `cilj ${formatTime(pr.finished)}` : `krog ${lap}/${race.laps}`;
@@ -60,8 +106,10 @@ class Hud {
     const free = game.players.length < PLAYER_COLORS.length;
     if (game.mode === 'coop') {
       ({ prompt, big } = this.coopPrompt(game, free));
+    } else if (game.mode === 'castle') {
+      ({ prompt, big } = this.castlePrompt(game, free));
     } else if (!race) {
-      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji</div>`;
+      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji · H ali ?: navodila</div>`;
       else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka' +
                     '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje · M ali Back: trgovina';
     } else {
@@ -99,7 +147,9 @@ class Hud {
       this.lastPrompt = prompt;
     }
     this.drawMinimap(game, race);
+    this.showMode(game);
     this.soundHint.hidden = sound.ready() || !game.players.length;
+    this.drawDesks(game);
     this.quiz.update(game.quiz, game.bank, p => game.livePad(p), game.time);
     if (showFps && game.profile) {
       const pr = game.profile;
@@ -108,15 +158,53 @@ class Hud {
     }
   }
 
+  // castle defence: each player's questions and shop in their own corner, out of the others' way
+  drawDesks(game) {
+    const blink = Math.floor(game.time * 3) % 2 === 0;
+    const html = game.players.map((p, k) => (p.desk
+      ? `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">B (X, Delete): zapri</div></div>`
+      : '')).join('');
+    if (html === this.lastDesks) return;
+    this.lastDesks = html;
+    $('#desks').innerHTML = html;
+  }
+
+  castlePrompt(game, free) {
+    const c = game.castle, pct = Math.ceil(c.strength * 100);
+    const bar = `<div class="walls">Obzidje ${c.walls.map(h => `<i style="--k:${Math.round(h / 25 * 100)}%"></i>`).join('')} ${pct} %</div>`;
+    const shop = 'Back, M ali L: vprašanja in trgovina';
+    if (c.state === 'lobby') {
+      return { big: !game.players.length, prompt: game.players.length
+        ? `<b>OBRAMBA GRADU</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka` + (free ? ` · ${JOIN_SMALL}` : '') +
+          '<br>Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.'
+        : `<div class="title">OBRAMBA GRADU</div>Branite Ljubljanski grad pred valovi pošasti.<div class="hint">${JOIN_BIG}</div>` +
+          '<div class="hint">Y ali Tab: bitka</div>' };
+    }
+    if (c.state === 'prepare') {
+      const next = BOSS_TEXT[c.bossOf(c.wave)];
+      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine (X, F ali /) okoli gradu, nato z dvigalom na obzidje` +
+        `<br>${shop} · <b>Start</b> ali <b>Enter</b>: val takoj${bar}` };
+    }
+    if (c.state === 'wave') {
+      const b = c.boss, bt = b && BOSS_TEXT[b.kind];
+      const boss = b ? ` · 👑 ${bt.icon} ${bt.name} <span class="bosshp">${'█'.repeat(Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}${'░'.repeat(10 - Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}</span>` : '';
+      return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti · ${shop} · <b>Start</b> ali <b>Enter</b>: prekini${bar}` };
+    }
+    const rows = [...game.players].sort((a, b) => b.score - a.score).map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
+    return { big: true, prompt: `<div class="title">${c.strength > 0 ? 'KONEC' : 'GRAD JE PADEL'}</div>` +
+      `${c.strength > 0 ? 'Vsi tanki so uničeni.' : 'Obzidje je v ruševinah.'} Prišli ste do ${c.wave}. vala in ustavili pošasti: ${c.kills}.${rows}` +
+      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · Y ali Tab: bitka</div>' };
+  }
+
   coopPrompt(game, free) {
     const c = game.coop, tr = game.race.track, route = `Pot ${tr.number}/${game.race.tracks.length}: <b>${tr.name}</b>`;
     const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: bitka · M ali Back: trgovina` +
+        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu · M ali Back: trgovina` +
           (free ? ` · ${JOIN_SMALL}` : '')
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
-          `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: bitka</div><div class="hint">${JOIN_BIG}</div>` };
+          `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu</div><div class="hint">${JOIN_BIG}</div>` };
     }
     if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL}` : '') + ' · <b>Start</b> ali <b>Enter</b>: prekini' };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
@@ -124,7 +212,7 @@ class Hud {
     const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;
     return { big: true, prompt: `<div class="title">KONEC</div>Prišli ste ${Math.round(c.d)} m daleč in ` +
       `ustavili ${stopped}.${rows}` +
-      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · LB/RB: druga pot · Y ali Tab: bitka</div>' };
+      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · LB/RB: druga pot · Y ali Tab: obramba gradu</div>' };
   }
 
   // the track (or co-op route) and every tank on it, top left; zombies too
@@ -158,10 +246,13 @@ class Hud {
     g.fillStyle = '#fff';
     g.fillRect(sx - 4 * dpr, sy - 4 * dpr, 8 * dpr, 8 * dpr);
     if (coop) {
+      const dot = { zombie: ['#9fd07a', 3], bunny: ['#ffffff', 3], sheep: ['#ffd9e0', 6], dino: ['#6fdc3c', 8], worm: ['#c89a6a', 5], spider: ['#ff8a2a', 6], alien: ['#c86bff', 7],
+                    hermit: ['#f4f0e0', 5], santa: ['#ff2a2a', 7] };
       for (const z of game.coop.zombies) {
-        const [x, y] = P(z.x, z.y);
-        g.fillStyle = '#9fd07a';
-        g.fillRect(x - 1.5 * dpr, y - 1.5 * dpr, 3 * dpr, 3 * dpr);
+        if (z.under) continue;   // a worm under the ground doesn't show
+        const [x, y] = P(z.x, z.y), [color, size] = dot[z.kind];
+        g.fillStyle = color;
+        g.fillRect(x - size / 2 * dpr, y - size / 2 * dpr, size * dpr, size * dpr);
       }
       const [x0, y0, x1, y1] = game.coop.bounds(), [ax, ay] = P(x0, y1), [bx, by] = P(x1, y0);
       g.strokeStyle = 'rgba(255, 230, 120, 0.9)';
@@ -201,11 +292,14 @@ function setupFullscreen() {
 
 // no pinch-zoom, double-tap zoom or page scrolling on touch screens
 for (const ev of ['gesturestart', 'touchmove', 'dblclick']) {
-  document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  document.addEventListener(ev, e => {
+    if (!e.target.closest?.('#help') || ev !== 'touchmove') e.preventDefault();   // the help scrolls
+  }, { passive: false });
 }
 
 setupFullscreen();
 const game = new Game($('#view'), new Hud());
+new Help($('#help'), $('#helpbtn'), game);
 game.start().then(() => {
   $('#loading').remove();
   $('#credit').textContent = game.map.attribution;

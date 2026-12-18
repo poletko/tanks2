@@ -302,55 +302,58 @@ export class QuizView {
     const blink = Math.floor(now * 3) % 2 === 0;
     // with 3 or more cards there is no room for the shop under a question: it shows once it opens
     const compact = quiz.slots.length >= 3;
-    const cards = quiz.slots.map(s => {
-      const p = s.player, name = p.name, [cr, cg, cb] = p.color;
-      const head = `<div class="qhead"><b>${esc(name)}</b><span class="coins">🪙 ${bank.coins(name)}</span>` +
-        `<span class="qn">${s.mode === 'question' ? (s.done < QUIZ_QUESTIONS ? `${SUBJECT.one} ${s.done + 1} od ${QUIZ_QUESTIONS}` : SUBJECT.extraHead) : 'Trgovina'}</span></div>`;
-      let body;
-      if (!padOf(p)) {
-        body = '<div class="qwait">Kontroler ni povezan.</div>';
-      } else if (s.mode === 'finished') {
-        body = '<div class="qwait">Končano! Počakaj ostale.</div>';
-      } else {
-        let q;
-        if (s.mode === 'question' && s.options) {
-          const opts = s.options.map((o, i) => {
-            const cls = s.solved > 0 && i === s.answer ? ' right' : s.wrong.includes(i) ? ' wrong' : i === s.pick ? ' sel' : '';
-            return `<div class="opt${cls}"><span class="k">${i + 1}</span>${esc(o)}</div>`;
-          }).join('');
-          q = `<div class="qtext">${esc(s.text)}</div><div class="opts">${opts}</div>`;
-        } else if (s.mode === 'question') {
-          let lead = true;   // leading zeros dimmed, so the number reads naturally
-          const digits = s.digits.map((d, i) => {
-            lead = lead && d === 0 && i < QUIZ_DIGITS - 1;
-            const sel = i === s.cursor && s.solved <= 0;
-            return `<span class="d${sel ? ' sel' : ''}${lead ? ' lead' : ''}">${d}${sel && blink ? '<i class="up"></i><i class="dn"></i>' : ''}</span>`;
-          }).join('');
-          q = `<div class="qtext">${esc(s.text)}</div><div class="digits">${digits}` +
-              (s.unit ? `<span class="unit">${esc(s.unit)}</span>` : '') + '</div>';
-        } else {
-          q = `<div class="qtext small">Kupi kaj ali reši ${SUBJECT.extra} za več cekinov.</div>`;
-        }
-        const open = s.mode === 'shop';
-        const tiles = SHOP.map((key, i) => {
-          const sel = open && i === s.tile ? ' sel' : '';
-          if (key === 'more') return `<div class="tile wide${sel}">${SUBJECT.more} <small>+${COINS_PER_ANSWER} 🪙</small></div>`;
-          if (key === 'done') return `<div class="tile wide go${sel}">NAPREJ ▶</div>`;
-          const it = ITEMS[key], have = bank.count(name, key), cant = bank.coins(name) < it.price ? ' cant' : '';
-          return `<div class="tile${sel}${cant}"><img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
-                 `<span class="desc">${it.desc}${have ? ` · imaš ${have}` : ''}</span></div>`;
-        }).join('');
-        const note = `<div class="shopnote">Trgovina se odpre po ${QUIZ_QUESTIONS} ${SUBJECT.shopNote}.</div>`;
-        const shop = open || !compact ? `<div class="shop${open ? '' : ' off'}">${tiles}</div>` + (open ? '' : note)
-          : s.done >= QUIZ_QUESTIONS ? '<div class="shopnote">B: nazaj v trgovino</div>' : note;
-        body = q + `<div class="qmsg" style="color:${s.msg ? s.msg[1] : 'inherit'}">${s.msg ? esc(s.msg[0]) : '&nbsp;'}</div>` + shop;
-      }
-      return `<div class="qcard" style="--c:rgb(${cr},${cg},${cb})">${head}${body}</div>`;
-    }).join('');
+    const cards = quiz.slots.map(s => this.card(s, compact, bank, padOf, blink)).join('');
     const help = QUIZ_SUBJECT === 'math'
       ? 'Gor / dol: števka · levo / desno: mesto · <b>A</b>: potrdi · v trgovini <b>A</b>: kupi · tipkovnica: številke, Backspace, Enter'
       : 'Gor / dol: izberi odgovor · <b>A</b>: potrdi · v trgovini <b>A</b>: kupi · tipkovnica: 1, 2, 3 in Enter';
     return `<div class="qtitle">${SUBJECT.title}</div><div class="qcards n${quiz.slots.length}${compact ? ' many' : ''}">${cards}</div>` +
       `<div class="qhelp">${help}</div>`;
+  }
+
+  // one player's card: their question or shop (also on its own at the edge of the screen in castle defence)
+  card(s, compact, bank, padOf, blink) {
+    const p = s.player, name = p.name, [cr, cg, cb] = p.color;
+    const head = `<div class="qhead"><b>${esc(name)}</b><span class="coins">🪙 ${bank.coins(name)}</span>` +
+      `<span class="qn">${s.mode === 'question' ? (s.done < QUIZ_QUESTIONS ? `${SUBJECT.one} ${s.done + 1} od ${QUIZ_QUESTIONS}` : SUBJECT.extraHead) : 'Trgovina'}</span></div>`;
+    let body;
+    if (!padOf(p)) {
+      body = '<div class="qwait">Kontroler ni povezan.</div>';
+    } else if (s.mode === 'finished') {
+      body = '<div class="qwait">Končano! Počakaj ostale.</div>';
+    } else {
+      let q;
+      if (s.mode === 'question' && s.options) {
+        const opts = s.options.map((o, i) => {
+          const cls = s.solved > 0 && i === s.answer ? ' right' : s.wrong.includes(i) ? ' wrong' : i === s.pick ? ' sel' : '';
+          return `<div class="opt${cls}"><span class="k">${i + 1}</span>${esc(o)}</div>`;
+        }).join('');
+        q = `<div class="qtext">${esc(s.text)}</div><div class="opts">${opts}</div>`;
+      } else if (s.mode === 'question') {
+        let lead = true;   // leading zeros dimmed, so the number reads naturally
+        const digits = s.digits.map((d, i) => {
+          lead = lead && d === 0 && i < QUIZ_DIGITS - 1;
+          const sel = i === s.cursor && s.solved <= 0;
+          return `<span class="d${sel ? ' sel' : ''}${lead ? ' lead' : ''}">${d}${sel && blink ? '<i class="up"></i><i class="dn"></i>' : ''}</span>`;
+        }).join('');
+        q = `<div class="qtext">${esc(s.text)}</div><div class="digits">${digits}` +
+            (s.unit ? `<span class="unit">${esc(s.unit)}</span>` : '') + '</div>';
+      } else {
+        q = `<div class="qtext small">Kupi kaj ali reši ${SUBJECT.extra} za več cekinov.</div>`;
+      }
+      const open = s.mode === 'shop';
+      const tiles = SHOP.map((key, i) => {
+        const sel = open && i === s.tile ? ' sel' : '';
+        if (key === 'more') return `<div class="tile wide${sel}">${SUBJECT.more} <small>+${COINS_PER_ANSWER} 🪙</small></div>`;
+        if (key === 'done') return `<div class="tile wide go${sel}">NAPREJ ▶</div>`;
+        const it = ITEMS[key], have = bank.count(name, key), cant = bank.coins(name) < it.price ? ' cant' : '';
+        return `<div class="tile${sel}${cant}"><img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
+               `<span class="desc">${it.desc}${have ? ` · imaš ${have}` : ''}</span></div>`;
+      }).join('');
+      const note = `<div class="shopnote">Trgovina se odpre po ${QUIZ_QUESTIONS} ${SUBJECT.shopNote}.</div>`;
+      const shop = open || !compact ? `<div class="shop${open ? '' : ' off'}">${tiles}</div>` + (open ? '' : note)
+        : s.done >= QUIZ_QUESTIONS ? '<div class="shopnote">B: nazaj v trgovino</div>' : note;
+      body = q + `<div class="qmsg" style="color:${s.msg ? s.msg[1] : 'inherit'}">${s.msg ? esc(s.msg[0]) : '&nbsp;'}</div>` + shop;
+    }
+    return `<div class="qcard" style="--c:rgb(${cr},${cg},${cb})">${head}${body}</div>`;
   }
 }

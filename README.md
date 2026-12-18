@@ -4,9 +4,14 @@ A local multiplayer top-down tank game on the real centre of Ljubljana: the map 
 (25 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
 taken from OpenStreetMap. Bridges and passages through buildings are open; narrow streets a tank could
 get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then comes back on the same bank.
-Two modes: a battle, and races on ten loops through the city. In every mode, buildings can be shot down: each
+Four modes: a battle, races on ten loops through the city, co-op against zombies and monsters, and the defence of
+Ljubljana Castle. The switcher at the
+top left shows which one is on (click, Y or Tab to change it). In every mode, buildings can be shot down: each
 takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
-after 2 minutes, and switching modes brings the whole city back; the castle cannot be destroyed. On-screen text is in Slovenian.
+after 2 minutes, and switching modes brings the whole city back; the castle only falls in its own mode. On-screen text is in Slovenian.
+
+The **?** button, H or F1 opens instructions for players and for whoever runs the game (in Slovenian; the English
+texts are commented out next to them in `src/help.js`). The game pauses meanwhile.
 
 ## Run
 
@@ -34,14 +39,14 @@ played as last time; in the race lobby X (F, /) switches to the next free name.
 | X / LT | use the selected special weapon (hold for the mortar's range); in the race lobby: next name |
 | LB | next special weapon |
 | B | leave |
-| Y | switch battle / race / co-op |
+| Y | switch battle / race / co-op / castle |
 | LB / RB | previous / next track (race) or route (co-op) |
-| Start | start the race or co-op game; during one, abort it (the only way to stop it) |
+| Start | start the race, co-op or castle game; during one, abort it (the only way to stop it); in the castle's prepare phase, start the wave |
 | Back | the math break and shop (between games) |
 
 - **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
-- **Both:** Tab battle / race / co-op (not during a race or co-op game), 1–0 or Page Up/Down track, Enter start / abort, M shop
+- **Both:** Tab battle / race / co-op / castle (not during a race or co-op game), 1–0 or Page Up/Down track, Enter start / abort, M shop
 
 Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 3 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds, somewhere on screen.
@@ -52,7 +57,8 @@ The camera follows everyone and zooms out as players spread, up to a limit; then
 painted all the way round: amber through corners, a fainter white one every 16 m along the straights, and on the
 roof where a track runs through a building. The start is a chequered line; the minimap top left shows the whole loop. A lap only counts once every checkpoint (one each 50 m) has been passed in
 order. Every checkpoint is a faint gate across the road; each player's next gate glows in their colour, and a
-gate flashes (with a ping) as it is driven through. Shells still fly; a destroyed tank comes back at its last checkpoint after 1.5 s.
+gate flashes (with a ping) as it is driven through. Shells still fly; a tank that is destroyed (1.5 s) or falls in the river comes back
+on the track where it was lost, or just behind the last of the others if they are further on.
 
 - **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to twice as
   fast 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
@@ -60,13 +66,47 @@ gate flashes (with a ping) as it is driven through. Shells still fly; a destroye
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
 
+**Castle defence (GRAD):** the tanks hold the walls of Ljubljana Castle against waves of monsters. A 7 m wide
+wall-walk runs all the way round the top, wide enough to overtake; the elevator (yellow platform on the east side)
+carries tanks up and down: drive onto it and wait, or wait beside it to call it. Before each wave there is time to
+prepare (60 s, then 35 s; Start begins the wave at once): everyone gets 6 free mines to lay around the castle, which
+here have no timer and wait until something touches them. A mine used up on the walls is thrown out where the turret
+points. Back (keyboard: M for the left player, L for the right) opens that player's own questions and shop at the edge
+of the screen, also during a wave; their tank stands still meanwhile and everyone else plays on. Zombies, rabbits and
+dinosaurs tear at the walls, spiders climb them, throwers hurl rocks at the tanks (get out of the red circle). Standing
+walls are patched up between waves, fallen stretches are not, and destroyed tanks come back for the next wave. The
+game is over when all the walls are down or every tank is destroyed.
+
+Every wave also has a **boss**, a third of the way in, with a banner (its name and a tip) and a golden glow under
+it; the prepare phase says which one is next and the wave's line shows its health. They come in turn, gentlest first,
+so everyone meets every monster: wave 1 a sheep (trots up to the walls and goes off at their foot), 2 a worm (burrows
+to the walls and bursts up at their foot), 3 a hermit (lasers the tanks, up on the walls too, from up to 70 m), 4 a
+spider, 5 a bad Santa (pounds the walls with his fists), 6 an alien (floats over the walls and squeezes them), 7 a
+dinosaur, and then round again. A boss has its usual hit points.
+
 **Co-op (ZOMBIJI):** everyone together against zombies. The camera leads slowly along a route through the city
 (one of the race tracks, round and round, a little faster as time goes on), close enough that there is room to
 take a side street. Zombies trickle in one at a time, ahead of the camera and behind it, and go for the nearest
-tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 3 hits (each hit slows it), and
+tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 2 hits (each hit slows it), and
 there's no friendly fire. The screen edge holds tanks in: a tank it pushes into a wall, left behind in a dead
 end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out.
 Start or Enter plays again.
+
+Other monsters join in as the game goes on (the first of each on time: a bunny at 15 s, a sheep at 25 s, a worm at 40 s, a hermit at 60 s, a spider
+at 80 s, a bad Santa at 95 s, a dinosaur at 110 s, an alien at 140 s):
+
+| Monster | What it does |
+|---|---|
+| Kamikaze bunny | fast and hopping, a bomb on its back: next to a tank it goes off in a fountain of blood (2 hit points to everything within 4.5 m). Shot, it goes off too, so not too close |
+| Sheep | stands across a narrow street on the route. A tank within 6.5 m sets it off half a second later: blood, wool and 2 hit points to everything within 7 m. Shoot it from a distance (3 hits; it goes off then too) |
+| Worm | travels under the ground, a moving mound of earth that leaves a cracked trail on streets and roofs; it feels tanks that move and bursts up where it last felt one (2 hit points). It takes 8 hits under the ground, but only 4 while it is up. Standing still hides you |
+| Hermit | an undead hermit in a white gown and tunic, long hair and a beard. It walks up until it sees a tank from 16 m, stands and stares; every ~3 s its red eyes blaze and it fires a laser at where that tank was 2 seconds before (a red spot shows where): keep moving. 1 hit point to every tank the beam crosses; takes 6 hits, 3 points |
+| Spider | big, on long legs that step over walls and up onto roofs; slow, bites for 2, takes 14 hits (and can't be hit up on a roof) |
+| Dinosaur | stalks the streets. With a clear run at a tank it stops, roars and charges (18 m/s, hardly turning): dodge, and it runs into a wall, damages the house and stands dazed for a moment. Bites for 2, takes 16 hits |
+| Bad Santa | waddles after the nearest tank; catching it, he lifts it over his head and throws it at the nearest house he can see (2 hit points to the tank, 3 hits to the house), or onto the ground (1). 3 hits while he holds it make him drop it. Takes 10 hits, 5 points |
+| | **How they die:** a spider and a dinosaur fall apart into their pieces (legs, body, tail, head and jaw), which fly off and stay lying on the ground; a bad Santa goes up in smoke and leaves his suit behind; a hermit turns into a column of light rising to the sky. Each has its own sound. What is left stays until the game restarts |
+| Alien | an octopus from space, floating over roofs and the river straight at the nearest tank. Within 10 m it grabs one with a tentacle, reels it in and squeezes (1 hit point every 1.3 s, up to 5 s); 3 hits make it let go. Takes 12 hits, 5 points |
+
 
 ## Math break and shop
 
@@ -94,10 +134,11 @@ answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and En
 | MINOMET | 5 | 3 | hold to walk the target out (15-80 m), let go to fire over the rooftops: 2 damage within 6 m |
 | TESLA | 5 | 2 | zaps the nearest enemy within 28 m, then jumps to anyone within 9 m of the last one: 1 damage each |
 | LASER | 6 | 2 | an instant beam to the first wall that hits everyone along it: 2 damage each |
+| PLAMENOMET | 5 | 2 | burns for 2.5 s wherever the turret points, up to 16 m, not through walls: up to 2 damage to a tank, 1 every 0.35 s to a monster |
 | TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
 
 Special weapons never hurt the one who fired them. Rocket, mine and mortar blasts also wear down
-buildings (3 hits each). LB, R or right Shift switches to the next weapon a player owns; its icon shows on the
+buildings (3 hits each), and so does the flamethrower (a hit every 0.8 s). LB, R or right Shift switches to the next weapon a player owns; its icon shows on the
 player's chip and beside the tank.
 
 ## Editor

@@ -1,5 +1,5 @@
 // Sprites drawn in code, ported from Tank Arena's make_tank_sprites. Units are Tank Arena pixels
-// (the body is 40 x 40, the turret 60 x 60, facing +x) scaled by S for a crisp texture.
+// (the body is 40 x 40, facing +x) scaled by S for a crisp texture.
 import * as THREE from '../vendor/three.module.js';
 
 const S = 5;
@@ -70,21 +70,6 @@ function bodyFrame(color, phase) {
   return c;
 }
 
-function turretCanvas(color) {
-  const [c, ctx] = canvas(60, 60);
-  const m = 30;
-  rrect(ctx, m, m - 3, 22, 6, 1, rgb(color, 0.5));
-  ctx.fillStyle = rgb(color, 0.75);
-  ctx.fillRect(m, m - 2, 21, 2);
-  rrect(ctx, m + 19, m - 4, 6, 8, 1, 'rgb(40,40,46)');
-  circle(ctx, m, m, 11, rgb(color, 0.5));
-  circle(ctx, m, m, 9.5, rgb(color));
-  circle(ctx, m - 2, m - 2, 5, rgb(color, 1.2, 35));
-  circle(ctx, m - 1, m - 1, 4.5, rgb(color));
-  circle(ctx, m - 3, m + 3, 2.5, rgb(color, 0.5));   // hatch
-  return c;
-}
-
 // a copy of src with every opaque pixel washed toward fill (alpha 0..1)
 function tinted(src, fill) {
   const c = document.createElement('canvas');
@@ -98,17 +83,12 @@ function tinted(src, fill) {
   return c;
 }
 
+// flat silhouettes of a tank (the tank itself is 3D, tankmodel.js): its shadow, and what shows through buildings
 export function makeTankTextures(color) {
-  const frames = [0, 1, 2, 3].map(p => bodyFrame(color, p));
-  const turret = turretCanvas(color);
+  const body = bodyFrame(color, 0);
   return {
-    bodies: frames.map(texture),
-    turret: texture(turret),
-    shadow: texture(tinted(frames[0], 'rgb(0,0,0)')),
-    bodyWhite: texture(tinted(frames[0], 'rgba(255,255,255,0.85)')),
-    turretWhite: texture(tinted(turret, 'rgba(255,255,255,0.85)')),
-    wreck: texture(tinted(frames[0], 'rgba(60,52,45,0.85)')),
-    wreckTurret: texture(tinted(turret, 'rgba(60,52,45,0.85)')),
+    shadow: texture(tinted(body, 'rgb(0,0,0)')),
+    bodyWhite: texture(tinted(body, 'rgba(255,255,255,0.85)')),
   };
 }
 

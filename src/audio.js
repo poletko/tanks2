@@ -15,9 +15,9 @@ function unlock() {
 }
 for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, unlock, { passive: true });
 
-function burst(dur, freq, gain, q = 1) {
+function burst(dur, freq, gain, q = 1, delay = 0) {
   if (!ctx || ctx.state !== 'running') return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + delay;
   const src = ctx.createBufferSource();
   src.buffer = noise;
   const f = ctx.createBiquadFilter();
@@ -32,9 +32,9 @@ function burst(dur, freq, gain, q = 1) {
   src.start(t, Math.random() * 0.5, dur);
 }
 
-function thump(dur, f0, gain) {
+function thump(dur, f0, gain, delay = 0) {
   if (!ctx || ctx.state !== 'running') return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + delay;
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(f0, t);
   o.frequency.exponentialRampToValueAtTime(30, t + dur);
@@ -171,9 +171,40 @@ export const sound = {
   rocket() { burst(0.6, 3200, 0.3, 2); tone(0.5, 300, 900, 0.08, 'sawtooth'); },
   mortar() { thump(0.35, 140, 0.55); burst(0.3, 1500, 0.25); },
   zap() { tone(0.35, 120, 90, 0.18, 'sawtooth'); burst(0.3, 5000, 0.25, 3); },
+  flame() { burst(0.45, 1100, 0.22, 0.7); burst(0.3, 260, 0.25, 0.6); },   // repeated while it burns
   laser() { tone(0.35, 1800, 250, 0.15, 'sawtooth'); },
+  hoho() { for (let k = 0; k < 3; k++) { tone(0.22, 130, 95, 0.12, 'sawtooth', k * 0.28); tone(0.22, 195, 140, 0.05, 'square', k * 0.28); } },   // a bad Santa
+  whoosh() { tone(0.45, 300, 70, 0.08, 'triangle'); },
+  charge() { tone(0.55, 140, 620, 0.05, 'sawtooth'); tone(0.55, 143, 630, 0.04, 'square'); },   // a hermit's eyes
   groan() { tone(0.7, 150, 80, 0.12, 'sawtooth'); burst(0.5, 400, 0.08, 2); },
   splat() { burst(0.3, 900, 0.35, 0.8); thump(0.2, 90, 0.3); },
   splatSmall() { burst(0.12, 1200, 0.15); },
+  baa() { for (let k = 0; k < 6; k++) tone(0.1, 390 - k * 12, 330 - k * 12, 0.16, 'sawtooth', k * 0.075); },
+  lift() { tone(1.6, 90, 150, 0.1, 'sawtooth'); burst(0.2, 900, 0.15); },
+  thud() { thump(0.25, 90, 0.4); burst(0.15, 700, 0.2); },
+  roar() { tone(1.0, 170, 58, 0.3, 'sawtooth'); tone(0.9, 236, 80, 0.16, 'sawtooth', 0.04); burst(1.0, 900, 0.35, 1.5); },
+  rumble() { thump(1.1, 45, 0.5); burst(1.0, 180, 0.25, 0.5); },             // a worm closing in under the ground
+  erupt() { burst(0.9, 600, 0.6, 0.6); thump(0.7, 60, 0.7); tone(0.6, 220, 90, 0.15, 'sawtooth', 0.05); },
+  warble() { for (let k = 0; k < 5; k++) tone(0.16, 520 + 260 * (k % 2), 760 - 200 * (k % 2), 0.08, 'sine', k * 0.13); },   // an alien
+  slurp() { tone(0.35, 140, 420, 0.14, 'sawtooth'); burst(0.25, 600, 0.2, 0.7); },   // a tentacle grabbing
+  // deaths (remains.js): a dinosaur's last roar and its pieces thudding down, a spider's crunching shell and legs
+  // clattering, a bad Santa's puff of smoke with a fading laugh, a hermit's rising choir of light
+  fallApart() {
+    tone(1.3, 150, 40, 0.28, 'sawtooth'); tone(1.1, 210, 60, 0.14, 'sawtooth', 0.05); burst(0.5, 1400, 0.4, 0.8);
+    for (let k = 0; k < 7; k++) { thump(0.3, 110 - k * 6, 0.35, 0.45 + k * 0.13 + Math.random() * 0.05); burst(0.15, 800, 0.15, 1, 0.45 + k * 0.13); }
+  },
+  crunch() {
+    for (let k = 0; k < 6; k++) burst(0.08, 3800 - k * 300, 0.3, 2, k * 0.045);
+    tone(0.5, 900, 140, 0.1, 'square', 0.05);
+    for (let k = 0; k < 8; k++) burst(0.06, 2600, 0.14, 3, 0.4 + k * 0.07 + Math.random() * 0.04);   // legs clattering down
+  },
+  poof() {
+    burst(1.4, 700, 0.45, 0.5); burst(0.9, 2500, 0.12, 0.7, 0.05);
+    for (let k = 0; k < 3; k++) tone(0.3, 120 - k * 18, 80 - k * 12, 0.1 * (1 - k * 0.3), 'sawtooth', 0.3 + k * 0.35);
+  },
+  ascend() {
+    [262, 330, 392, 523].forEach((f, i) => { tone(2.4, f, f * 2, 0.07, 'sine', i * 0.12); tone(2.4, f * 1.005, f * 2.01, 0.04, 'triangle', i * 0.12); });
+    for (let k = 0; k < 10; k++) tone(0.18, 1800 + k * 220, 2400 + k * 220, 0.03, 'sine', 0.2 + k * 0.18);   // sparkles
+  },
   splash() { burst(0.7, 700, 0.45, 0.5); thump(0.35, 120, 0.3); },
 };
