@@ -117,13 +117,17 @@ function wordProblem(q) {
   ]);
 }
 
-// the shop's tiles: every item, then "another question" and "done"
-export const SHOP = [...ITEM_KEYS, 'more', 'done'];
+// the shop's tiles: every item, then "another question" and "done"; castle defence's traps first in its own shop
+export const SHOP = [...ITEM_KEYS.filter(k => !ITEMS[k].castle), 'more', 'done'];
+// (the first ten can be bought from the keyboard with 1-9 and 0)
+export const CASTLE_SHOP = [...ITEM_KEYS.filter(k => ITEMS[k].castle), 'mina', 'raketa', 'repair', 'shield', 'minomet',
+  ...SHOP.filter(k => !['mina', 'raketa', 'repair', 'shield', 'minomet'].includes(k))];
 
 // One player's card: their own questions, digit wheels, tries, then the shop.
 class Slot {
-  constructor(player) {
+  constructor(player, shop = SHOP) {
     this.player = player;
+    this.shop = shop;     // the tiles of its shop
     this.done = 0;        // right answers this break
     this.mode = 'question';   // 'question' | 'shop' | 'finished'
     this.msg = null;      // [text, css colour]
@@ -160,10 +164,11 @@ class Slot {
 
 export class Quiz {
   // players: who answers; bank: coins (bank.js); sound: { good, bad, tick, buy }
-  constructor(players, bank, sound = {}) {
+  // shop: its tiles (SHOP, or CASTLE_SHOP for a castle defence player's own)
+  constructor(players, bank, sound = {}, shop = SHOP) {
     this.bank = bank;
     this.sound = sound;
-    this.slots = players.map(p => new Slot(p));
+    this.slots = players.map(p => new Slot(p, shop));
   }
 
   // slots still in play; a player whose controller is gone doesn't hold up the game
@@ -237,7 +242,7 @@ export class Quiz {
 
   // shop tiles sit in rows of SHOP_COLS; the stick moves between them, A buys or picks
   shopInput(s, pr, kb) {
-    const n = SHOP.length, col = s.tile % SHOP_COLS;
+    const n = s.shop.length, col = s.tile % SHOP_COLS;
     let t = s.tile;
     if (pr.has('left') && col > 0) t--;
     if (pr.has('right') && col < SHOP_COLS - 1 && t + 1 < n) t++;
@@ -248,7 +253,12 @@ export class Quiz {
       this.sound.tick?.();
     }
     if (!pr.has('a') && (kb || !pr.has('start'))) return;
-    const key = SHOP[s.tile];
+    this.choose(s);
+  }
+
+  // the selected tile: buy it, another question, or done
+  choose(s) {
+    const key = s.shop[s.tile];
     if (key === 'done') {
       s.mode = 'finished';
       this.sound.tick?.();
@@ -278,6 +288,21 @@ export class Quiz {
   submitKeyboard(padOf) {
     const s = this.keyboardSlot(padOf);
     if (s) this.submit(s);
+  }
+
+  // castle defence's panel from the keyboard: in the shop a digit buys that tile (1-9, 0 the tenth), Enter asks
+  // another question
+  shopKey(s, digit) {
+    if (s.mode !== 'shop') return false;
+    if (digit == null) {
+      s.tile = s.shop.indexOf('more');
+    } else {
+      const i = digit === 0 ? 9 : digit - 1;
+      if (i >= s.shop.length - 2) return true;
+      s.tile = i;
+    }
+    this.choose(s);
+    return true;
   }
 }
 
@@ -341,12 +366,15 @@ export class QuizView {
         q = `<div class="qtext small">Kupi kaj ali reši ${SUBJECT.extra} za več cekinov.</div>`;
       }
       const open = s.mode === 'shop';
-      const tiles = SHOP.map((key, i) => {
-        const sel = open && i === s.tile ? ' sel' : '';
+      // castle defence's panel at a keyboard: the digit that buys each of the first ten (Quiz.shopKey)
+      const digits = s.shop === CASTLE_SHOP && ['kb1', 'kb2'].includes(padOf(p).kind);
+      const tiles = s.shop.map((key, i) => {
+        const sel = open && i === s.tile && !digits ? ' sel' : '';
         if (key === 'more') return `<div class="tile wide${sel}">${SUBJECT.more} <small>+${COINS_PER_ANSWER} 🪙</small></div>`;
         if (key === 'done') return `<div class="tile wide go${sel}">NAPREJ ▶</div>`;
         const it = ITEMS[key], have = bank.count(name, key), cant = bank.coins(name) < it.price ? ' cant' : '';
-        return `<div class="tile${sel}${cant}"><img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
+        const hot = digits && i < 10 ? `<span class="hot">${(i + 1) % 10}</span>` : '';
+        return `<div class="tile${sel}${cant}">${hot}<img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
                `<span class="desc">${it.desc}${have ? ` · imaš ${have}` : ''}</span></div>`;
       }).join('');
       const note = `<div class="shopnote">Trgovina se odpre po ${QUIZ_QUESTIONS} ${SUBJECT.shopNote}.</div>`;

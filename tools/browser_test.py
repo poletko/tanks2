@@ -702,6 +702,55 @@ async def castle(args, base, cdp_port):
     for kind, v in r['boss'].items():
         assert v[0] and v[1] and (v[3] > 0 or v[4] > 0) and v[5] and v[6] is None, (kind, v)
     assert [r['boss'][k][7] for k in ['spider', 'santa', 'dino']] == [1, 1, 1], r
+    # traps from the shop: each laid by a tank west of the castle, then a monster walked onto it
+    r = await page.eval("""(() => { const g = window.game, c = g.castle, st = window.__st, T = c.traps, W = g.weapons, out = {};
+      g.setMode('castle'); c.start(); st(0.1);
+      const p = g.players[0], t = p.tank;
+      p.free = { top: 2, ledmina: 1, past: 1, jama: 1, zica: 1 };
+      out.battleOwned = (() => { g.mode = 'battle'; const o = W.owned(p); g.mode = 'castle'; return o; })();
+      const lay = (key, x) => { t.x = x; t.y = 283; t.z = 0; t.angle = 0; W.use(t, key); return T.list[T.list.length - 1]; };
+      const top = lay('top', 600), wire = lay('zica', 586), pit = lay('jama', 572), bear = lay('past', 560), ice = lay('ledmina', 550);
+      out.laid = T.list.map(x => x.key); out.free = ['top', 'ledmina', 'past', 'jama', 'zica'].map(k => p.free[k]);
+      [t.x, t.y] = c.deck.pts[c.deck.lift + 20]; t.z = 8.4; t.angle = 0; W.use(t, 'top'); out.onWall = T.list[T.list.length - 1].z;
+      [t.x, t.y] = c.deck.pts[c.deck.lift + 6];
+      c.startWave(); c.queue = []; c.spawnTimer = 1e9;
+      const still = z => { z.speed = 0; return z; }, s0 = p.score;
+      // the pit: a zombie falls in, a dinosaur gets stuck
+      const zp = still(c.addMonster('zombie', pit.x, pit.y)), dp = c.addMonster('dino', pit.x + 1, pit.y);
+      st(0.2); out.pit = [zp.dead, c.zombies.includes(zp), dp.stop > 0, T.stats.fell, T.stats.stuck, p.score - s0];
+      dp.dead = true; st(1);
+      out.fallen = T.falling.length;
+      // the bear trap holds a zombie where it is
+      const zb = c.addMonster('zombie', bear.x + 0.5, bear.y); st(0.1); const [bx, by] = [zb.x, zb.y]; st(1.5);
+      out.bear = [T.stats.snapped, zb.stop > 0, Math.hypot(zb.x - bx, zb.y - by) < 0.1, zb.hp];
+      zb.dead = true;
+      // ice: two zombies near the mine don't move for a while
+      const zi = [c.addMonster('zombie', ice.x + 1.5, ice.y), c.addMonster('zombie', ice.x - 7, ice.y)]; st(1);
+      const iced = zi.map(z => [z.x, z.y]); st(2);
+      out.ice = [T.stats.frozen, zi.every((z, k) => Math.hypot(z.x - iced[k][0], z.y - iced[k][1]) < 0.01), T.list.includes(ice)];
+      zi.forEach(z => { z.dead = true; });
+      // barbed wire slows and tears
+      const zw = still(c.addMonster('zombie', wire.x, wire.y + 2)); zw.hp = 99; st(2);
+      out.wire = [T.stats.torn >= 2, zw.slow > 0, wire.wear < 30];
+      zw.dead = true; st(0.1);
+      // the gun shoots a zombie it can see
+      const zt = still(c.addMonster('zombie', top.x - 3, top.y + 18)); st(4);
+      out.top = [T.stats.shots > 0, zt.dead, top.ammo < 70];
+      // shells from the walls fly over the low walls and roofs just below them (these spots used to stop every shot)
+      T.clear(); c.zombies.forEach(z => { z.dead = true; }); st(0.1);
+      const D = c.deck; out.overLow = [36, 84, 132, 144].map(i => {
+        [t.x, t.y] = D.pts[i]; t.z = 8.4; const [ox, oy] = D.out[i]; t.turret = Math.atan2(oy, ox); t.cooldown = 0; t.ammo = 5; t.hp = 5;
+        const [bx, by] = c.below(t.x, t.y, 9.4), z = still(c.addZombie(bx + ox * 9, by + oy * 9)); z.hp = 1;
+        g.bullets.forEach(b => { b.dead = true; }); g.fire(t); st(1); return z.dead; });
+      c.leave(); out.cleared = T.list.length; g.setMode('battle'); st(0.1);
+      return out; })()""")
+    print(f"castle traps: {r}")
+    assert r['battleOwned'] == ['mina'] or not any(k in r['battleOwned'] for k in ['top', 'ledmina', 'past', 'jama', 'zica']), r
+    assert r['laid'] == ['top', 'zica', 'jama', 'past', 'ledmina'] and r['free'] == [1, 0, 0, 0, 0] and r['onWall'] > 8, r
+    assert r['pit'] == [True, False, True, 1, 1, 1] and r['fallen'] == 0, r
+    assert r['bear'][0] == 1 and r['bear'][1] and r['bear'][2], r
+    assert r['ice'] == [2, True, False] and all(r['wire']) and all(r['top']) and r['cleared'] == 0, r
+    assert all(r['overLow']), r
     if args.shots:
         await page.eval("""(() => { const g = window.game, c = g.castle, D = c.deck; g.setMode('castle'); c.start(); c.wave = 5; c.startWave();
           g.players.forEach((p, k) => { const i = 10 + k * 70; [p.tank.x, p.tank.y] = D.pts[i]; p.tank.z = 8.4; p.tank.turret = Math.atan2(D.out[i][1], D.out[i][0]); });
@@ -729,8 +778,40 @@ async def castle(args, base, cdp_port):
         await page.eval("window.game.players[1].desk.slots[0].mode = 'shop'; 1")
         await page.advance(0.4)
         await page.shot(os.path.join(args.shots, 'castle_desk.png'))
+    # nobody stops for the panel: the keyboard player drives on with it open, and a digit buys in its shop
+    await page.eval("""(() => { const g = window.game, p = g.players[1]; p.desk.slots[0].mode = 'shop'; g.bank.earn(p.name, 6);
+      window.__x0 = [p.tank.x, p.tank.y, g.bank.count(p.name, 'top')]; })()""")
+    await page.press('Digit1', '1', 49)
+    await page.key('KeyD', 'd', 68, True)
+    await step(page, 60)
+    await page.key('KeyD', 'd', 68, False)
+    await step(page, 2)
+    drove = await page.eval("""(() => { const g = window.game, p = g.players[1], [x, y, n] = window.__x0;
+      return [+Math.hypot(p.tank.x - x, p.tank.y - y).toFixed(1), g.bank.count(p.name, 'top') - n, !!p.desk,
+              ]; })()""")
+    print(f"castle: drove {drove[0]} m with the panel open, bought {drove[1]} gun from the keyboard")
+    assert drove[0] > 2 and drove[1:] == [1, True], drove
+    await page.wait_for("!!document.querySelector('.desk .hot')")   # the digits that buy, on the shop's tiles
     await tap(page, 'KeyX', 'x', 88)
     shut = await page.eval('[window.game.players.length, !!window.game.players[1].desk]')
+    await page.wait_for("!!document.querySelector('.desk.tab')")   # closed: a small tab says how to open it
+    # a controller: Back opens its panel, the D-pad moves in the shop and A buys while the left stick drives north
+    await pad_press(page, [0])
+    await page.wait_for('window.game.players.length === 3')
+    await pad_press(page, [8])
+    r2 = await page.eval("""(() => { const g = window.game, p = g.players[2]; if (!p.desk) return null;
+      p.desk.slots[0].mode = 'shop'; p.desk.slots[0].tile = 0; g.bank.earn(p.name, 8);
+      window.__c0 = [p.tank.x, p.tank.y, g.bank.count(p.name, 'ledmina')]; return true; })()""")
+    await page.eval("window.__pad = { axes: [0, -1, 0, 0], buttons: { 15: true } }")
+    await step(page, 40)
+    await page.eval("window.__pad = { axes: [0, -1, 0, 0], buttons: { 0: true } }")
+    await step(page, 2)
+    await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
+    await step(page, 2)
+    r2 = await page.eval("""(() => { const g = window.game, p = g.players[2], [x, y, n] = window.__c0;
+      return [!!p.desk, p.desk && p.desk.slots[0].tile, g.bank.count(p.name, 'ledmina') - n, +(p.tank.y - y).toFixed(1), +Math.abs(p.tank.x - x).toFixed(1)]; })()""") if r2 else r2
+    print(f"castle: controller panel [open, tile, bought, metres north, metres east] {r2}")
+    assert r2 and r2[:3] == [True, 1, 2] and r2[3] > 2 and r2[4] < r2[3], r2
     print(f"castle: own questions {r}, closed {shut}")
     assert r[0] == 'prepare' and r[1] < t0[0] and not r[2] and r[3] == 1 and r[4] == 3 and r[5] and shut == [2, False], (t0, r, shut)
     assert not page.errors, page.errors

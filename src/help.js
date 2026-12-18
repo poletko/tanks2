@@ -47,6 +47,7 @@ const HELP = {
   title: 'NAVODILA',
   close: 'Zapri (H, Esc ali B)',
   paused: 'Igra je ustavljena, dokler so navodila odprta.',
+  castleOnly: 'samo v načinu Grad',
   sections: [
     ['Hiter začetek', [
       ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev.'],
@@ -57,7 +58,7 @@ const HELP = {
       ['⚔️ Bitka', 'Vsak proti vsakemu. Tank uničijo 3 zadetki; po 3 sekundah se vrne. Uničen nasprotnik prinese točko.'],
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo.'],
       ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Kdor izpade, čaka do konca igre.'],
-      ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine okoli gradu (6 brezplačnih na val; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino vržeš tja, kamor kaže cev. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
+      ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top pa postaviš kar na obzidje. V trgovini (Back) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica: ostanejo od vala do vala, dokler se ne porabijo. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
     ]],
     ['Kontroler', [
       ['Leva palica', 'vožnja'],
@@ -68,7 +69,7 @@ const HELP = {
       ['LB / RB', 'druga proga ali pot (pred začetkom)'],
       ['Y', 'drug način igre'],
       ['Start', 'začni ali prekini'],
-      ['Back', 'vprašanja in trgovina (v načinu Grad samo zate, ob robu zaslona)'],
+      ['Back', 'vprašanja in trgovina (v načinu Grad samo zate, ob robu zaslona: tank med tem vozi z levo palico in strelja z RT, trgovino upravljaš z D-križem in A, B zapre)'],
       ['B', 'izstop'],
     ]],
     ['Tipkovnica', [
@@ -108,6 +109,7 @@ const HELP = {
   title: 'INSTRUCTIONS',
   close: 'Close (H, Esc or B)',
   paused: 'The game is paused while the instructions are open.',
+  castleOnly: 'Castle mode only',
   sections: [
     ['Quick start', [
       ['1. Join', 'A on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players.'],
@@ -118,7 +120,7 @@ const HELP = {
       ['⚔️ Battle', 'Everyone for themselves. 3 hits destroy a tank; it is back after 3 seconds. A destroyed opponent is a point.'],
       ['🏁 Race', 'Three laps through the marked gates. Whoever is behind is faster. A destroyed or sunk tank comes back on the track.'],
       ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city; the screen edge can crush whoever falls behind against a wall. Whoever is out waits until the game ends.'],
-      ['🏰 Castle', 'There is time to prepare before every wave: lay mines around the castle (6 free ones a wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine is thrown where the turret points. The game ends when all the walls have fallen or every tank is destroyed.'],
+      ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire: they stay from wave to wave until used up. The game ends when all the walls have fallen or every tank is destroyed.'],
     ]],
     ['Controller', [
       ['Left stick', 'drive'],
@@ -129,7 +131,7 @@ const HELP = {
       ['LB / RB', 'another track or route (before the start)'],
       ['Y', 'another game mode'],
       ['Start', 'start or stop'],
-      ['Back', 'questions and shop (in Castle mode just yours, at the screen edge)'],
+      ['Back', 'questions and shop (in Castle mode just yours, at the screen edge: the tank drives on with the left stick and fires with RT, the D-pad and A work the shop, B closes it)'],
       ['B', 'leave'],
     ]],
     ['Keyboard', [
@@ -198,7 +200,7 @@ export class Help {
   html() {
     const row = ([what, text]) => `<dt>${what}</dt><dd>${text}</dd>`;
     const items = () => Object.entries(ITEMS).map(([key, it]) =>
-      row([`<img src="${iconURL(key)}" alt="">${it.label}`, `${it.desc} · ${it.price} 🪙 (×${it.count})`])).join('');
+      row([`<img src="${iconURL(key)}" alt="">${it.label}`, `${it.desc}${it.castle ? ` · ${HELP.castleOnly}` : ''} · ${it.price} 🪙 (×${it.count})`])).join('');
     return `<div class="panel"><header><h1>${HELP.title}</h1><button class="close">${HELP.close}</button></header>` +
       `<p>${HELP.paused}</p><div class="cols">` +
       HELP.sections.map(([title, rows]) =>

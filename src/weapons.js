@@ -6,6 +6,7 @@ import { sound } from './audio.js';
 import { Z } from './world.js';
 import { ITEMS, ITEM_KEYS } from './bank.js';
 
+export const HIGH_CLEAR = 25;  // metres what is fired from the castle walls flies over what is lower than them
 const ROCKET_SPEED = 70;      // m/s (shells fly 48)
 const ROCKET_LIFE = 2.5;
 const BLAST_R = 6;            // rocket, mine and mortar blasts: radius in metres
@@ -185,7 +186,8 @@ export class Weapons {
 
   // how many of an item a player has: bought ones, and the free ones of a castle defence (castle.js)
   count(p, key) { return this.game.bank.count(p.name, key) + (p.free?.[key] || 0); }
-  owned(p) { return ITEM_KEYS.filter(k => this.count(p, k) > 0); }
+  // castle defence's traps only there
+  owned(p) { return ITEM_KEYS.filter(k => this.count(p, k) > 0 && (!ITEMS[k].castle || this.game.mode === 'castle')); }
   take(p, key) {
     if (!(p.free?.[key] > 0)) return this.game.bank.take(p.name, key);
     p.free[key]--;
@@ -236,7 +238,12 @@ export class Weapons {
     else if (key === 'mina') this.mine(t);
     else if (key === 'laser') this.laser(t);
     else if (key === 'plamen') this.flamethrower(t);
-    else if (key === 'tesla') {
+    else if (ITEMS[key].castle) {
+      if (!this.game.castle.traps.place(t, key)) {   // no room for it here
+        sound.wall();
+        return;
+      }
+    } else if (key === 'tesla') {
       if (!this.tesla(t)) {   // nothing in range: the charge isn't used
         sound.wall();
         return;
@@ -267,7 +274,7 @@ export class Weapons {
     mesh.rotation.z = t.turret;
     mesh.renderOrder = LAYER.beam;
     this.game.scene.add(mesh);
-    this.rockets.push({ x, y, vx: c * ROCKET_SPEED, vy: s * ROCKET_SPEED, life: ROCKET_LIFE, owner: t, mesh });
+    this.rockets.push({ x, y, vx: c * ROCKET_SPEED, vy: s * ROCKET_SPEED, life: ROCKET_LIFE, owner: t, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
     sound.rocket();
     this.game.pad(t.player)?.rumble(0.4, 0.4, 120);
   }
@@ -279,7 +286,8 @@ export class Weapons {
       for (let k = 0; k < steps && !r.dead; k++) {
         r.x += r.vx * dt / steps;
         r.y += r.vy * dt / steps;
-        const hit = g.map.shot.at(r.x, r.y) < 0.4 || r.life <= 0 ||
+        r.over -= ROCKET_SPEED * dt / steps;   // from the castle walls: over what is lower than them at first
+        const hit = (r.over <= 0 && g.map.shot.at(r.x, r.y) < 0.4) || r.life <= 0 ||
           this.foes(r.owner).some(o => Math.hypot(o.x - r.x, o.y - r.y) < o.r + 0.5);
         if (hit) {
           r.dead = true;
@@ -433,7 +441,7 @@ export class Weapons {
 
   laser(t) {
     const g = this.game, [x0, y0, c, s] = this.muzzle(t);
-    let len = 0;
+    let len = t.z > 0 ? HIGH_CLEAR : 0;   // from the castle walls: over what is lower than them at first
     while (len < LASER_RANGE && g.map.shot.at(x0 + c * len, y0 + s * len) > 0.2) len += 0.5;
     for (const o of this.foes(t)) {
       const dx = o.x - x0, dy = o.y - y0, along = dx * c + dy * s;

@@ -11,7 +11,8 @@ import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { Coop, COOP_HP } from './coop.js';
 import { Field, pointInPolygon } from './map.js';
-import { Quiz } from './quiz.js';
+import { Quiz, CASTLE_SHOP } from './quiz.js';
+import { Traps } from './traps.js';
 import { Rig, part, pivot, BOX, CLOD, DRUM } from './rig.js';
 import { Z, setBuildingHeight, setBuildingDamage, buildingHeight } from './world.js';
 
@@ -26,8 +27,8 @@ const RING = [[625, 256], [628, 266], [632, 278], [634, 290], [637, 303], [648, 
 const LIFT_AT = [705, 280];         // the elevator is on the outer side of the wall-walk nearest this
 const LIFT_HALF = 3.2, LIFT_SPEED = 4, LIFT_WAIT = 0.6;
 const SEGMENTS = 12, SEGMENT_HP = 25;
-const PREPARE_FIRST = 60, PREPARE = 35, PREPARE_HEAL = 6;
-const FREE_MINES = 6;               // each player gets these for every prepare phase
+const PREPARE_FIRST = 75, PREPARE = 50, PREPARE_HEAL = 6;   // seconds to lay mines and traps before each wave
+const FREE_MINES = 6, FREE_TRAPS = 1;   // each player gets these mines and bear traps for every prepare phase
 const WAVE_COINS = 2;
 const WAVE_SPAWN = 22;              // seconds over which a wave's monsters arrive
 const STUCK_TIME = 25;              // seconds without getting anywhere before a monster is moved
@@ -97,13 +98,13 @@ export class Deck {
     return d === Infinity ? -12 : HALF - d;
   }
 
-  // planks, battlements on both sides and, hidden until it falls, the rubble of each stretch of wall
+  // paving, battlements on both sides and, hidden until it falls, the rubble of each stretch of wall
   build() {
     for (let s = 0; s < SEGMENTS; s++) {
       const rig = new Rig(this.scene), floor = pivot(rig.root, 0, 0, DECK_Z), wall = pivot(rig.root, 0, 0, DECK_Z);
       const heap = pivot(rig.root, 0, 0, 0);
-      const planks = ['#a08a68', '#94805f', '#a99370'].map(c => rig.look(c, { grain: 0.3 }));
-      const stone = rig.look('#cdc0a6', { grain: 0.25 }), dark = rig.look('#a89b82', { grain: 0.25 }), broken = rig.look('#8f8471', { grain: 0.5 });
+      const planks = ['#dcd7cc', '#d2ccbf', '#e3dfd6'].map(c => rig.look(c, { grain: 0.25 }));   // pale stone paving
+      const stone = rig.look('#eeebe4', { grain: 0.2 }), dark = rig.look('#d6d1c6', { grain: 0.2 }), broken = rig.look('#a9a296', { grain: 0.5 });
       for (let i = 0; i < this.n; i++) {
         if (this.segment(i) !== s) continue;
         const [x, y] = this.pts[i], [ox, oy] = this.out[i], turn = Math.atan2(this.dir[i][1], this.dir[i][0]);
@@ -262,6 +263,7 @@ export class Castle extends Coop {
       }
     }
     this.rocks = [];
+    this.traps = new Traps(game, this);
     this.deck.build();
   }
 
@@ -269,6 +271,7 @@ export class Castle extends Coop {
     super.reset();
     for (const r of this.rocks || []) this.dropRock(r);
     this.rocks = [];
+    this.traps?.clear();
     this.wave = 0;
     this.timer = 0;
     this.queue = [];
@@ -365,7 +368,7 @@ export class Castle extends Coop {
   }
 
   join(p) {
-    p.free = { mina: this.playing ? FREE_MINES : 0 };
+    p.free = { mina: this.playing ? FREE_MINES : 0, past: this.playing ? FREE_TRAPS : 0 };
     if (this.playing && this.outPads.has(p.padId)) {
       p.out = true;
       p.respawn = Infinity;
@@ -401,7 +404,7 @@ export class Castle extends Coop {
     this.wave++;
     this.outPads.clear();
     g.players.forEach((p, k) => {
-      p.free = { ...p.free, mina: FREE_MINES };
+      p.free = { ...p.free, mina: FREE_MINES, past: FREE_TRAPS };
       if (p.out || !p.tank || !p.tank.alive) {   // destroyed in the last wave: in again
         p.out = false;
         this.place(p, k);
@@ -461,6 +464,7 @@ export class Castle extends Coop {
       }
     }
     this.updateZombies(dt);
+    this.traps.update(dt);
     this.updateRocks(dt);
     if (g.players.length && g.players.every(p => p.out)) this.finish();
     else if (this.state === 'wave' && !this.queue.length && !this.zombies.length) this.prepare();
@@ -570,7 +574,7 @@ export class Castle extends Coop {
     }
     const tanks = g.targets().filter(o => o.player);
     for (const z of this.zombies) {
-      if (z.dead) continue;
+      if (z.dead || z.stop > 0) continue;
       if (z.thrower) {
         z.throw -= dt;
         if (z.throw > 0) continue;
@@ -753,7 +757,9 @@ export class Castle extends Coop {
 
   // ---------------------------------------------------------------- a player's own questions and shop
 
-  // open or close player p's panel at the edge of the screen (main.js draws it). The others play on
+  // open or close player p's panel at the edge of the screen (main.js draws it). Nobody stops for it, its owner neither:
+  // a controller works it with the D-pad, A and B while the sticks and triggers drive and fire; a keyboard player with
+  // digits, Enter, Backspace and Esc (Game.castleKey) while driving as usual
   toggleDesk(p) {
     if (!this.playing || p.padId.startsWith('demo')) return;
     if (p.desk) {
@@ -761,7 +767,7 @@ export class Castle extends Coop {
       return;
     }
     if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
-      p.ownQuiz = new Quiz([p], this.game.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy });
+      p.ownQuiz = new Quiz([p], this.game.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, CASTLE_SHOP);
     }
     p.desk = p.ownQuiz;
     sound.tick();
@@ -775,7 +781,10 @@ export class Castle extends Coop {
       if (!pad || !this.playing) { p.desk = null; continue; }
       p.deskTime = g.time;   // its buttons are used up for this frame (Game.handleJoins)
       if (pad.pressed.has('b')) { p.desk = null; continue; }
-      p.desk.update(dt, () => pad);
+      // what of the controller is the panel's: the D-pad and A (a keyboard's go through Game.castleKey)
+      const pr = new Set(), map = { dup: 'up', ddown: 'down', dleft: 'left', dright: 'right', a: 'a' };
+      if (pad.kind === 'pad') for (const [k, v] of Object.entries(map)) if (pad.pressed.has(k)) pr.add(v);
+      p.desk.update(dt, () => ({ kind: pad.kind, pressed: pr }));
       if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
         slot.mode = 'shop';
         slot.tile = 0;

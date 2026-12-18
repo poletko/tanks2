@@ -69,10 +69,14 @@ on the track where it was lost, or just behind the last of the others if they ar
 **Castle defence (GRAD):** the tanks hold the walls of Ljubljana Castle against waves of monsters. A 7 m wide
 wall-walk runs all the way round the top, wide enough to overtake; the elevator (yellow platform on the east side)
 carries tanks up and down: drive onto it and wait, or wait beside it to call it. Before each wave there is time to
-prepare (60 s, then 35 s; Start begins the wave at once): everyone gets 6 free mines to lay around the castle, which
-here have no timer and wait until something touches them. A mine used up on the walls is thrown out where the turret
-points. Back (keyboard: M for the left player, L for the right) opens that player's own questions and shop at the edge
-of the screen, also during a wave; their tank stands still meanwhile and everyone else plays on. Zombies, rabbits and
+prepare (75 s, then 50 s; Start begins the wave at once): everyone gets 6 free mines and a bear trap to lay around the
+castle; mines here have no timer and wait until something touches them. A mine or trap used up on the walls is thrown
+out where the turret points. The castle's own shop also sells traps (below), which stay from wave to wave until used up. Back (keyboard: M for the left player, L for the right) opens that player's own questions and shop at the edge
+of the screen, also during a wave, and nobody stops for it: with a controller the left stick and RT/RB still drive and
+fire while the D-pad and A work the panel (B or Back closes it); at the keyboard the tank drives as usual, digits and
+Enter answer, and in the shop 1-9 and 0 buy the numbered tiles (Enter: another question, Esc or M/L closes). Closed, a
+small tab in that corner shows the player's coins and the key that opens it. Shells, rockets and the laser fired from the
+walls fly over the first 25 m of lower walls and roofs below them. Zombies, rabbits and
 dinosaurs tear at the walls, spiders climb them, throwers hurl rocks at the tanks (get out of the red circle). Standing
 walls are patched up between waves, fallen stretches are not, and destroyed tanks come back for the next wave. The
 game is over when all the walls are down or every tank is destroyed.
@@ -137,6 +141,16 @@ answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and En
 | PLAMENOMET | 5 | 2 | burns for 2.5 s wherever the turret points, up to 16 m, not through walls: up to 2 damage to a tank, 1 every 0.35 s to a monster |
 | TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
 
+Castle defence only (`src/traps.js`), first in its shop:
+
+| Item | Price | Uses | What it does |
+|---|---|---|---|
+| AVTOMATSKI TOP | 6 | 1 | a gun behind sandbags, set down behind the tank (on the walls too): fires at the nearest monster it can see within 34 m, 70 rounds, 1 damage each |
+| LEDENA MINA | 4 | 2 | a monster touching it freezes every monster within 10 m for 5 s (a boss 2.5 s) |
+| MEDVEDJA PAST | 3 | 2 | snaps shut on the first monster to step on it: 2 damage, held for 5 s (a boss 2.5 s) |
+| JAMA | 4 | 1 | a pit: zombies, rabbits and hermits fall in and are gone; bigger monsters and bosses take 3 damage and are stuck 3 s; full after 8 |
+| BODEČA ŽICA | 3 | 1 | 12 m of barbed wire across the way: monsters in it go at half speed and take 1 damage every 0.8 s, until it wears through |
+
 Special weapons never hurt the one who fired them. Rocket, mine and mortar blasts also wear down
 buildings (3 hits each), and so does the flamethrower (a hit every 0.8 s). LB, R or right Shift switches to the next weapon a player owns; its icon shows on the
 player's chip and beside the tank.
@@ -172,7 +186,7 @@ in a widened spot shows as a silhouette through the wall.
 Building walls get generated facades (no real facade photos exist as open data): old-town plaster with
 windows and shop fronts, or one of eight concrete and glass styles for buildings at least 15 m tall whose roof
 on the orthophoto isn't clay tiles (`fetch_map.py` measures that with `tools/roof_colors.py`), varied so
-neighbouring high-rises differ. Ljubljana Castle gets stone walls, arched windows and battlements.
+neighbouring high-rises differ. Ljubljana Castle gets pale stone walls, a few arched windows and battlements.
 
 Change `CENTER_LAT`, `CENTER_LON` and `SIZE_M` in `fetch_map.py` for another place in Slovenia
 (then `SPAWN_CENTER` in `src/game.js`). Delete `data/tiles/` first: existing tiles are not downloaded again.

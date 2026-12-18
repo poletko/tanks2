@@ -18,6 +18,12 @@ export const ITEMS = {
   shield:  { label: 'ŠČIT',         price: 3, count: 1, desc: '5 s brez škode' },
   triple:  { label: 'TROJNI STREL', price: 2, count: 1, desc: '3 streli po 3' },
   repair:  { label: 'POPRAVILO',    price: 3, count: 1, desc: 'polno zdravje' },
+  // castle defence only (traps.js): shown in its shop, usable only there
+  top:     { label: 'AVTOMATSKI TOP', price: 6, count: 1, desc: 'sam strelja na pošasti', castle: true },
+  ledmina: { label: 'LEDENA MINA',  price: 4, count: 2, desc: 'zamrzne pošasti okoli', castle: true },
+  past:    { label: 'MEDVEDJA PAST', price: 3, count: 2, desc: 'ujame in drži pošast', castle: true },
+  jama:    { label: 'JAMA',         price: 4, count: 1, desc: 'zombiji padejo vanjo', castle: true },
+  zica:    { label: 'BODEČA ŽICA',  price: 3, count: 1, desc: 'upočasni in rani', castle: true },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 

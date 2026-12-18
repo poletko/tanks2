@@ -206,5 +206,8 @@ export const sound = {
     [262, 330, 392, 523].forEach((f, i) => { tone(2.4, f, f * 2, 0.07, 'sine', i * 0.12); tone(2.4, f * 1.005, f * 2.01, 0.04, 'triangle', i * 0.12); });
     for (let k = 0; k < 10; k++) tone(0.18, 1800 + k * 220, 2400 + k * 220, 0.03, 'sine', 0.2 + k * 0.18);   // sparkles
   },
+  freeze() { tone(0.6, 2400, 3600, 0.06, 'sine'); tone(0.5, 3200, 1800, 0.05, 'triangle', 0.05); burst(0.5, 6000, 0.25, 4); },   // an ice mine
+  snap() { burst(0.08, 3000, 0.5, 2); thump(0.12, 220, 0.4); tone(0.1, 1400, 900, 0.1, 'square'); },   // a bear trap shutting
+  fall() { tone(0.7, 500, 90, 0.12, 'triangle'); thump(0.3, 70, 0.4, 0.55); },   // into a pit
   splash() { burst(0.7, 700, 0.45, 0.5); thump(0.35, 120, 0.3); },
 };

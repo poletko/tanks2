@@ -30,7 +30,7 @@ const SLOW_TIME = 1.2;            // a hit slows a zombie to half speed
 const CRUSH = 1.0;                // metres a tank may be pushed past the screen edge before it counts as crushed
 const LAYER = 6;
 // the other monsters (monsters.js), mixed in as the game goes on (pickKind)
-const POINTS = { zombie: 1, bunny: 1, sheep: 2, worm: 3, hermit: 3, spider: 4, alien: 5, santa: 5, dino: 6 };
+export const POINTS = { zombie: 1, bunny: 1, sheep: 2, worm: 3, hermit: 3, spider: 4, alien: 5, santa: 5, dino: 6 };
 const BUNNY_R = 0.85, BUNNY_SPEED = 12, BUNNY_HOP = 1.3;   // hop: metres up
 const BUNNY_BLAST = 4.5, BUNNY_DAMAGE = 2;
 const SHEEP_R = 1.9, SHEEP_HP = 3, SHEEP_FEAR = 6.5, SHEEP_FUSE = 0.5;   // a tank within FEAR sets it off
@@ -535,6 +535,10 @@ export class Coop {
       z.flash -= dt;
       if (this.tooFar(z)) {   // left far behind: gone
         z.dead = true;
+        continue;
+      }
+      if (z.stop > 0) {   // held by a trap or frozen (traps.js, castle defence)
+        z.stop -= dt;
         continue;
       }
       if (z.kind === 'worm') { this.updateWorm(z, dt, tanks); continue; }

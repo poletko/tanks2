@@ -33,7 +33,7 @@ export const MODERN_FROM = OLD.length;
 export const MODERN_STYLES = MODERN.map((s, k) => ({ index: OLD.length + k, tower: !!s.tower }));
 export const CASTLE_STYLE = OLD.length + MODERN.length;
 export const STYLES = CASTLE_STYLE + 1;
-const CASTLE = { wall: '#b9ad95' };
+const CASTLE = { wall: '#ebe7de' };   // whitewashed limestone
 
 function glass(g, x, y, w, h, tone = GREY) {
   const grad = g.createLinearGradient(x, y, x + w * 0.6, y + h);
@@ -186,20 +186,20 @@ function stone(g, x, y, w, h) {
     const off = r % 2 ? 0 : 18;
     for (let c = -1; c * 36 < w; c++) {
       const v = Math.floor(Math.random() * 30) - 15;
-      g.fillStyle = v > 0 ? `rgba(255,250,235,${v / 140})` : `rgba(40,30,20,${-v / 120})`;
+      g.fillStyle = v > 0 ? `rgba(255,255,250,${v / 140})` : `rgba(60,50,40,${-v / 260})`;
       g.fillRect(x + c * 36 + off, y + r * course, 36, course);
     }
-    g.fillStyle = 'rgba(60,50,40,0.35)';   // mortar
+    g.fillStyle = 'rgba(90,80,70,0.16)';   // mortar
     g.fillRect(x, y + r * course, w, 2);
     for (let c = -1; c * 36 < w; c++) g.fillRect(x + c * 36 + off, y + r * course, 2, course);
   }
-  g.fillStyle = 'rgba(60,40,20,0.08)';      // weathering streaks
+  g.fillStyle = 'rgba(60,40,20,0.04)';      // weathering streaks
   for (let i = 0; i < 6; i++) g.fillRect(x + Math.random() * w, y, 3 + Math.random() * 5, h);
 }
 
 // a dark opening with a round top, in a lighter stone surround
 function arch(g, cx, top, w, h, fill) {
-  for (const [grow, style] of [[7, '#d8cfbb'], [0, fill]]) {
+  for (const [grow, style] of [[7, '#f7f5ef'], [0, fill]]) {
     g.fillStyle = style;
     g.beginPath();
     const r = w / 2 + grow;
@@ -219,7 +219,7 @@ function castleUpper(g, x) {
 
 function castleGround(g, x, gate) {
   stone(g, x, 0, CELL, CELL);
-  g.fillStyle = 'rgba(30,20,10,0.18)';      // battered base
+  g.fillStyle = 'rgba(30,20,10,0.1)';       // battered base
   g.fillRect(x, CELL - 22, CELL, 22);
   if (gate) {
     arch(g, x + CELL / 2, CELL * 0.18, CELL * 0.52, CELL * 0.82, '#4a3220');
@@ -315,8 +315,9 @@ export function facadeMaterial(tex) {
           ly = fract((z - ground) / fh);
         }
         float lx = fract(vUv.x);
-        // the castle's windows are fewer: every other bay is bare stone
-        bool bare = castle && row == 3.0 && mod(bay, 2.0) > 0.5;
+        // the castle's windows are few: one bay in three, every other floor; arrow slits one bay in three
+        float storey = floor((z - ground) / fh);
+        bool bare = castle && ((row == 3.0 && (abs(mod(bay, 3.0) - 1.0) > 0.5 || mod(storey, 2.0) > 0.5)) || (row == 2.0 && abs(mod(bay, 3.0) - 1.0) > 0.5));
         if (vWall.z > 0.5 || z > h - top || bare) {   // plain wall
           row = 0.0;
           ly = fract(z / 3.2);

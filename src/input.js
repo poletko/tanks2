@@ -3,7 +3,9 @@
 // axes 0/1 left stick, 2/3 right stick; buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT,
 // 8 BACK, 9 START, 12-15 D-pad up/down/left/right.
 // Actions: fire, special (bought weapons), cycle (next weapon), a, b, start, back, y, lb, rb, and up/down/left/right
-// from the stick or keys (for menus such as the math break).
+// from the stick or keys (for menus such as the math break). A controller also reports the D-pad on its own
+// (dup/ddown/dleft/dright), shoot (RT or RB, not A) and `stick` (the left stick alone): with a castle defence panel
+// open the tank drives and fires with those while the D-pad and A work the panel.
 
 export const DEADZONE = 0.25;
 
@@ -39,6 +41,7 @@ export class Pad {
     this.ps = SONY.test(name);
     this.label = kind === 'pad' ? (this.ps ? 'PlayStation' : 'Kontroler') : KB_LABELS[kind];
     this.move = [0, 0];   // y down, as in Tank Arena; the game flips it
+    this.stick = [0, 0];  // the left stick alone (a controller)
     this.aim = null;      // turret target angle from the right stick (screen space, y down)
     this.turretRot = 0;   // keyboard turret rotation, -1..1
     this.held = new Set();
@@ -53,7 +56,7 @@ export class Pad {
       const g = gamepads[this.index];
       if (!g || !g.connected) {
         this.connected = false;
-        this.move = [0, 0];
+        this.move = this.stick = [0, 0];
         this.held = new Set();
         this.pressed = new Set();
         return;
@@ -62,7 +65,13 @@ export class Pad {
       const b = i => (g.buttons[i] ? g.buttons[i].value > 0.35 || g.buttons[i].pressed : false);
       const ax = i => g.axes[i] || 0;
       mx = ax(0); my = ax(1);
+      this.stick = deadzone(mx, my);
       const dx = b(15) - b(14), dy = b(13) - b(12);
+      if (b(12)) held.add('dup');
+      if (b(13)) held.add('ddown');
+      if (b(14)) held.add('dleft');
+      if (b(15)) held.add('dright');
+      if (b(7) || b(5)) held.add('shoot');
       if (dx || dy) { mx = dx; my = dy; }
       const rx = ax(2), ry = ax(3);
       if (Math.hypot(rx, ry) > 0.5) aim = Math.atan2(ry, rx);

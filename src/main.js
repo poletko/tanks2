@@ -158,12 +158,19 @@ class Hud {
     }
   }
 
-  // castle defence: each player's questions and shop in their own corner, out of the others' way
+  // castle defence: each player's questions and shop in their own corner, out of the others' way; closed, a small tab
+  // there says how to open it. Nobody stops while it is open (Castle.toggleDesk)
   drawDesks(game) {
-    const blink = Math.floor(game.time * 3) % 2 === 0;
-    const html = game.players.map((p, k) => (p.desk
-      ? `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">B (X, Delete): zapri</div></div>`
-      : '')).join('');
+    const blink = Math.floor(game.time * 3) % 2 === 0, c = game.castle;
+    const html = game.players.map((p, k) => {
+      const pad = game.livePad(p);
+      if (!pad || p.padId.startsWith('demo') || game.mode !== 'castle' || !c.playing) return '';
+      const kb = pad.kind !== 'pad', key = pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : 'Back';
+      if (!p.desk) return `<div class="desk tab d${k}">🛒 ${p.name} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: trgovina</div>`;
+      const hint = kb ? `številke: odgovor ali nakup · Enter: potrdi ali še eno vprašanje · <b>${key}</b> ali Esc: zapri`
+        : '<b>D-križ</b>: izbira · <b>A</b>: potrdi · <b>B</b> ali <b>Back</b>: zapri · tank vozi in strelja (RT) naprej';
+      return `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">${hint}</div></div>`;
+    }).join('');
     if (html === this.lastDesks) return;
     this.lastDesks = html;
     $('#desks').innerHTML = html;
@@ -182,7 +189,7 @@ class Hud {
     }
     if (c.state === 'prepare') {
       const next = BOSS_TEXT[c.bossOf(c.wave)];
-      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine (X, F ali /) okoli gradu, nato z dvigalom na obzidje` +
+      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (X, F ali /; naslednja: LB, R ali desni Shift) okoli gradu, nato z dvigalom na obzidje` +
         `<br>${shop} · <b>Start</b> ali <b>Enter</b>: val takoj${bar}` };
     }
     if (c.state === 'wave') {

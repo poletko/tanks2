@@ -12,7 +12,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   upper-floor bay and ground-floor shop/door bays each) and the wall shader that fits whole bays along each wall
   and whole floors up it. Tall buildings (>= 15 m) whose roof isn't clay tiles get one of 8 modern styles,
   neighbours (within 90 m) different where possible; Ljubljana Castle (`k: 'castle'` from `fetch_map.py`) gets
-  stone, arched windows and battlements on a parapet above its roof.
+  pale stone, a few arched windows and battlements on a parapet above its roof.
 - `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
   `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
 - `src/race.js`: tracks from `data/tracks.json` with the track editor's changes, their markings (`TrackMarks`: amber in corners, every
@@ -60,11 +60,18 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   the field it drives on (walk, platform or ground). What a tank on the walls fires starts from `below()`, the ground
   point seen under its barrel, and is drawn over everything (`Game.drawOver`). Walls are `SEGMENTS` with hit points
   (`hitWall`); monsters attack `foot` points (`quarry`). Each player's questions and shop are their own `Quiz` in
-  `p.desk` (`toggleDesk`, `updateDesks`, drawn by `Hud.drawDesks`), not `game.quiz`, so nothing freezes. `p.free`:
+  `p.desk` (`toggleDesk`, `updateDesks`, drawn by `Hud.drawDesks`), not `game.quiz`, so nothing freezes, the owner's tank
+  neither: a controller's D-pad and A go to the panel and the tank uses `pad.stick` and `shoot` (RT/RB); a keyboard's
+  digits and Enter go through `Game.castleKey` (`Quiz.shopKey` in the shop). What a tank on the walls fires ignores the
+  shell field for its first `HIGH_CLEAR` metres (weapons.js), flying over the lower walls and roofs below. `p.free`:
   free mines on top of bought ones (`Weapons.count/take`). Each wave has a boss (`BOSSES`, `bossOf(n)`, queued as
   `boss:kind`; `c.boss`, `bossNews` for the HUD banner, names in `BOSS_TEXT` in help.js). Here a sheep walks to the walls
   (`updateSheep`), a worm goes for their foot (`updateWorm`, `erupt`), an alien squeezes them instead of grabbing tanks,
   Santa pounds them, and a hermit fires at any tank within `HERMIT_REACH`, up on the walls too (`laserTarget`).
+  `c.traps` (`src/traps.js`, `Traps`): what the castle's own shop sells (`ITEMS` with `castle: true`, `CASTLE_SHOP` in
+  quiz.js; `Weapons.owned` hides them in other modes): automatic gun, ice mine, bear trap, pit, barbed wire, laid with
+  the special button (`Traps.place`) and kept from wave to wave. A monster held or frozen has `z.stop` (seconds), and
+  `Coop.updateZombies` skips it meanwhile.
 - `src/monsters.js`: the other monsters' looks: 3D bunny, sheep, dinosaur and worm (`BunnyRig`, `SheepRig`, `DinoRig`, `WormRig`), the worms' `Trail`, the spider's canvas texture, the alien octopus (`AlienRig`: tentacle chains, a bead arm along a curve to the tank it grabs), the hermit (`HermitRig`, glowing eyes unbaked) and bad Santa (`SantaRig`, returns his hands), the spider's legs (`SpiderRig`: 3D bones, feet
   stepping onto the ground or a roof, `Coop.groundAt`) and the blood fountain (`Gore`: drops with height and gravity).
   `SuitRig`: the suit a bad Santa leaves.
@@ -103,7 +110,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
   it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon; in co-op it
   checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart; in castle defence
-  a full circle of the walls both ways with overtaking, the elevator, waves, falling walls and a player's own questions.
+  a full circle of the walls both ways with overtaking, the elevator, waves, falling walls, every boss, each trap and a player's own questions.
   `tracks`: checkpoint gates light up and flash, and the track editor drags, adds and removes points, hides and resets
   (saving to a temp file, never to `data/custom_tracks.json`).
   `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.

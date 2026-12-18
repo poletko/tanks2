@@ -14,7 +14,7 @@ import { PowerUps, POWERUPS } from './powerups.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { Bank } from './bank.js';
 import { Quiz } from './quiz.js';
-import { Weapons } from './weapons.js';
+import { Weapons, HIGH_CLEAR } from './weapons.js';
 import { iconTexture } from './icons.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
 import { Castle, CASTLE_VIEW } from './castle.js';
@@ -515,7 +515,8 @@ export class Game {
   }
 
   // castle defence: M opens the left keyboard player's questions and shop, L the right one's (either, if there is only
-  // one); while a panel is open digits and Enter answer in it. Returns true when the key was for a panel
+  // one); while a panel is open digits and Enter answer in it, and in its shop a digit buys and Enter asks another
+  // question. Returns true when the key was for a panel
   castleKey(e) {
     const kb = this.players.filter(p => ['kb1', 'kb2'].includes(this.pad(p)?.kind));
     if (e.code === 'KeyM' || e.code === 'KeyL') {
@@ -525,9 +526,12 @@ export class Game {
     }
     const open = kb.find(p => p.desk), padOf = p => this.livePad(p), digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
     if (!open) return false;
-    if (digit) open.desk.typeDigit(+digit[2], padOf);
+    const slot = open.desk.slots[0];
+    if (digit) { if (!e.repeat && !open.desk.shopKey(slot, +digit[2])) open.desk.typeDigit(+digit[2], padOf); }
     else if (e.code === 'Backspace') open.desk.backspace(padOf);
-    else if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat) open.desk.submitKeyboard(padOf); }
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      if (!e.repeat && !open.desk.shopKey(slot, null)) open.desk.submitKeyboard(padOf);
+    }
     else if (e.code === 'Escape') open.desk = null;
     else return false;
     e.preventDefault();
@@ -896,7 +900,9 @@ export class Game {
       if (t && t.alive && t.sinking) this.sink(t, dt);
     }
     for (const t of tanks) {
-      const pad = t.player.desk ? null : this.pad(t.player);   // their questions are open: the tank stands
+      // their castle defence panel open: a controller drives with the left stick and fires with RT / RB, as the D-pad
+      // and A work the panel (castle.js updateDesks); a keyboard player answers with digits and Enter (castleKey)
+      const pad = this.pad(t.player), desk = !!t.player.desk && pad?.kind === 'pad', fire = desk ? 'shoot' : 'fire';
       const field = this.mode === 'castle' ? this.castle.fieldFor(t) : this.map.tank;
       const boost = 1 + (CATCHUP - 1) * t.player.boost;   // 1 to CATCHUP
       t.cooldown -= dt;
@@ -916,7 +922,7 @@ export class Game {
       }
       t.speedNow = 0;
       if (!pad) continue;
-      const [mx, my] = held || t.carried ? [0, 0] : pad.move;   // carried: in a bad Santa's hands (coop.js)
+      const [mx, my] = held || t.carried ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js)
       if (mx || my) {
         const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
         t.angle = approachAngle(t.angle, target, TURN_SPEED * boost * dt);
@@ -958,12 +964,12 @@ export class Game {
       }
       if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
       else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
-      if (!held && !t.sinking && pad.held.has('fire') && t.cooldown <= 0) {
+      if (!held && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
         if (t.ammo > 0) this.fire(t, boost);
         else if (!t.clicked) sound.wall();   // empty
         t.clicked = true;
       }
-      if (!pad.held.has('fire')) t.clicked = false;
+      if (!pad.held.has(fire)) t.clicked = false;
       if (!t.sinking) this.weapons.control(t, pad, held);
     }
     if (this.mode === 'race' && this.race.state === 'racing') {
@@ -1044,7 +1050,7 @@ export class Game {
       mesh.renderOrder = L.bullet;
       this.scene.add(mesh);
       this.bullets.push({ x, y, vx: c * BULLET_SPEED, vy: s * BULLET_SPEED, life: BULLET_LIFE,
-                          bounces: BULLET_BOUNCES, owner: t, bounced: false, mesh });
+                          bounces: BULLET_BOUNCES, owner: t, bounced: false, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
     }
     this.burst(x, y, 4, t.player.color, 6, 0.15, 1.2);
     sound.shot();
@@ -1060,7 +1066,8 @@ export class Game {
       for (let k = 0; k < steps && !b.dead; k++) {
         b.x += b.vx * dt / steps;
         b.y += b.vy * dt / steps;
-        if (this.map.shot.at(b.x, b.y) < BULLET_R) {
+        if (b.over > 0) b.over -= BULLET_SPEED * dt / steps;   // still over the low roofs and walls below the castle
+        else if (this.map.shot.at(b.x, b.y) < BULLET_R) {
           if (b.bounces-- > 0) {
             const [nx, ny] = this.map.shot.normal(b.x, b.y);
             const dot = b.vx * nx + b.vy * ny;

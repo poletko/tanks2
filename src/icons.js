@@ -146,6 +146,102 @@ const DRAW = {
     g.fillRect(27, 16, 10, 32);
     g.fillRect(16, 27, 32, 10);
   },
+  top(g) {   // a gun on a tripod behind sandbags
+    g.fillStyle = '#b9a172';
+    for (const x of [14, 26, 38, 50]) {
+      g.beginPath();
+      g.ellipse(x, 48, 7, 5, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = '#33372c';
+    g.lineWidth = 3;
+    path(g, [[22, 46], [32, 30], [42, 46]], false);
+    g.stroke();
+    g.fillStyle = '#5f6b3a';
+    g.fillRect(20, 22, 22, 12);
+    g.fillStyle = '#8c939b';
+    g.fillRect(40, 24, 18, 3);
+    g.fillRect(40, 29, 18, 3);
+    g.fillStyle = '#ffd36a';
+    g.beginPath();
+    g.arc(59, 28, 3.5, 0, Math.PI * 2);
+    g.fill();
+  },
+  ledmina(g) {   // a pale blue mine with a snowflake
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      g.fillStyle = '#5d7d96';
+      g.beginPath();
+      g.arc(32 + Math.cos(a) * 19, 32 + Math.sin(a) * 19, 4.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#b9e2f7';
+    g.beginPath();
+    g.arc(32, 32, 17, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#2d5d80';
+    g.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI / 3;
+      g.beginPath();
+      g.moveTo(32 - Math.cos(a) * 11, 32 - Math.sin(a) * 11);
+      g.lineTo(32 + Math.cos(a) * 11, 32 + Math.sin(a) * 11);
+      g.stroke();
+    }
+  },
+  past(g) {   // open jaws full of teeth
+    g.strokeStyle = '#8a8682';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(32, 32, 20, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#e8e5de';
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      path(g, [[32 + c * 18 - s * 3, 32 + s * 18 + c * 3], [32 + c * 10, 32 + s * 10], [32 + c * 18 + s * 3, 32 + s * 18 - c * 3]]);
+      g.fill();
+    }
+    g.fillStyle = '#5a5652';
+    g.fillRect(8, 30, 48, 4);
+    g.beginPath();
+    g.arc(32, 32, 5, 0, Math.PI * 2);
+    g.fill();
+  },
+  jama(g) {   // a dark hole with an earth rim
+    g.fillStyle = '#7d6040';
+    g.beginPath();
+    g.ellipse(32, 34, 26, 18, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#0c0907';
+    g.beginPath();
+    g.ellipse(32, 35, 19, 12, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#4fbf4f';   // a zombie's hand going down
+    g.fillRect(29, 20, 6, 14);
+    g.fillRect(26, 16, 3, 7);
+    g.fillRect(30, 14, 3, 7);
+    g.fillRect(34, 16, 3, 7);
+  },
+  zica(g) {   // posts and barbed wire
+    g.fillStyle = '#6b5134';
+    for (const x of [10, 32, 54]) g.fillRect(x - 3, 16, 6, 34);
+    g.strokeStyle = '#c4c9ce';
+    g.lineWidth = 2;
+    for (const y of [24, 40]) {
+      g.beginPath();
+      g.moveTo(6, y);
+      g.lineTo(58, y);
+      g.stroke();
+      for (let x = 16; x < 56; x += 11) {
+        g.beginPath();
+        g.moveTo(x - 3, y - 4);
+        g.lineTo(x + 3, y + 4);
+        g.moveTo(x + 3, y - 4);
+        g.lineTo(x - 3, y + 4);
+        g.stroke();
+      }
+    }
+  },
 };
 
 // the icon on a dark round badge, so it reads on any ground
