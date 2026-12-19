@@ -368,7 +368,7 @@ export class AlienRig extends Rig {
 // A tall undead hermit: a long, dirty white gown, a white tunic slung over one shoulder (the other bare, grey-green),
 // a rope belt, long grey-brown hair down its back, a beard down its chest, arms held out ahead, and red eyes that
 // glow (own meshes, not baked) and blaze up as it charges its laser. Origin: between the feet.
-const HERMIT_SCALE = 1.8;      // big, so it reads from above next to the zombies
+const HERMIT_SCALE = 2.6;      // big, so it reads from above next to the zombies
 const GOWN = new THREE.CylinderGeometry(0.26, 0.44, 1, 14).rotateX(Math.PI / 2).translate(0, 0, 0.5);   // z 0..1
 const HEAD = [0.05, 0, 1.92];   // where the head turns, unscaled
 
@@ -467,7 +467,7 @@ export class HermitRig extends Rig {
 // A big, angry Santa: red suit with white fur trim, a black belt with a gold buckle round a huge belly, black boots
 // and gloves, a white beard, scowling brows, a red hat flopping back and a lumpy sack on his back. His arms go from
 // reaching ahead (0) up over his head (1) and back behind it (1.3) to throw.
-const SANTA_SCALE = 1.7;
+const SANTA_SCALE = 2.5;
 const SHOULDER = [0.05, 0.5, 1.55], ARM = 0.8;   // unscaled; ARM: shoulder to the middle of the glove
 
 export class SantaRig extends Rig {
@@ -575,7 +575,7 @@ export class SuitRig extends Rig {
       part(boot, BALL, black, [0.12, 0, -0.06], [0.2, 0.13, 0.07]);
       part(boot, BALL, fur, [0, 0, 0.13], [0.16, 0.16, 0.05]);
     }
-    const hat = pivot(r, 0.95, -0.15, 0.15);                          // the hat beside it
+    const hat = pivot(r, 0.95, -0.15, 0.2);                           // the hat beside it
     hat.rotation.set(0, Math.PI / 2, 0.6);
     part(hat, BALL, fur, [0, 0, 0], [0.2, 0.2, 0.07]);
     part(hat, CONE, red, [0, 0, 0], [0.19, 0.19, 0.5]);

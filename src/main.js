@@ -1,4 +1,4 @@
-import { Game, PLAYER_COLORS } from './game.js';
+import { Game, PLAYER_COLORS, AMMO_MAX } from './game.js';
 import { formatTime } from './race.js';
 import { QuizView } from './quiz.js';
 import { ITEMS } from './bank.js';
@@ -81,7 +81,7 @@ class Hud {
         : p.out ? 'izpadel' : `${Math.ceil(Math.max(0, p.respawn))} s`;
       const [r, g, b] = p.color;
       // shells left, and the one coming back filling up
-      const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(5 - t.ammo)}</span>` : '';
+      const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(AMMO_MAX - t.ammo)}</span>` : '';
       // coins, and the selected special item with how many are left
       const key = game.weapons.selected(p), n = key ? game.weapons.count(p, key) : 0;
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +

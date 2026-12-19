@@ -26,6 +26,17 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
+// A controller without the standard layout (g.mapping !== 'standard', e.g. a Shanwan PS3 clone) may report its D-pad
+// as axes instead of buttons 12-15: either one hat axis (-1 up, then clockwise in steps of 2/7, 9/7 at rest), or the
+// last two axes giving -1, 0 or 1 each. Each pad learns which from what it sees: a hat at rest, or a pair that only
+// ever reads whole numbers (a trigger read part way rules its axis out).
+const HAT_REST = 9 / 7;
+function hatDirs(v) {
+  if (Math.abs(v) > 1.05) return [0, 0];
+  const k = Math.round((v + 1) * 3.5) % 8;   // 0 up, 1 up-right, 2 right ... 7 up-left
+  return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][k];
+}
+
 function deadzone(x, y) {
   const m = Math.hypot(x, y);
   if (m < DEADZONE) return [0, 0];
@@ -47,6 +58,24 @@ export class Pad {
     this.held = new Set();
     this.pressed = new Set();
     this.connected = true;
+    this.hat = -1;        // a non-standard controller's hat axis, once seen at rest
+    this.pairBad = false; // its last two axes aren't a D-pad after all
+    this.pairSeen = false;
+  }
+
+  // a non-standard controller's D-pad from its axes: [x, y], each -1, 0 or 1
+  axisDpad(g) {
+    const n = g.axes.length;
+    for (let i = 4; i < n && this.hat < 0; i++) if (Math.abs(g.axes[i] - HAT_REST) < 0.01) this.hat = i;
+    if (this.hat >= 0) return hatDirs(g.axes[this.hat]);
+    if (n < 6 || this.pairBad) return [0, 0];
+    const x = g.axes[n - 2], y = g.axes[n - 1], whole = v => Math.abs(v - Math.round(v)) < 0.01;
+    if (!whole(x) || !whole(y)) {
+      this.pairBad = true;
+      return [0, 0];
+    }
+    if (x === 0 && y === 0) this.pairSeen = true;   // at rest at some point: not a trigger held down
+    return this.pairSeen ? [Math.round(x), Math.round(y)] : [0, 0];
   }
 
   poll(gamepads) {
@@ -66,11 +95,12 @@ export class Pad {
       const ax = i => g.axes[i] || 0;
       mx = ax(0); my = ax(1);
       this.stick = deadzone(mx, my);
-      const dx = b(15) - b(14), dy = b(13) - b(12);
-      if (b(12)) held.add('dup');
-      if (b(13)) held.add('ddown');
-      if (b(14)) held.add('dleft');
-      if (b(15)) held.add('dright');
+      let dx = b(15) - b(14), dy = b(13) - b(12);
+      if (g.mapping !== 'standard' && !dx && !dy) [dx, dy] = this.axisDpad(g);
+      if (dy < 0) held.add('dup');
+      if (dy > 0) held.add('ddown');
+      if (dx < 0) held.add('dleft');
+      if (dx > 0) held.add('dright');
       if (b(7) || b(5)) held.add('shoot');
       if (dx || dy) { mx = dx; my = dy; }
       const rx = ax(2), ry = ax(3);

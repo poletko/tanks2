@@ -50,7 +50,7 @@ const HELP = {
   castleOnly: 'samo v načinu Grad',
   sections: [
     ['Hiter začetek', [
-      ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev.'],
+      ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev. V Dirki, Zombijih in Gradu se igralci pridružijo, izstopijo in zamenjajo ime samo v čakalnici, ne med igro.'],
       ['2. Izberi način', 'Y na kontrolerju, Tab ali klik na ime načina levo zgoraj.'],
       ['3. Začni', 'Bitka teče takoj. Dirko in zombije začne (in prekine) Start ali Enter.'],
     ]],
@@ -58,19 +58,19 @@ const HELP = {
       ['⚔️ Bitka', 'Vsak proti vsakemu. Tank uničijo 3 zadetki; po 3 sekundah se vrne. Uničen nasprotnik prinese točko.'],
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo.'],
       ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Kdor izpade, čaka do konca igre.'],
-      ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top pa postaviš kar na obzidje. V trgovini (Back) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica: ostanejo od vala do vala, dokler se ne porabijo. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
+      ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top in stolpe pa postaviš kar na obzidje. V trgovini (Back) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica, pa stolpi, ki sami ves čas branijo grad: tesla, ognjeni, minometni in ledeni. Ostanejo od vala do vala, dokler se ne porabijo, pošasti pa top in stolpe napadajo in jih lahko porušijo. Napadeni del obzidja zažari rdeče, pošast za obzidjem pa se vidi kot rdeč obris. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
     ]],
     ['Kontroler', [
       ['Leva palica', 'vožnja'],
       ['Desna palica', 'obračanje cevi'],
       ['RT, RB ali A', 'strel'],
-      ['X ali LT', 'kupljeno orožje (v čakalnici dirke: drugo ime)'],
+      ['X ali LT', 'kupljeno orožje (v čakalnici: drugo ime)'],
       ['LB', 'naslednje orožje'],
-      ['LB / RB', 'druga proga ali pot (pred začetkom)'],
+      ['LB / RB', 'v čakalnici: druga proga ali pot'],
       ['Y', 'drug način igre'],
       ['Start', 'začni ali prekini'],
       ['Back', 'vprašanja in trgovina (v načinu Grad samo zate, ob robu zaslona: tank med tem vozi z levo palico in strelja z RT, trgovino upravljaš z D-križem in A, B zapre)'],
-      ['B', 'izstop'],
+      ['B', 'izstop (v Dirki, Zombijih in Gradu samo v čakalnici)'],
     ]],
     ['Tipkovnica', [
       ['Vožnja', 'levi igralec W A S D · desni igralec puščice'],
@@ -79,7 +79,7 @@ const HELP = {
       ['Orožje', 'levi F · desni /'],
       ['Naslednje orožje', 'levi R · desni desni Shift'],
       ['Izstop', 'levi X · desni Delete'],
-      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · M trgovina (Grad: M levi, L desni igralec) · H navodila'],
+      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · M ali L trgovina (Grad: M levi, L desni igralec) · H navodila'],
     ]],
     ['Pošasti (Zombiji in Grad)', [
       ['Zombi', '2 zadetka. Grize od blizu.'],
@@ -112,7 +112,7 @@ const HELP = {
   castleOnly: 'Castle mode only',
   sections: [
     ['Quick start', [
-      ['1. Join', 'A on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players.'],
+      ['1. Join', 'A on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players. In Race, Zombies and Castle players join, leave and change names in the lobby only, not during a game.'],
       ['2. Pick a mode', 'Y on a controller, Tab, or click the mode\'s name at the top left.'],
       ['3. Start', 'A battle is always on. Start or Enter starts (and stops) a race or the zombies.'],
     ]],
@@ -120,19 +120,19 @@ const HELP = {
       ['⚔️ Battle', 'Everyone for themselves. 3 hits destroy a tank; it is back after 3 seconds. A destroyed opponent is a point.'],
       ['🏁 Race', 'Three laps through the marked gates. Whoever is behind is faster. A destroyed or sunk tank comes back on the track.'],
       ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city; the screen edge can crush whoever falls behind against a wall. Whoever is out waits until the game ends.'],
-      ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire: they stay from wave to wave until used up. The game ends when all the walls have fallen or every tank is destroyed.'],
+      ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun or tower is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire, and towers that defend the castle by themselves all the time: tesla, fire, mortar and frost. They stay from wave to wave until used up, but monsters attack the gun and the towers and can wreck them. A stretch of wall under attack glows red, and a monster behind the walls shows as a red outline. The game ends when all the walls have fallen or every tank is destroyed.'],
     ]],
     ['Controller', [
       ['Left stick', 'drive'],
       ['Right stick', 'turn the turret'],
       ['RT, RB or A', 'fire'],
-      ['X or LT', 'bought weapon (in the race lobby: another name)'],
+      ['X or LT', 'bought weapon (in a lobby: another name)'],
       ['LB', 'next weapon'],
-      ['LB / RB', 'another track or route (before the start)'],
+      ['LB / RB', 'in a lobby: another track or route'],
       ['Y', 'another game mode'],
       ['Start', 'start or stop'],
       ['Back', 'questions and shop (in Castle mode just yours, at the screen edge: the tank drives on with the left stick and fires with RT, the D-pad and A work the shop, B closes it)'],
-      ['B', 'leave'],
+      ['B', 'leave (in Race, Zombies and Castle in the lobby only)'],
     ]],
     ['Keyboard', [
       ['Drive', 'left player W A S D · right player arrows'],
@@ -141,7 +141,7 @@ const HELP = {
       ['Weapon', 'left F · right /'],
       ['Next weapon', 'left R · right Right Shift'],
       ['Leave', 'left X · right Delete'],
-      ['Shared', 'Tab mode · Enter start or stop · 1–0 track · M shop (Castle: M left, L right player) · H instructions'],
+      ['Shared', 'Tab mode · Enter start or stop · 1–0 track · M or L shop (Castle: M left, L right player) · H instructions'],
     ]],
     ['Monsters (Zombies and Castle)', [
       ['Zombie', '2 hits. Bites up close.'],

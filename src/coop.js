@@ -44,12 +44,12 @@ const WORM_SOFT = 2;              // out of the ground, hits hurt it this many t
 const SPIDER_R = 2.6, SPIDER_HP = 14, SPIDER_SPEED = 7, SPIDER_BITE = 1.3, SPIDER_DAMAGE = 2;
 const ALIEN_R = 2.8, ALIEN_HP = 12, ALIEN_SPEED = 6.5, ALIEN_HOVER = 4.2;   // it floats this high over whatever is under it
 const ALIEN_REACH = 10, ALIEN_HOLD = 6, ALIEN_PULL = 3;   // grabs a tank this close, reels it in to HOLD at PULL m/s
-const HERMIT_R = 1.0, HERMIT_HP = 6, HERMIT_SPEED = 3.8, HERMIT_KEEP = 16;   // it stops this far from a tank it can see
+const HERMIT_R = 1.4, HERMIT_HP = 6, HERMIT_SPEED = 3.8, HERMIT_KEEP = 16;   // it stops this far from a tank it can see
 const HERMIT_RANGE = 38, HERMIT_EVERY = 2.8, HERMIT_CHARGE = 0.6, HERMIT_DAMAGE = 1;
 const HERMIT_LAG = 2;             // seconds: it fires at where the tank was this long ago
 const BEAM_FADE = 0.35;
 const BEAM = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);   // along y, centred
-const SANTA_R = 1.5, SANTA_HP = 10, SANTA_SPEED = 7.5, SANTA_LIFT = 0.9, SANTA_WIND = 0.45;   // seconds lifting, winding up
+const SANTA_R = 2.1, SANTA_HP = 10, SANTA_SPEED = 7.5, SANTA_LIFT = 0.9, SANTA_WIND = 0.45;   // seconds lifting, winding up
 const SANTA_REACH = 32, SANTA_FLY = 24, SANTA_DAMAGE = 2, SANTA_WALL = 3, SANTA_LET = 3, SANTA_COOL = 3;   // WALL: hits to the house
 const ALIEN_GRAB = 5, ALIEN_SQUEEZE = 1.3, ALIEN_DAMAGE = 1, ALIEN_LET = 3, ALIEN_COOL = 3;   // LET: hits that free the tank
 
@@ -492,7 +492,7 @@ export class Coop {
   // a monster's meshes off the scene
   drop(z) {
     const scene = this.game.scene;
-    for (const k of ['mesh', 'shadow', 'glow', 'mark', 'crown']) if (z[k]) scene.remove(z[k]);
+    for (const k of ['mesh', 'shadow', 'glow', 'mark', 'crown', 'ghost']) if (z[k]) scene.remove(z[k]);
     if (z.kind === 'santa') this.dropTank(z);   // gone (shot, left behind): what he held falls
     if (z.rig) z.rig.remove();
   }
@@ -608,8 +608,8 @@ export class Coop {
     return [target, best];
   }
 
-  biteTarget(z, target) {
-    this.game.hitTank(target, null, 1);
+  biteTarget(z, target, n = 1) {
+    this.game.hitTank(target, null, n);
   }
 
   // a dinosaur ran into a wall at (x, y)
@@ -849,7 +849,8 @@ export class Coop {
       z.y = ny;
     } else if (z.bite <= 0) {
       z.bite = SPIDER_BITE;
-      g.hitTank(target, null, SPIDER_DAMAGE);
+      if (target.tower) this.biteTarget(z, target, SPIDER_DAMAGE);   // castle defence's towers (traps.js)
+      else g.hitTank(target, null, SPIDER_DAMAGE);
       sound.splat();
     }
     z.vx = (z.x - ox) / Math.max(dt, 1e-3);
@@ -1183,9 +1184,9 @@ export class Coop {
       const c = Math.cos(z.angle), s = Math.sin(z.angle);   // just ahead of the face, small until it charges
       z.glow.position.set(z.eye[0] + c * 0.15, z.eye[1] + s * 0.15, z.eye[2] + 0.4);
       z.glow.scale.setScalar(0.28 + 0.04 * Math.sin(this.clock * 5) + 1.4 * k);
-      z.shadow.position.set(z.x - 0.9, z.y + 1.7, Z.shadow);
-      z.shadow.rotation.z = Math.atan2(1.7, -0.9);
-      z.shadow.scale.set(5, 1.8, 1);
+      z.shadow.position.set(z.x - 1.3, z.y + 2.5, Z.shadow);
+      z.shadow.rotation.z = Math.atan2(2.5, -1.3);
+      z.shadow.scale.set(7.2, 2.6, 1);
       z.mark.visible = !!z.spot;
       if (z.spot) {
         z.mark.position.set(z.spot[0], z.spot[1], z.spot[2] + Z.scorch + 0.02);
@@ -1193,9 +1194,9 @@ export class Coop {
       }
     } else if (z.kind === 'santa') {
       z.hands = z.rig.update(z.x, z.y, z.angle, z.walk * 1.2, this.clock, z.arms, z.flash > 0);
-      z.shadow.position.set(z.x - 1.2, z.y + 2.4, Z.shadow);
-      z.shadow.rotation.z = Math.atan2(2.4, -1.2);
-      z.shadow.scale.set(7.5, 3.6, 1);
+      z.shadow.position.set(z.x - 1.75, z.y + 3.5, Z.shadow);
+      z.shadow.rotation.z = Math.atan2(3.5, -1.75);
+      z.shadow.scale.set(11, 5.3, 1);
     } else if (z.kind === 'alien') {
       z.rig.update(z.x, z.y, z.z, z.angle, this.clock, z.pulse, z.prey ? [z.prey.x, z.prey.y] : null, z.flash > 0);
       const lift = z.z - (z.ground || 0);   // its shadow, away from the sun and softer the higher it floats

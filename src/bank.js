@@ -20,6 +20,10 @@ export const ITEMS = {
   repair:  { label: 'POPRAVILO',    price: 3, count: 1, desc: 'polno zdravje' },
   // castle defence only (traps.js): shown in its shop, usable only there
   top:     { label: 'AVTOMATSKI TOP', price: 6, count: 1, desc: 'sam strelja na pošasti', castle: true },
+  strelovod: { label: 'TESLA STOLP', price: 9, count: 1, desc: 'strela skače po pošastih', castle: true },
+  ogenj:   { label: 'OGNJENI STOLP', price: 8, count: 1, desc: 'žge vse pošasti okoli', castle: true },
+  mozar:   { label: 'MINOMETNI STOLP', price: 10, count: 1, desc: 'granate na gruče pošasti', castle: true },
+  led:     { label: 'LEDENI STOLP', price: 7, count: 1, desc: 'upočasni in zebe pošasti', castle: true },
   ledmina: { label: 'LEDENA MINA',  price: 4, count: 2, desc: 'zamrzne pošasti okoli', castle: true },
   past:    { label: 'MEDVEDJA PAST', price: 3, count: 2, desc: 'ujame in drži pošast', castle: true },
   jama:    { label: 'JAMA',         price: 4, count: 1, desc: 'zombiji padejo vanjo', castle: true },

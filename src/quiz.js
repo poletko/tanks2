@@ -1,15 +1,18 @@
 // The break every 8 minutes of play (Game.checkQuiz), as in Tank Arena (../game): every player answers questions of their own.
 // QUIZ_SUBJECT picks what is asked: 'math' on two digit wheels (2nd grade: adding and subtracting within 30, and word
-// problems) or 'druzba', social studies from the 5th grade textbook (druzba.js) as a choice of three. A right answer earns
+// problems), 'druzba', social studies from the 5th grade textbook (druzba.js), or 'anglescina', 5th grade English asked in
+// Slovenian (anglescina.js); those two as a choice of three. A right answer earns
 // COINS_PER_ANSWER coins, every MISTAKES_PER_COIN wrong tries cost one. After QUIZ_QUESTIONS right answers the
 // shop below the question opens: buy items, answer another question for more coins, or finish.
 import { ITEMS, ITEM_KEYS, COINS_PER_ANSWER } from './bank.js';
 import { DRUZBA } from './druzba.js';
+import { ANGLESCINA } from './anglescina.js';
 import { iconURL } from './icons.js';
 
-export const QUIZ_SUBJECT = 'druzba';   // 'math' or 'druzba' (for now: back to 'math' later)
+export const QUIZ_SUBJECT = 'anglescina';   // 'math', 'druzba' or 'anglescina' (for now: back to 'math' later)
 const SUBJECT = {
   math: { title: 'MATEMATIČNI ODMOR', one: 'Račun', extraHead: 'Dodatni račun', more: 'ŠE EN RAČUN', shopNote: 'pravilnih računih', extra: 'še en račun' },
+  anglescina: { title: 'ODMOR ZA ANGLEŠČINO', one: 'Vprašanje', extraHead: 'Dodatno vprašanje', more: 'ŠE ENO VPRAŠANJE', shopNote: 'pravilnih odgovorih', extra: 'še eno vprašanje' },
   druzba: { title: 'ODMOR ZA DRUŽBO', one: 'Vprašanje', extraHead: 'Dodatno vprašanje', more: 'ŠE ENO VPRAŠANJE', shopNote: 'pravilnih odgovorih', extra: 'še eno vprašanje' },
 }[QUIZ_SUBJECT];
 
@@ -85,9 +88,12 @@ const shuffle = a => {
   return a;
 };
 
+// the choice questions asked (the social studies ones while the subject is math, for the browser test)
+export const CHOICES = QUIZ_SUBJECT === 'anglescina' ? ANGLESCINA : DRUZBA;
+
 // a choice question: { text, options, answer: index of the right option, unit }
 export function makeChoice() {
-  if (!deck.length) deck = shuffle([...DRUZBA]);
+  if (!deck.length) deck = shuffle([...CHOICES]);
   const [text, right, ...wrong] = deck.pop(), options = shuffle([right, ...wrong]);
   return { text, options, answer: options.indexOf(right), unit: '' };
 }

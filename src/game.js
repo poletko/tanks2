@@ -33,8 +33,8 @@ const BULLET_R = 0.4;
 const BULLET_LIFE = 4.0;
 const BULLET_BOUNCES = 1;
 const FIRE_COOLDOWN = 0.35;
-const AMMO_MAX = 5;           // shells a tank carries
-const AMMO_TIME = 3.0;        // seconds to get one back
+export const AMMO_MAX = 10;   // shells a tank carries
+const AMMO_TIME = 1.5;        // seconds to get one back
 // Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
 // truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
 // metres behind. That keeps the pack together.
@@ -355,7 +355,7 @@ export class Game {
     return -1;
   }
 
-  // in the race lobby the special button switches to the next free name (and colour)
+  // in a lobby (inLobby) the special button switches to the next free name (and colour)
   rename(p) {
     const slot = this.freeSlot(p.padId, p.slot);
     if (slot < 0) return;
@@ -363,7 +363,9 @@ export class Game {
     p.item = null;
     this.bank.setPadName(p.padId, p.name);
     const t = p.tank;
-    if (t) {
+    if (this.mode === 'castle') {   // a tank of the new colour where the players start
+      this.castle.place(p, this.players.indexOf(p));
+    } else if (t) {
       t.remove(this.scene);
       p.tank = new Tank(this, p, t.x, t.y, t.angle, t.maxHp);
     }
@@ -502,14 +504,14 @@ export class Game {
     if (e.code === 'Tab') {
       e.preventDefault();
       this.nextMode();   // not while a race or co-op game is on
-    } else if (e.code === 'KeyM' && this.mode === 'battle') {
+    } else if ((e.code === 'KeyM' || e.code === 'KeyL') && this.mode === 'battle') {   // as in castle defence: M or L
       this.openShop();
     } else if (this.mode !== 'battle') {
       const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
       if (digit) this.selectTrack((+digit[2] + 9) % 10);
       else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
       else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
-      else if (e.code === 'KeyM') this.openShop();
+      else if (e.code === 'KeyM' || e.code === 'KeyL') this.openShop();
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.startOrAbort();   // the keyboard's Start
     }
   }
@@ -548,6 +550,15 @@ export class Game {
     if (pr.has('rb')) this.selectTrack(this.race.index + 1);
     if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') this.startOrAbort();   // keyboards: Enter in onKey
     if (pr.has('back')) this.openShop(pad);   // between games only (shopAllowed)
+  }
+
+  // between games of a race, co-op or castle defence: the same in each, players come, go and change names (X / LT,
+  // F, /) and LB / RB pick the track; the special button and LB do nothing else then (Weapons.control)
+  inLobby() {
+    if (this.mode === 'race') return this.race.state === 'lobby' || this.race.state === 'done';
+    if (this.mode === 'coop') return this.coop.state !== 'play';
+    if (this.mode === 'castle') return !this.castle.playing;
+    return false;
   }
 
   // a race (countdown included) or co-op game going on: only Start (Enter) stops it
@@ -794,11 +805,13 @@ export class Game {
   handleJoins() {
     // a controller press doesn't count as a user gesture for audio in most browsers, but try anyway
     if (!sound.ready() && [...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.size)) sound.unlock();
-    const lobby = this.mode === 'race' && (this.race.state === 'lobby' || this.race.state === 'done');
+    // players come, go and change names in a lobby only (battle has none: there they come and go any time)
+    const lobby = this.inLobby(), free = lobby || this.mode === 'battle';
     for (const pad of this.input.pads.values()) {
       const p = this.players.find(q => q.padId === pad.id);
       if (p && (p.desk || p.deskTime === this.time) && !pad.pressed.has('back')) continue;   // busy with their questions (castle.js)
       this.handleMenu(pad);
+      if (!free) continue;
       if (!p && pad.pressed.has('a')) this.join(pad.id);
       else if (p && pad.pressed.has('b')) this.leave(p);
       else if (p && lobby && pad.pressed.has('special')) this.rename(p);

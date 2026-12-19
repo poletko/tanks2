@@ -37,7 +37,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/quiz.js`: the math break every `QUIZ_INTERVAL` (480 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
   `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, then the shop. While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
-  `QUIZ_SUBJECT` ('druzba' for now, the user asked for it temporarily; 'math' to go back) switches to social studies
+  `QUIZ_SUBJECT` ('anglescina' for now, the user asked for it temporarily; 'math' to go back) switches to English (`src/anglescina.js`, 5th grade, asked in Slovenian) or social studies
   from `src/druzba.js` (5th grade textbook, pages 10-37): `makeChoice` deals from a shuffled deck shared by all players,
   three options, up/down or keys 1-3, two tries; wrongly tried options are struck through and skipped.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
@@ -71,7 +71,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `c.traps` (`src/traps.js`, `Traps`): what the castle's own shop sells (`ITEMS` with `castle: true`, `CASTLE_SHOP` in
   quiz.js; `Weapons.owned` hides them in other modes): automatic gun, ice mine, bear trap, pit, barbed wire, laid with
   the special button (`Traps.place`) and kept from wave to wave. A monster held or frozen has `z.stop` (seconds), and
-  `Coop.updateZombies` skips it meanwhile.
+  `Coop.updateZombies` skips it meanwhile. Towers (`TOWER_KEYS`: the gun, tesla, fire, mortar and frost towers) work
+  as long as they stand; monsters within `TOWER_LURE` go for them (`Castle.quarry`), hit them (`Traps.hurt`, `TOWER_BLOW`)
+  and blasts wreck them (`Traps.blast`). A stretch of wall that is hit glows red (`alarm`, `updateAlarm`); a monster hidden
+  by the castle shows as a red outline drawn with `GreaterDepth` at `GHOST_Z` (`updateGhosts`). Waves from the 3rd bring
+  hermits, from the 5th bad Santas too.
 - `src/monsters.js`: the other monsters' looks: 3D bunny, sheep, dinosaur and worm (`BunnyRig`, `SheepRig`, `DinoRig`, `WormRig`), the worms' `Trail`, the spider's canvas texture, the alien octopus (`AlienRig`: tentacle chains, a bead arm along a curve to the tank it grabs), the hermit (`HermitRig`, glowing eyes unbaked) and bad Santa (`SantaRig`, returns his hands), the spider's legs (`SpiderRig`: 3D bones, feet
   stepping onto the ground or a roof, `Coop.groundAt`) and the blood fountain (`Gore`: drops with height and gravity).
   `SuitRig`: the suit a bad Santa leaves.
@@ -84,7 +88,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `collision.png`, so refetching OSM keeps them.
 - `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks`.
 - `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
-  include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus.
+  include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus. A controller without the standard
+  layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`).
+- Players join (A), leave (B) and change names (special: `Game.rename`) only in a lobby (`Game.inLobby`: race lobby/done,
+  co-op and castle defence between games); battle has no lobby, players come and go any time there (no renaming). In a
+  lobby LB/RB pick the track and `Weapons.control` does nothing.
 - `src/rig.js`: 3D models made of simple parts (`Rig`): their own light from the map's sun (`SUN`), and `bake`, which
   merges parts that don't move into one mesh, shared per kind. `src/tankmodel.js`: the 3D tank (`TankModel`), also the
   wreck, squashed so tanks drive over it.

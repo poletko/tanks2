@@ -348,16 +348,28 @@ async def shop(args, base, cdp_port):
       return { bad: bad.slice(0, 3), longest }; })""")
     print(f"quiz: 5000 questions, longest {r['longest']} characters, bad {r['bad']}")
     assert not r['bad'], r
-    # the social studies deck: every question once per round, three different options, the right one among them
-    r = await page.eval("""Promise.all([import('./src/quiz.js'), import('./src/druzba.js')]).then(([m, d]) => {
-      const n = d.DRUZBA.length, seen = new Set(), bad = [];
+    # the choice deck (social studies or English): every question once per round, three different options, the right one among them
+    r = await page.eval("""import('./src/quiz.js').then(m => { const d = m.CHOICES;
+      const n = d.length, seen = new Set(), bad = [];
       for (let i = 0; i < n; i++) { const q = m.makeChoice(); seen.add(q.text);
         if (q.options.length !== 3 || new Set(q.options).size !== 3 || !(q.answer >= 0) ||
-            q.options[q.answer] !== d.DRUZBA.find(e => e[0] === q.text)[1]) bad.push(q); }
+            q.options[q.answer] !== d.find(e => e[0] === q.text)[1]) bad.push(q); }
       return { n, seen: seen.size, bad: bad.slice(0, 3), subject: m.QUIZ_SUBJECT }; })""")
-    print(f"quiz: {r['n']} social studies questions, {r['seen']} different in one round, bad {r['bad']}; asking {r['subject']}")
+    print(f"quiz: {r['n']} choice questions, {r['seen']} different in one round, bad {r['bad']}; asking {r['subject']}")
     assert r['seen'] == r['n'] and not r['bad'], r
-    choice = r['subject'] == 'druzba'
+    choice = r['subject'] != 'math'
+    # a controller without the standard layout (a Shanwan PS3 clone): its D-pad as a hat axis, or as the last two axes
+    r = await page.eval("""import('./src/input.js').then(({ Pad }) => {
+      const run = (frames) => { const p = new Pad('x', 'pad', 0, 'SHANWAN PS3 GamePad'), out = [];
+        for (const axes of frames) { p.poll([{ connected: true, mapping: '', buttons: [], axes }]); out.push([...p.held].filter(h => ['dup', 'ddown', 'dleft', 'dright'].includes(h)).join()); }
+        return out; };
+      const rest = 9 / 7, hat = [[0, 0, 0, 0, 0, 0, 0, 0, 0, rest], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1 / 7],
+                                 [0, 0, 0, 0, 0, 0, 0, 0, 0, 5 / 7], [0, 0, 0, 0, 0, 0, 0, 0, 0, rest]];
+      const pair = [[0, 0, -1, 0, 0, -1, 0, 0], [0, 0, -1, 0, 0, -1, 0, 1], [0, 0, -1, 0, 0, -1, 1, 0]];
+      const trig = [[0, 0, 0, 0, 0.4, 0], [0, 0, 0, 0, 0, 1]];   // a trigger part way: not a D-pad
+      return { hat: run(hat), pair: run(pair), trig: run(trig) }; })""")
+    print(f"non-standard controller D-pad: {r}")
+    assert r['hat'] == ['', 'dup', 'ddown', 'dleft', ''] and r['pair'] == ['', 'ddown', 'dright'] and r['trig'] == ['', ''], r
 
     # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
     await tap(page, 'Space', ' ', 32)
@@ -666,7 +678,7 @@ async def castle(args, base, cdp_port):
       return out; })()""")
     print(f"castle: {r}")
     assert r['wave'][0] == 'wave' and r['shot'] and r['after'][:2] == ['prepare', 2] and r['after'][4] > 45, r
-    assert r['end'][0] == 'over' and r['end'][1] == 0 and r['end'][3] == ['bunny', 'dino', 'spider', 'zombie'], r
+    assert r['end'][0] == 'over' and r['end'][1] == 0 and r['end'][3] == ['bunny', 'dino', 'hermit', 'santa', 'spider', 'zombie'], r
     assert r['end'][4] > 0 and r['end'][5] > 0 and all(r['end'][6]) and r['fallen'] == 'ruin', r
     assert r['again'][0] == 'prepare' and r['again'][1] == 1 and r['again'][2] == 'standing' and all(r['again'][3]), r
     assert r['dead'] == ['over', True] and r['battle'] == ['battle', [[3, 0]] * 3, True], r
@@ -751,9 +763,45 @@ async def castle(args, base, cdp_port):
     assert r['bear'][0] == 1 and r['bear'][1] and r['bear'][2], r
     assert r['ice'] == [2, True, False] and all(r['wire']) and all(r['top']) and r['cleared'] == 0, r
     assert all(r['overLow']), r
+    # towers: each fights a zombie or two; monsters go for a tower and wreck it; the wall under attack glows; a hidden
+    # monster has an outline
+    r = await page.eval("""(() => { const g = window.game, c = g.castle, st = window.__st, T = c.traps, W = g.weapons, out = {};
+      g.setMode('castle'); c.start(); st(0.1);
+      const p = g.players[0], t = p.tank, s = T.stats;
+      p.free = { strelovod: 1, ogenj: 1, mozar: 1, led: 1 };
+      const lay = key => { t.x = 600; t.y = 283; t.z = 0; t.angle = 0; W.use(t, key); return T.list[T.list.length - 1]; };
+      const still = z => { z.speed = 0; return z; }, park = () => { [t.x, t.y] = c.deck.pts[c.deck.lift + 6]; t.z = 8.4; };
+      c.startWave(); c.queue = []; c.spawnTimer = 1e9;
+      const clear = () => { c.zombies.forEach(z => { z.dead = true; }); st(0.05); T.clear(); };
+      let w = lay('strelovod'); park(); const zs = [still(c.addMonster('zombie', w.x - 3, w.y + 18)), still(c.addMonster('zombie', w.x - 6, w.y + 20))];
+      zs.forEach(z => { z.hp = 99; }); st(2); out.tesla = [w.key, s.zaps >= 2]; clear();
+      w = lay('ogenj'); park(); let z = still(c.addMonster('zombie', w.x - 1.3, w.y + 7.9)); z.hp = 99; st(1.5);
+      out.fire = [w.key, s.burns >= 2]; clear();
+      w = lay('mozar'); park(); z = still(c.addMonster('zombie', w.x - 3, w.y + 18)); st(4.5);
+      out.mortar = [w.key, s.lobs >= 1, z.dead]; clear();
+      w = lay('led'); park(); z = still(c.addMonster('zombie', w.x - 1.5, w.y + 9)); z.hp = 99; st(1.5);
+      out.frost = [w.key, z.slow > 0, s.chilled >= 1]; clear();
+      // a zombie walks up to the gun and bites it until it falls
+      p.free = { top: 1 }; w = lay('top'); park(); w.ammo = 0.5; w.cool = 1e9;
+      z = c.addMonster('zombie', w.x + 6, w.y); z.hp = 99; st(3);
+      out.bitten = [s.towerHits > 0, w.hp < w.maxHp, w.bar.visible];
+      w.hp = 1; st(2); out.wrecked = [s.wrecked, T.list.includes(w)]; clear();
+      // the wall glows where it is hit; a zombie has its outline
+      c.state = 'prepare'; c.startWave(); c.queue = []; c.spawnTimer = 1e9; c.hitWall(3, 1); st(0.05); out.alarm = [c.alarm[3].glows.length > 0, c.alarm[3].glows.every(m => m.visible), c.alarm[5].glows.some(m => m.visible)];
+      z = c.addMonster('zombie', 650, 330); const h = c.addMonster('hermit', 640, 330); st(0.1); out.ghost = [!!z.ghost, !!h.ghost];
+      st(3); out.alarmOff = c.alarm[3].glows.some(m => m.visible);
+      c.leave(); g.setMode('battle'); st(0.1);
+      return out; })()""")
+    print(f"castle towers: {r}")
+    assert r['tesla'] == ['strelovod', True] and r['fire'] == ['ogenj', True] and r['mortar'] == ['mozar', True, True], r
+    assert r['frost'] == ['led', True, True] and all(r['bitten']) and r['wrecked'] == [1, False], r
+    assert r['alarm'] == [True, True, False] and all(r['ghost']) and not r['alarmOff'], r
     if args.shots:
         await page.eval("""(() => { const g = window.game, c = g.castle, D = c.deck; g.setMode('castle'); c.start(); c.wave = 5; c.startWave();
           g.players.forEach((p, k) => { const i = 10 + k * 70; [p.tank.x, p.tank.y] = D.pts[i]; p.tank.z = 8.4; p.tank.turret = Math.atan2(D.out[i][1], D.out[i][0]); });
+          const t0 = g.players[0].tank; g.players[0].free = { strelovod: 1, ogenj: 1, mozar: 1, led: 1 };
+          [['strelovod', 600, 283], ['ogenj', 640, 345], ['mozar', 700, 225], ['led', 735, 290]].forEach(([k, x, y]) => {
+            const [sx, sy, sz] = [t0.x, t0.y, t0.z]; t0.x = x; t0.y = y; t0.z = 0; g.weapons.use(t0, k); [t0.x, t0.y, t0.z] = [sx, sy, sz]; });
           window.__st(12, i => { if (i % 40 === 0) g.players.forEach(p => { p.tank.hp = p.tank.ammo = 5; g.fire(p.tank); }); }); })()""")
         await asyncio.sleep(2)
         await page.shot(os.path.join(args.shots, 'castle_wave.png'))
@@ -764,8 +812,12 @@ async def castle(args, base, cdp_port):
     page = await open_page(cdp_port, base + '?castle=1&demo=1')
     await tap(page, 'Space', ' ', 32)
     await page.wait_for('window.game.players.length === 2')
+    await pad_press(page, [0])   # a controller joins too, in the lobby (not once the game is on)
+    await page.wait_for('window.game.players.length === 3')
     await page.press('Enter', 'Enter', 13)
     await page.wait_for("window.game.castle.state === 'prepare'")
+    await pad_press(page, [1])   # and can't leave during it
+    late = await page.eval('window.game.players.length')
     await page.press('KeyM', 'm', 77)
     await page.wait_for("!!document.querySelector('.desk')")
     t0 = await page.eval('[window.game.castle.timer, window.game.players[1].tank.x]')
@@ -796,12 +848,10 @@ async def castle(args, base, cdp_port):
     shut = await page.eval('[window.game.players.length, !!window.game.players[1].desk]')
     await page.wait_for("!!document.querySelector('.desk.tab')")   # closed: a small tab says how to open it
     # a controller: Back opens its panel, the D-pad moves in the shop and A buys while the left stick drives north
-    await pad_press(page, [0])
-    await page.wait_for('window.game.players.length === 3')
     await pad_press(page, [8])
     r2 = await page.eval("""(() => { const g = window.game, p = g.players[2]; if (!p.desk) return null;
-      p.desk.slots[0].mode = 'shop'; p.desk.slots[0].tile = 0; g.bank.earn(p.name, 8);
-      window.__c0 = [p.tank.x, p.tank.y, g.bank.count(p.name, 'ledmina')]; return true; })()""")
+      p.desk.slots[0].mode = 'shop'; p.desk.slots[0].tile = 0; g.bank.earn(p.name, 10);
+      window.__c0 = [p.tank.x, p.tank.y, g.bank.count(p.name, 'strelovod')]; return true; })()""")
     await page.eval("window.__pad = { axes: [0, -1, 0, 0], buttons: { 15: true } }")
     await step(page, 40)
     await page.eval("window.__pad = { axes: [0, -1, 0, 0], buttons: { 0: true } }")
@@ -809,11 +859,11 @@ async def castle(args, base, cdp_port):
     await page.eval("window.__pad = { axes: [0, 0, 0, 0], buttons: {} }")
     await step(page, 2)
     r2 = await page.eval("""(() => { const g = window.game, p = g.players[2], [x, y, n] = window.__c0;
-      return [!!p.desk, p.desk && p.desk.slots[0].tile, g.bank.count(p.name, 'ledmina') - n, +(p.tank.y - y).toFixed(1), +Math.abs(p.tank.x - x).toFixed(1)]; })()""") if r2 else r2
+      return [!!p.desk, p.desk && p.desk.slots[0].tile, g.bank.count(p.name, 'strelovod') - n, +(p.tank.y - y).toFixed(1), +Math.abs(p.tank.x - x).toFixed(1)]; })()""") if r2 else r2
     print(f"castle: controller panel [open, tile, bought, metres north, metres east] {r2}")
-    assert r2 and r2[:3] == [True, 1, 2] and r2[3] > 2 and r2[4] < r2[3], r2
+    assert r2 and r2[:3] == [True, 1, 1] and r2[3] > 2 and r2[4] < r2[3], r2
     print(f"castle: own questions {r}, closed {shut}")
-    assert r[0] == 'prepare' and r[1] < t0[0] and not r[2] and r[3] == 1 and r[4] == 3 and r[5] and shut == [2, False], (t0, r, shut)
+    assert r[0] == 'prepare' and r[1] < t0[0] and not r[2] and r[3] == 1 and r[4] == 3 and r[5] and shut == [3, False] and late == 3, (t0, r, shut, late)
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -1564,8 +1614,8 @@ async def run(args, base, cdp_port):
           return out; })()""")
         print(f"ammo: {r['first4']} shells in 4 s, {r['shots']} in 12 s with fire held; "
               f"catch-up {r['gap']:.0f} m behind: boost {r['boostB']:.2f} (leader {r['boostA']:.2f})")
-        # 5 shells, then one every 3 s (at 3, 6, 9 and 12 s), unless a bounced shell destroyed the leader
-        assert r['first4'] == 6 and 8 <= r['shots'] <= 10, r
+        # 10 shells, then one every 1.5 s, unless a bounced shell destroyed the leader
+        assert 10 <= r['first4'] <= 12 and 15 <= r['shots'] <= 22, r
         assert r['boostA'] == 0 and r['boostB'] > 0.8 and r['gap'] > 150, r
         if args.shots:
             await page.eval('window.game.abortRace(); window.game.selectTrack(0)')

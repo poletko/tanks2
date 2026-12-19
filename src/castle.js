@@ -40,6 +40,11 @@ const BOSS_AT = 0.35;               // share of the wave arrived before the boss
 const SHEEP_WALK = 4.5;               // m/s: a sheep here trots to the walls and goes off at their foot
 const HERMIT_REACH = 70;            // a hermit here fires right across the castle, at tanks up on the walls
 const ALIEN_SQUEEZE_WALL = 1.2, SANTA_SLAM = 1.4, WORM_WALL = 4;
+const ALARM_TIME = 1.5;             // seconds a stretch of wall glows red after a hit
+const GHOST_Z = 6.8;                // a hidden monster's outline: just under the walls' top, so they alone cover it
+const TOWER_LURE = 16;              // monsters go for a tower (traps.js) this close rather than for the walls
+// a monster at a tower: seconds between its blows, and what each takes off
+const TOWER_BLOW = { zombie: [1, 1], bunny: [1, 1], hermit: [1.2, 1], spider: [1.3, 2], alien: [1.2, 1], santa: [1.4, 3], dino: [1.4, 3] };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -265,6 +270,24 @@ export class Castle extends Coop {
     this.rocks = [];
     this.traps = new Traps(game, this);
     this.deck.build();
+    // a red glow along the top of each stretch of wall, lit while it is under attack
+    this.alarm = Array.from({ length: SEGMENTS }, () => ({ t: 0, glows: [] }));
+    this.foot.forEach((f, k) => {
+      if (k % 2) return;
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: game.glow, transparent: true,
+        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 0.12, 0.05) }));
+      s.position.set(f.x, f.y, CASTLE_H);
+      s.renderOrder = 9;
+      s.visible = false;
+      game.scene.add(s);
+      this.alarm[f.segment].glows.push(s);
+    });
+    // what a hidden monster's outline is drawn with
+    this.ghostRing = new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.85, depthWrite: false,
+                                                   depthFunc: THREE.GreaterDepth });
+    this.ghostFill = new THREE.MeshBasicMaterial({ map: game.glow, color: 0xff3020, transparent: true, opacity: 0.5, depthWrite: false,
+                                                   depthFunc: THREE.GreaterDepth, blending: THREE.AdditiveBlending });
+    this.ghostGeo = [new THREE.RingGeometry(0.82, 1, 32), new THREE.PlaneGeometry(2.6, 2.6)];
   }
 
   reset() {
@@ -272,6 +295,10 @@ export class Castle extends Coop {
     for (const r of this.rocks || []) this.dropRock(r);
     this.rocks = [];
     this.traps?.clear();
+    for (const a of this.alarm || []) {
+      a.t = 0;
+      for (const s of a.glows) s.visible = false;
+    }
     this.wave = 0;
     this.timer = 0;
     this.queue = [];
@@ -429,6 +456,8 @@ export class Castle extends Coop {
     if (n >= 2) add('bunny', n + more);
     if (n >= 3) add('spider', (n - 1) / 2 + more * 0.3);
     if (n >= 4) add('dino', (n - 2) / 2);
+    if (n >= 3) add('hermit', n / 2 + more * 0.5);   // more of the big ones as the waves go on
+    if (n >= 5) add('santa', (n - 3) / 2 + more * 0.4);
     for (let i = q.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [q[i], q[j]] = [q[j], q[i]];
@@ -466,6 +495,7 @@ export class Castle extends Coop {
     this.updateZombies(dt);
     this.traps.update(dt);
     this.updateRocks(dt);
+    this.updateAlarm(dt);
     if (g.players.length && g.players.every(p => p.out)) this.finish();
     else if (this.state === 'wave' && !this.queue.length && !this.zombies.length) this.prepare();
   }
@@ -532,6 +562,10 @@ export class Castle extends Coop {
       const d = Math.hypot(t.x - z.x, t.y - z.y);
       if (d < best && (z.kind === 'spider' || d < 16)) { best = d; target = t; }
     }
+    // a tower near it (one up on the walls only for a spider), unless a tank is nearer
+    const tower = this.traps.towerNear(z.x, z.y, z.kind === 'spider' ? Math.min(best, TOWER_LURE * 2) : Math.min(best, TOWER_LURE),
+                                       t => z.kind === 'spider' || z.kind === 'alien' || !(t.z > 0));
+    if (tower) return [tower, Math.hypot(tower.x - z.x, tower.y - z.y)];
     if (target) return [target, best];
     const waits = z.kind === 'hermit' || z.kind === 'alien';   // shoots from where it stands, squeezes from above
     if (!z.aim || this.walls[z.aim.segment] <= 0 || this.clock > z.aimed) {
@@ -559,8 +593,9 @@ export class Castle extends Coop {
     return [z.aim, there ? 0 : d];
   }
 
-  biteTarget(z, target) {
-    if (!target.wall) return super.biteTarget(z, target);
+  biteTarget(z, target, n = 1) {
+    if (target.tower) return this.traps.hurt(target, n);
+    if (!target.wall) return super.biteTarget(z, target, n);
     this.hitWall(target.segment, 1);
     this.game.burst(target.x, target.y, 4, [190, 175, 150], 5, 0.4, 1.2);
   }
@@ -573,6 +608,18 @@ export class Castle extends Coop {
       if (z.crown) z.crown.position.set(z.x, z.y, Z.shadow + 0.02 + (z.kind === 'spider' ? z.ground || 0 : 0));
     }
     const tanks = g.targets().filter(o => o.player);
+    this.updateGhosts();
+    for (const z of this.zombies) {   // whoever is right at a tower hits it (zombies bite it in Coop.updateZombies)
+      if (z.dead || z.stop > 0 || z.under || z.bite > 0 || z.kind === 'sheep' || z.kind === 'worm') continue;
+      const reach = z.kind === 'alien' ? 9 : z.r + 0.8, high = z.kind === 'spider' || z.kind === 'alien';
+      const t = this.traps.towerNear(z.x, z.y, reach, t => high || !(t.z > 0));
+      if (!t) continue;
+      const [every, n] = TOWER_BLOW[z.kind] || [1, 1];
+      z.bite = every;
+      if (z.kind === 'santa') z.arms = 1;
+      this.traps.hurt(t, n);
+      (n > 1 ? sound.thud : sound.splatSmall)();
+    }
     for (const z of this.zombies) {
       if (z.dead || z.stop > 0) continue;
       if (z.thrower) {
@@ -615,6 +662,7 @@ export class Castle extends Coop {
 
   blast(z, reach, damage, by) {
     super.blast(z, reach, damage, by);
+    this.traps.blast(z.x, z.y, reach, damage * 2);
     const f = this.nearFoot(z.x, z.y, reach);
     if (f) this.hitWall(f.segment, damage * 2);
   }
@@ -648,6 +696,7 @@ export class Castle extends Coop {
     super.erupt(z);
     const f = this.nearFoot(z.x, z.y, 6);
     if (f) this.hitWall(f.segment, WORM_WALL);
+    this.traps.blast(z.x, z.y, 4, WORM_WALL);
   }
 
   get hermitRange() { return HERMIT_REACH; }
@@ -689,12 +738,60 @@ export class Castle extends Coop {
     if (this.state !== 'wave' || this.walls[s] <= 0) return;
     const g = this.game;
     this.walls[s] = Math.max(0, this.walls[s] - n);
+    this.alarm[s].t = ALARM_TIME;
     this.worn(s);
     if (this.walls[s] > 0) return;
     sound.collapse();
     g.cam.shake = Math.max(g.cam.shake || 0, 0.5);
     for (const f of this.foot) if (f.segment === s) g.burst(f.x, f.y, 5, [170, 160, 140], 9, 0.9, 3);
     if (this.walls.every(h => h <= 0)) this.ruin();
+  }
+
+  // the stretches of wall under attack glow red, pulsing, fading out ALARM_TIME after the last hit
+  updateAlarm(dt) {
+    for (const a of this.alarm) {
+      a.t = Math.max(0, a.t - dt);
+      const on = a.t > 0;
+      for (const s of a.glows) {
+        s.visible = on;
+        if (on) s.material.opacity = Math.min(1, a.t) * (0.6 + 0.4 * Math.sin(this.clock * 14));
+      }
+    }
+  }
+
+  // an outline of each monster where something taller hides it (the castle, the walls): drawn only where it is
+  // behind what is already there (GreaterDepth), at GHOST_Z, so the monster's own body never covers it. A zombie's
+  // is its own picture in red; a bigger monster's a red ring with a glow, its size
+  updateGhosts() {
+    for (const z of this.zombies) {
+      if (z.dead || z.falling) continue;
+      if (!z.ghost) {
+        if (z.kind === 'zombie') {
+          z.ghost = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 3.3), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75,
+            depthWrite: false, depthFunc: THREE.GreaterDepth, color: new THREE.Color(1, 0.2, 0.12) }));
+        } else {
+          z.ghost = new THREE.Group();
+          for (const [geo, mat] of [[this.ghostGeo[0], this.ghostRing], [this.ghostGeo[1], this.ghostFill]]) {
+            const m = new THREE.Mesh(geo, mat);
+            m.renderOrder = 8;
+            z.ghost.add(m);
+          }
+        }
+        z.ghost.renderOrder = 8;
+        this.game.scene.add(z.ghost);
+      }
+      const up = z.ground > 1 || z.under;   // on the walls or a roof, seen anyway; under the ground, not at all
+      z.ghost.visible = !up && !!(z.mesh || z.rig);
+      if (z.kind === 'zombie') {
+        z.ghost.position.set(z.x, z.y, Z.body + 0.1);
+        z.ghost.rotation.z = z.angle;
+        if (z.mesh) z.ghost.material.map = z.mesh.material.map;
+      } else {
+        z.ghost.position.set(z.x, z.y, GHOST_Z);
+        z.ghost.scale.setScalar(z.r * 1.5 + 0.8);
+      }
+    }
+    this.ghostFill.opacity = 0.4 + 0.2 * Math.sin(this.clock * 8);
   }
 
   worn(s) {
