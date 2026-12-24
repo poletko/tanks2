@@ -3,6 +3,7 @@
 // (The prompts during play are in main.js, the shop's item names in bank.js.)
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
+import { KB_MAPS, keyName } from './input.js';
 
 // color: the mode's colour in the switcher and its banner; goal: one line on what to do
 export const MODE_TEXT = {
@@ -73,13 +74,15 @@ const HELP = {
       ['B', 'izstop'],
     ]],
     ['Tipkovnica', [
-      ['Vožnja', 'levi igralec W A S D · desni igralec puščice'],
-      ['Cev', 'levi Q, E · desni vejica, pika'],
-      ['Strel', 'levi preslednica · desni desni Ctrl'],
-      ['Orožje', 'levi F · desni /'],
-      ['Naslednje orožje', 'levi R · desni desni Shift'],
-      ['Izstop', 'levi X · desni Delete'],
-      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · M trgovina (Grad: M levi, L desni igralec) · H navodila'],
+      ...[['Vožnja', 'up', 'left', 'down', 'right'], ['Cev', 'ccw', 'cw'], ['Strel', 'fire'], ['Orožje', 'special'], ['Naslednje orožje', 'cycle'], ['Izstop', 'leave']]
+        .map(([what, ...keys]) => [what, () => ['kb1', 'kb2'].map((h, i) => `${i ? 'desni' : 'levi'} ${keys.map(k => keyName(KB_MAPS[h][k])).join(' ')}`).join(' · ')]),
+      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · M trgovina (Grad: M levi, L desni igralec) · H navodila · N nastavitve (tudi druge tipke)'],
+    ]],
+    ['Novo v V2', [
+      ['Samodejno merjenje', 'Cev sama meri v najbližjega nasprotnika, ki ga lahko zadeneš. Ko jo obračaš sam, za hip počaka. Izklopiš ga v nastavitvah.'],
+      ['Dotik', 'Levo vožnja, desno strel; če rdeči gumb povlečeš, meriš sam. Nad njim sta kupljeno orožje in ⟳ naslednje. Odgovore in trgovino kar tapkaj.'],
+      ['Naboji', 'Tank nosi 12 nabojev; vsake 3 sekunde dobi enega nazaj.'],
+      ['Glasba', 'Iste pesmi kot v Tank Areni. Glasnost in izklop sta v nastavitvah ⚙.'],
     ]],
     ['Pošasti (Zombiji in Grad)', [
       ['Zombi', '2 zadetka. Grize od blizu.'],
@@ -192,13 +195,14 @@ export class Help {
 
   toggle(open = !this.open) {
     if (open && (this.game.quiz || this.game.editor?.active)) return;
-    if (open && !this.el.firstChild) this.el.innerHTML = this.html();
+    if (open && !this.open && this.game.paused) return;   // the settings are open
+    if (open) this.el.innerHTML = this.html();   // anew: the keys may have changed
     this.el.hidden = !open;
     this.game.paused = open ? () => this.toggle(false) : null;   // a controller's B closes it (Game.update)
   }
 
   html() {
-    const row = ([what, text]) => `<dt>${what}</dt><dd>${text}</dd>`;
+    const row = ([what, text]) => `<dt>${what}</dt><dd>${typeof text === 'function' ? text() : text}</dd>`;
     const items = () => Object.entries(ITEMS).map(([key, it]) =>
       row([`<img src="${iconURL(key)}" alt="">${it.label}`, `${it.desc}${it.castle ? ` · ${HELP.castleOnly}` : ''} · ${it.price} 🪙 (×${it.count})`])).join('');
     return `<div class="panel"><header><h1>${HELP.title}</h1><button class="close">${HELP.close}</button></header>` +

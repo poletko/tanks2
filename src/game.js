@@ -18,6 +18,7 @@ import { Weapons, HIGH_CLEAR } from './weapons.js';
 import { iconTexture } from './icons.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
 import { Castle, CASTLE_VIEW } from './castle.js';
+import { settings } from './settings.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
@@ -33,7 +34,7 @@ const BULLET_R = 0.4;
 const BULLET_LIFE = 4.0;
 const BULLET_BOUNCES = 1;
 const FIRE_COOLDOWN = 0.35;
-const AMMO_MAX = 5;           // shells a tank carries
+export const AMMO_MAX = 12;   // shells a tank carries (V2, as in Tank Arena V2; 5 in the original)
 const AMMO_TIME = 3.0;        // seconds to get one back
 // Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
 // truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
@@ -67,7 +68,12 @@ const WRECK_FLAT = 0.4;       // wrecks are squashed, so tanks can drive over th
 const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
 const FOV = 40;
-const QUIZ_INTERVAL = 480;     // seconds of play between breaks (quiz.js)                // vertical field of view: how strongly walls lean out toward the screen edges
+// V2: auto-aim, as in Tank Arena V3
+const AUTO_AIM_MANUAL = 1.2;   // seconds a player's own turret movement keeps it off
+const AUTO_AIM_LOOK = 0.12;    // seconds between looks for a better target
+const AUTO_AIM_KEEP = 0.8;     // another enemy must be this much nearer (a ratio) before the turret changes its mind
+const AUTO_AIM_RACE = 45;      // metres; elsewhere anything on screen
+// seconds of play between breaks (quiz.js): settings.breakMinutes                // vertical field of view: how strongly walls lean out toward the screen edges
 
 // the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
 export const PLAYER_COLORS = [
@@ -762,14 +768,14 @@ export class Game {
 
   // ------------------------------------------------------------------ math break
 
-  // every QUIZ_INTERVAL seconds of play, at the next calm moment: a race waits until it is over, battle and
+  // every settings.breakMinutes of play, at the next calm moment: a race waits until it is over, battle and
   // co-op stop where they are
   checkQuiz(dt) {
     if (this.mode === 'castle') return;   // everyone has their own there
     if (!this.players.some(p => !p.padId.startsWith('demo'))) return;
     this.quizClock += dt;
     const racing = this.mode === 'race' && (this.race.state === 'countdown' || this.race.state === 'racing');
-    if (this.quizClock >= QUIZ_INTERVAL && !racing) {
+    if (this.quizClock >= settings.breakMinutes * 60 && !racing) {
       this.quizClock = 0;
       this.openQuiz();
     }
@@ -792,6 +798,7 @@ export class Game {
   }
 
   handleJoins() {
+    this.input.pads.get('touch').joined = this.players.some(p => p.padId === 'touch');
     // a controller press doesn't count as a user gesture for audio in most browsers, but try anyway
     if (!sound.ready() && [...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.size)) sound.unlock();
     const lobby = this.mode === 'race' && (this.race.state === 'lobby' || this.race.state === 'done');
@@ -962,8 +969,7 @@ export class Game {
           }
         }
       }
-      if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
-      else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
+      this.turnTurret(t, pad, dt, !held && !t.carried);
       if (!held && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
         if (t.ammo > 0) this.fire(t, boost);
         else if (!t.clicked) sound.wall();   // empty
@@ -1009,6 +1015,53 @@ export class Game {
     this.updateParticles(dt);
     this.updateCamera(dt);
     this.updateEngines(false);
+  }
+
+  // the player's own aiming first; left alone for a moment, auto-aim takes over
+  turnTurret(t, pad, dt, canAct) {
+    t.manual = (t.manual || 0) - dt;
+    if (pad.aim != null) {
+      t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
+      t.manual = AUTO_AIM_MANUAL;
+    } else if (pad.turretRot) {
+      t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
+      t.manual = AUTO_AIM_MANUAL;
+    } else if (settings.autoAim && canAct && t.manual <= 0 && !t.player.padId.startsWith('demo')) {
+      t.look = (t.look || 0) - dt;
+      if (t.look <= 0) {
+        t.look = AUTO_AIM_LOOK;
+        t.target = this.pickTarget(t);
+      }
+      const o = t.target;
+      if (o && (o.dead || o.alive === false || o.under)) t.target = null;
+      if (t.target) {
+        const [x, y] = this.weapons.spot(t), [ox, oy] = this.weapons.spot(o);
+        t.turret = approachAngle(t.turret, Math.atan2(oy - y, ox - x), TURRET_SPEED * dt);
+      } else if (pad.move[0] || pad.move[1]) {   // nobody around: look where the tank is going
+        t.turret = approachAngle(t.turret, t.angle, TURRET_SPEED * dt);
+      }
+    }
+  }
+
+  // the nearest enemy on screen with a clear shot, or null (houses in between count: here they are everywhere)
+  pickTarget(t) {
+    const [x, y] = this.weapons.spot(t), [hw, hh] = this.halfView(this.cam.view), reach = this.mode === 'race' ? AUTO_AIM_RACE : 1e9;
+    return this.targets()
+      .filter(o => this.foe(t, o) && !o.under && Math.abs(o.x - this.cam.x) < hw + 3 && Math.abs(o.y - this.cam.y) < hh + 3)
+      .map(o => { const [ox, oy] = this.weapons.spot(o); return [Math.hypot(ox - x, oy - y) * (o === t.target ? AUTO_AIM_KEEP : 1), o, ox, oy]; })
+      .filter(n => n[0] < reach)
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, 8)
+      .find(n => this.clearShot(x, y, n[2], n[3], t.z > 0 ? HIGH_CLEAR : 0, n[1].r || 1))?.[1] || null;
+  }
+
+  // free: the first metres fly over what is lower (from the castle walls); r: how big the target is
+  clearShot(x, y, ox, oy, free, r) {
+    const d = Math.hypot(ox - x, oy - y);
+    for (let s = Math.max(1, free); s < d - r - 0.5; s += 1) {
+      if (this.map.shot.at(x + (ox - x) * s / d, y + (oy - y) * s / d) < BULLET_R) return false;
+    }
+    return true;
   }
 
   // engine sound for every tank on the road: pitch from its speed, panned by where it is on screen

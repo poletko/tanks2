@@ -31,6 +31,8 @@ TANK_R = 1.5 * 0.7   # src/game.js TANK_R
 
 # a fake controller in the W3C standard layout, driven from window.__pad
 FAKE_PAD = """
+// V2: the turret stays where the test puts it (auto-aim has its own test, tools/v2_test.py)
+try { localStorage.setItem('tromostovje.v2.settings', '{"autoAim":false,"music":0}'); } catch (e) {}
 window.__pad = null;
 navigator.getGamepads = () => {
   const p = window.__pad;
@@ -354,7 +356,7 @@ async def shop(args, base, cdp_port):
       for (let i = 0; i < n; i++) { const q = m.makeChoice(); seen.add(q.text);
         if (q.options.length !== 3 || new Set(q.options).size !== 3 || !(q.answer >= 0) ||
             q.options[q.answer] !== d.DRUZBA.find(e => e[0] === q.text)[1]) bad.push(q); }
-      return { n, seen: seen.size, bad: bad.slice(0, 3), subject: m.QUIZ_SUBJECT }; })""")
+      return { n, seen: seen.size, bad: bad.slice(0, 3), subject: 'druzba' }; })""")
     print(f"quiz: {r['n']} social studies questions, {r['seen']} different in one round, bad {r['bad']}; asking {r['subject']}")
     assert r['seen'] == r['n'] and not r['bad'], r
     choice = r['subject'] == 'druzba'
@@ -1473,7 +1475,7 @@ async def run(args, base, cdp_port):
         shut = await page.eval("[document.querySelector('#help').hidden, window.game.paused]")
         await page.wait_for(f'window.game.time > {t0}')
         print(f"help: {r} -> closed {shut}")
-        assert r == [True, t0, 'coop', 7, True] and shut == [True, None], (r, t0, shut)
+        assert r == [True, t0, 'coop', 8, True] and shut == [True, None], (r, t0, shut)
         assert not page.errors, page.errors
         await page.ws.close()
 
@@ -1564,8 +1566,8 @@ async def run(args, base, cdp_port):
           return out; })()""")
         print(f"ammo: {r['first4']} shells in 4 s, {r['shots']} in 12 s with fire held; "
               f"catch-up {r['gap']:.0f} m behind: boost {r['boostB']:.2f} (leader {r['boostA']:.2f})")
-        # 5 shells, then one every 3 s (at 3, 6, 9 and 12 s), unless a bounced shell destroyed the leader
-        assert r['first4'] == 6 and 8 <= r['shots'] <= 10, r
+        # 12 shells as fast as the gun fires, then one every 3 s, unless a bounced shell destroyed the leader
+        assert 11 <= r['first4'] <= 13 and 14 <= r['shots'] <= 17, r
         assert r['boostA'] == 0 and r['boostB'] > 0.8 and r['gap'] > 150, r
         if args.shots:
             await page.eval('window.game.abortRace(); window.game.selectTrack(0)')
