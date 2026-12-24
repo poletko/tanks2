@@ -1,10 +1,13 @@
 // In-game editor for map corrections: areas tanks can't drive on (block) or can (open), and building heights.
 // Available only when tools/server.py answers /api/ping, which also saves every change to data/corrections.json.
 // Areas are applied on top of the OSM data in order, so a later area wins where two overlap.
+import { MAP_KEY } from './maps.js';
 import * as THREE from '../vendor/three.module.js';
+import { fetchRetry } from './load.js';
 import { pointInPolygon, polygonBounds } from './map.js';
 import { heightSource, setBuildingHeight } from './world.js';
 import { buildTrack, simplify } from './tracks.js';
+import { newJump, moveJump, flight, trackIndex, heading, RING_H } from './stunts.js';
 
 const TOOLS = [
   ['block', 'Zaprto', '1'],
@@ -17,7 +20,9 @@ const HELP = {
   open: 'Klik: točka · dvoklik ali Enter: zaključi · Backspace: zadnja točka · Esc: prekliči · desni klik na območje: izbriši',
   height: 'Klik na stavbo: izberi · + / −: višina za 1 m (Shift: 0,5 m) · 0: samodejna višina',
   track: 'Povleci točko: premakni · klik na črto: nova točka · desni klik na točko: izbriši · ' +
-         'Page Up/Down: druga proga · H: skrij/pokaži · R: samodejna proga · rdeče: tank tam ne more',
+         'Page Up/Down: druga proga · H: skrij/pokaži · R: samodejna proga · rdeče: tank tam ne more<br>' +
+         'J: skok na progi pri miški (skakalnica, turbo in goreč obroč) · vsakega povleci posebej, s skakalnico gre vse · ' +
+         '+ / −: obroč višje ali nižje · desni klik: izbriši (skakalnica: cel skok) · pike: let s turbom, sive: brez njega',
 };
 const GRAB = 12;          // px: how close to a point or the line a click must be
 const TRACK_CLEAR = 1.4;  // metres of clearance below which the line is drawn red (a tank is 1.05 m in radius)
@@ -37,6 +42,8 @@ export class Editor {
     this.trackIndex = 0;      // track tool: index into game.race.all, its control points, the one being dragged
     this.ctrl = null;
     this.drag = -1;
+    this.stunt = null;        // the part of a jump last clicked: { j: jump, kind: 'ramp', 'turbo' or 'ring' }
+    this.grab = null;         // ... being dragged: the offset of the mouse from it, metres
     this.keys = new Set();
     this.pan = null;
     this.status = '';
@@ -57,7 +64,7 @@ export class Editor {
     c.addEventListener('dblclick', () => this.finish());
     c.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     c.addEventListener('contextmenu', e => e.preventDefault());
-    fetch('api/ping').then(r => (r.ok ? r.json() : null)).then(j => {
+    fetchRetry('api/ping').then(r => (r.ok ? r.json() : null)).then(j => {
       if (j && j.ok) {
         this.available = true;
         this.button.hidden = false;
@@ -177,6 +184,11 @@ export class Editor {
 
   onMove(e) {
     this.mouse = [e.clientX, e.clientY];
+    if (this.grab) {
+      const p = this.ground(e.clientX, e.clientY);
+      if (p) this.dragStunt(p[0] + this.grab[0], p[1] + this.grab[1]);
+      return;
+    }
     if (this.drag >= 0) {
       const p = this.ground(e.clientX, e.clientY);
       if (p) this.ctrl[this.drag] = [+p[0].toFixed(2), +p[1].toFixed(2)];
@@ -194,6 +206,12 @@ export class Editor {
   }
 
   onUp(e) {
+    if (e.button === 0 && this.grab) {
+      const moved = this.grab.moved;
+      this.grab = null;
+      if (moved) this.applyStunts();
+      return;
+    }
     if (e.button === 0 && this.drag >= 0) {
       this.drag = -1;
       this.applyTrack();
@@ -268,7 +286,7 @@ export class Editor {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       const body = JSON.stringify({ version: 1, areas: this.corrections.areas, heights: this.corrections.heights });
-      fetch('api/corrections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+      fetch('api/corrections?map=' + MAP_KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
         .then(r => this.setStatus(r.ok ? 'Shranjeno ✓' : 'Napaka pri shranjevanju'),
               () => this.setStatus('Napaka pri shranjevanju (ali strežnik teče?)'));
     }, SAVE_DELAY);
@@ -295,6 +313,7 @@ export class Editor {
     const t = this.trackObj;
     this.ctrl = (t.ctrl || simplify(t.pts)).map(p => [...p]);
     this.drag = -1;
+    this.stunt = this.grab = null;
     this.game.showTrack(t);
     this.renderBar();
   }
@@ -302,6 +321,7 @@ export class Editor {
   // back to what the game shows outside the editor
   closeTrack() {
     this.drag = -1;
+    this.stunt = this.grab = null;
     const g = this.game;
     g.race.refresh();
     // a track changed under a race (or the co-op route): start again from the lobby; otherwise leave it running
@@ -341,6 +361,13 @@ export class Editor {
 
   trackDown(sx, sy) {
     if (!this.ctrl) return;
+    this.stunt = this.stuntAt(sx, sy);
+    this.renderBar();
+    if (this.stunt) {
+      const [x, y] = this.stuntSpot(this.stunt), m = this.ground(sx, sy) || [x, y];
+      this.grab = [x - m[0], y - m[1]];
+      return;
+    }
     const i = this.pointAt(sx, sy);
     if (i >= 0) {
       this.drag = i;
@@ -353,6 +380,14 @@ export class Editor {
   }
 
   trackDelete(sx, sy) {
+    const s = this.stuntAt(sx, sy);
+    if (s) {
+      if (s.kind === 'ramp') this.trackObj.jumps = this.trackObj.jumps.filter(j => j !== s.j);
+      else s.j[s.kind] = null;
+      this.stunt = null;
+      this.applyStunts();
+      return;
+    }
     const i = this.pointAt(sx, sy);
     if (i < 0 || this.ctrl.length <= 3) return;
     this.ctrl.splice(i, 1);
@@ -362,16 +397,143 @@ export class Editor {
   trackKey(e) {
     if (e.code === 'PageDown' || e.code === 'BracketRight') this.openTrack(this.trackIndex + 1);
     else if (e.code === 'PageUp' || e.code === 'BracketLeft') this.openTrack(this.trackIndex - 1);
+    else if (e.code === 'KeyJ') this.addJump(this.mouse || [innerWidth / 2, innerHeight / 2]);
+    else if (e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') this.raiseRing(0.25);
+    else if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') this.raiseRing(-0.25);
     else if (e.code === 'KeyH') {
       this.trackObj.hidden = !this.trackObj.hidden;
       this.saveTracks();
       this.renderBar();
     } else if (e.code === 'KeyR') {   // back to the automatic line
       const t = this.trackObj, auto = t.auto;
-      for (const k of Object.keys(t)) if (!['auto', 'hidden', 'number'].includes(k)) delete t[k];
+      for (const k of Object.keys(t)) if (!['auto', 'hidden', 'number', 'jumps'].includes(k)) delete t[k];
       Object.assign(t, auto);
       this.openTrack(this.trackIndex);
       this.saveTracks();
+    }
+  }
+
+  // ---- jumps (stunts.js)
+
+  // where a part of a jump is: [x, y, height]; a ramp is held by its middle
+  stuntSpot({ j, kind }) {
+    if (kind === 'ramp') return [j.ramp[0] - Math.cos(j.a) * 2.5, j.ramp[1] - Math.sin(j.a) * 2.5, 0];
+    return kind === 'ring' ? j.ring : [...j.turbo, 0];
+  }
+
+  stunts() {
+    return (this.trackObj?.jumps || []).flatMap(j => ['ring', 'ramp', 'turbo'].filter(k => j[k]).map(kind => ({ j, kind })));
+  }
+
+  // the part of a jump near the screen point, or null
+  stuntAt(sx, sy) {
+    let best = null, bd = GRAB * 1.4;
+    for (const s of this.stunts()) {
+      const [x, y] = this.screen(...this.stuntSpot(s)), d = Math.hypot(x - sx, y - sy);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  // a new jump on the track near the screen point
+  addJump([sx, sy]) {
+    const t = this.trackObj, g = this.game, p = this.ground(sx, sy);
+    if (!t || !p) return;
+    const i = trackIndex(t, ...p);
+    if (Math.hypot(t.pts[i][0] - p[0], t.pts[i][1] - p[1]) > 40) {
+      this.setStatus('Predaleč od proge: miško daj na črto in pritisni J');
+      return;
+    }
+    const j = newJump(t, i, g.map, (x, y) => !!g.marks.roofAt(x, y));
+    t.jumps = [...(t.jumps || []), j];
+    this.stunt = { j, kind: 'ramp' };
+    this.applyStunts();
+  }
+
+  dragStunt(x, y) {
+    const { j, kind } = this.stunt, t = this.trackObj;
+    this.grab.moved = true;
+    if (kind === 'turbo') j.turbo = [+x.toFixed(2), +y.toFixed(2)];
+    else if (kind === 'ring') j.ring = [+x.toFixed(2), +y.toFixed(2), j.ring[2]];
+    else {   // a ramp turns with the track
+      const i = trackIndex(t, x, y, j.a), near = Math.hypot(t.pts[i][0] - x, t.pts[i][1] - y) < 15, a = near ? heading(t, i) : j.a;
+      moveJump(j, x + Math.cos(j.a) * 2.5, y + Math.sin(j.a) * 2.5, a);
+    }
+  }
+
+  // the ring of the jump last clicked, higher or lower
+  raiseRing(by) {
+    const ring = this.stunt?.j.ring;
+    if (!ring) {
+      this.setStatus('Najprej klikni obroč');
+      return;
+    }
+    ring[2] = Math.min(RING_H[1], Math.max(RING_H[0], +(ring[2] + by).toFixed(2)));
+    this.applyStunts();
+  }
+
+  applyStunts() {
+    this.game.showTrack(this.trackObj);
+    this.saveTracks();
+    this.renderBar();
+  }
+
+  // what is wrong with the track's jumps, or how the selected one goes
+  stuntInfo() {
+    const list = this.trackObj.jumps || [];
+    if (!list.length) return '';
+    const say = j => {
+      const f = flight(j, this.game.map), red = s => `<span style="color:#ff6b5b">${s}</span>`;
+      if (f.room < TRACK_CLEAR) return red('pretesno za let ali pristanek');
+      if (j.turbo && !f.pad) return red('turbo ne pelje na skakalnico');
+      if (!j.ring) return 'brez obroča';
+      const cm = f.off == null ? '' : ` (${Math.round(f.off * 100)} cm od sredine)`;
+      return f.through ? `naravnost skozi obroč${cm}` : red(`naravnost mimo obroča${cm}`);
+    };
+    const k = list.indexOf(this.stunt?.j), bad = list.filter(j => say(j).includes('<span')).length;
+    return ` · skokov: ${list.length}` + (k >= 0 ? ` · izbrani: ${say(list[k])}` : bad ? ` · <span style="color:#ff6b5b">za popraviti: ${bad}</span>` : '');
+  }
+
+  drawStunts() {
+    const ctx = this.ctx, map = this.game.map;
+    const dots = (path, color) => {
+      ctx.fillStyle = color;
+      for (const p of path) {
+        const [x, y] = this.screen(...p);
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    for (const j of this.trackObj.jumps || []) {
+      const f = flight(j, map), ok = f.room >= TRACK_CLEAR && (!j.ring || f.through);
+      dots(flight(j, map, false).path, 'rgba(210, 210, 210, 0.75)');
+      dots(f.path, ok ? '#7dff8a' : '#ff3b30');
+      const [x, y] = this.screen(...f.path[f.path.length - 1]);   // where it lands
+      ctx.strokeStyle = ok ? '#7dff8a' : '#ff3b30';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y - 6);
+      ctx.lineTo(x + 6, y + 6);
+      ctx.moveTo(x + 6, y - 6);
+      ctx.lineTo(x - 6, y + 6);
+      ctx.stroke();
+    }
+    const hover = this.mouse && !this.grab ? this.stuntAt(...this.mouse) : null;
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const s of this.stunts()) {
+      const [x, y] = this.screen(...this.stuntSpot(s)), same = o => o && o.j === s.j && o.kind === s.kind;
+      ctx.beginPath();
+      ctx.arc(x, y, same(hover) || same(this.stunt) ? 15 : 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 20, 20, 0.8)';
+      ctx.fill();
+      ctx.strokeStyle = same(this.stunt) ? '#ffe678' : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText({ ramp: '⛰️', turbo: '⚡', ring: '🔥' }[s.kind], x, y + 1);
     }
   }
 
@@ -389,13 +551,14 @@ export class Editor {
     this.trackChanged = true;
     const tracks = {};
     for (const t of this.game.race.all) {
-      if (!t.edited && !t.hidden) continue;
-      tracks[t.auto.name] = { ...(t.edited ? { ctrl: t.ctrl } : {}), ...(t.hidden ? { hidden: true } : {}) };
+      if (!t.edited && !t.hidden && !t.jumps?.length) continue;
+      tracks[t.auto.name] = { ...(t.edited ? { ctrl: t.ctrl } : {}), ...(t.hidden ? { hidden: true } : {}),
+                              ...(t.jumps?.length ? { jumps: t.jumps } : {}) };
     }
     this.setStatus('Shranjujem …');
     clearTimeout(this.trackTimer);
     this.trackTimer = setTimeout(() => {
-      fetch('api/tracks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      fetch('api/tracks?map=' + MAP_KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ version: 1, tracks }) })
         .then(r => this.setStatus(r.ok ? 'Shranjeno ✓' : 'Napaka pri shranjevanju (znova zaženi ./run.sh)'),
               () => this.setStatus('Napaka pri shranjevanju (ali strežnik teče?)'));
@@ -445,6 +608,7 @@ export class Editor {
       ctx.fill();
       ctx.stroke();
     });
+    this.drawStunts();
   }
 
   // ------------------------------------------------------------------ drawing
@@ -456,7 +620,7 @@ export class Editor {
       const bad = t.clear.filter(c => c < TRACK_CLEAR).length;
       info = `Proga ${this.trackIndex + 1}/${all.length}: <b>${t.auto.name}</b> · ${t.length} m` +
              (t.edited ? ' · urejena' : ' · samodejna') + (t.hidden ? ' · <b>skrita</b>' : '') +
-             (bad ? ` · <span style="color:#ff6b5b">${bad * t.step} m pretesno</span>` : '') + '<br>' + info;
+             (bad ? ` · <span style="color:#ff6b5b">${bad * t.step} m pretesno</span>` : '') + this.stuntInfo() + '<br>' + info;
     }
     if (this.tool === 'height' && this.selected >= 0) {
       const [, h, src] = this.selectedInfo();
@@ -466,10 +630,16 @@ export class Editor {
       '<div class="tools">' +
       TOOLS.map(([id, name, key]) => `<button data-tool="${id}" class="${id === this.tool ? 'on' : ''}">` +
                                      `${key} ${name}</button>`).join('') +
+      (this.tool === 'track' ? '<button data-tool="jump">J + Skok</button>' : '') +
       '<button data-tool="exit">F2 Konec</button></div>' +
       `<div class="help">${info}</div><div class="status">${this.status}</div>`;
     for (const b of this.bar.querySelectorAll('button')) {
-      b.addEventListener('click', () => (b.dataset.tool === 'exit' ? this.toggle() : this.setTool(b.dataset.tool)));
+      b.addEventListener('click', () => {
+        const tool = b.dataset.tool;
+        if (tool === 'exit') this.toggle();
+        else if (tool === 'jump') this.addJump([innerWidth / 2, innerHeight / 2]);   // where the screen looks
+        else this.setTool(tool);
+      });
     }
   }
 

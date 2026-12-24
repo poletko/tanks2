@@ -4,20 +4,25 @@
 import * as THREE from '../vendor/three.module.js';
 import { Z } from './world.js';
 import { fetchRetry } from './load.js';
+import { MAP } from './maps.js';
 import { buildTrack } from './tracks.js';
+import { cleanJumps } from './stunts.js';
 
 export const LAPS = 3;
 export const COUNTDOWN = 3;
 export const FINISH_WAIT = 25;   // seconds the others get after the winner crosses the line
 const GRID_GAP = 6;       // metres between grid rows
 const RESPAWN_GAP = 8;    // metres behind the next tank a lost one comes back
+// a tank that drove past its next gate without going through it: a warning this many metres on, and blown up at
+// MISS_LIMIT (it comes back before that gate), so a missed gate is never a short cut, catch-up boost or not
+export const MISS_WARN = 8, MISS_LIMIT = 30;
 
 // every track: the automatic ones from data/tracks.json with the track editor's changes from
 // data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
 export async function loadTracks(map) {
   const none = () => ({ tracks: [] });
-  const data = await fetchRetry('data/tracks.json').then(r => (r.ok ? r.json() : none()), none);
-  const custom = await fetchRetry('data/custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+  const data = await fetchRetry(MAP.data + 'tracks.json').then(r => (r.ok ? r.json() : none()), none);
+  const custom = await fetchRetry(MAP.data + 'custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
   const edits = custom.tracks || {};
   return data.tracks.map(t => {
     const pts = t.pts, n = pts.length;
@@ -32,6 +37,7 @@ export async function loadTracks(map) {
     const track = e.ctrl && e.ctrl.length >= 3 && map ? buildTrack(auto, e.ctrl, map, data.step) : { ...auto };
     track.auto = auto;
     track.hidden = !!e.hidden;
+    track.jumps = cleanJumps(e.jumps);
     return track;
   });
 }
@@ -303,6 +309,22 @@ export class Race {
     }
     r.next = (r.next + 1) % t.checkpoints.length;
     return false;
+  }
+
+  // how far tank of player p at (x, y) has gone on past its next gate without driving through it: metres along the
+  // track (0 if it hasn't). Looks only between the last gate passed and a little beyond the next (the track may cross
+  // itself)
+  pastGate(p, x, y) {
+    const t = this.track, r = p.race, cps = t.checkpoints;
+    if (this.state !== 'racing' || r.finished != null) return 0;
+    const g = cps[r.next], back = ((g - cps[(r.next - 1 + cps.length) % cps.length]) % t.n + t.n) % t.n || t.n;
+    const ahead = Math.round((MISS_LIMIT + 20) / t.step);
+    let best = 0, bestD = Infinity;
+    for (let k = -back; k <= ahead; k++) {
+      const [px, py] = t.pts[((g + k) % t.n + t.n) % t.n], d = Math.hypot(px - x, py - y);
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    return best > 0 ? best * t.step : 0;
   }
 
   // metres of the race a player has covered (checkpoints passed, less the way to the next one)

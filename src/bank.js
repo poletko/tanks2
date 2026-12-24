@@ -72,6 +72,13 @@ export class Bank {
     this.save();
   }
 
+  // n of an item, found rather than bought (loot boxes)
+  give(name, key, n) {
+    const p = this.person(name);
+    p.items[key] = (p.items[key] || 0) + n;
+    this.save();
+  }
+
   // a wrong try; returns true when it cost a coin
   mistake(name) {
     const p = this.person(name);

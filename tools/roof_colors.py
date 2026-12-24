@@ -5,7 +5,7 @@ Adds `rt` (0-1) to each building in data/map.json. The game gives tall buildings
 (flat, grey, glass) modern facades and everything else old-town plaster. fetch_map.py runs this after
 writing map.json; it can also be run on its own:
 
-    python3 tools/roof_colors.py
+    python3 tools/roof_colors.py [--map piran]
 """
 import json
 import os
@@ -13,7 +13,9 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw
 
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+import maps   # tools/maps.py
+
+root = maps.pick()['dir']
 
 
 def tile_share(rgb):

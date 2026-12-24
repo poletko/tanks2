@@ -69,14 +69,18 @@ export class PowerUps {
         const off = (k - (count - 1) / 2) * ACROSS;
         const bx = x - dy * off, by = y + dx * off;
         if (clearAt(bx, by) < 1.4) continue;
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9),
-                                    new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false }));
-        mesh.position.set(bx, by, this.z);
-        mesh.renderOrder = this.renderOrder;
-        this.scene.add(mesh);
-        this.boxes.push({ x: bx, y: by, wait: 0, mesh, phase: Math.random() * 6 });
+        this.add(bx, by);
       }
     }
+  }
+
+  add(x, y) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9),
+                                new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false }));
+    mesh.position.set(x, y, this.z);
+    mesh.renderOrder = this.renderOrder;
+    this.scene.add(mesh);
+    this.boxes.push({ x, y, wait: 0, mesh, phase: Math.random() * 6 });
   }
 
   reset() {
@@ -113,4 +117,78 @@ function draw(boost) {
     if ((r -= w) <= 0) return k;
   }
   return entries[0][0];
+}
+
+// ------------------------------------------------------------------ boxes strewn around town
+
+const LOOT_GAP = 22;         // metres between boxes, if there is room
+const LOOT_WAIT = 5;         // seconds until a taken one turns up somewhere else
+const ROUTE_GAP = 32;        // metres of the co-op route from one box to the next, give or take a third
+const ROUTE_WAIT = 60;       // there a taken one is back for the camera's next lap
+
+// what a loot box gives besides the power-ups above: coins, or items for the bank (bank.js), kept like bought ones
+export const LOOT = {
+  coins: { label: '+3 CEKINI', coins: 3, weight: 2 },
+  raketa: { label: 'RAKETA', item: 'raketa', weight: 1.5 },
+  mina: { label: 'MINA', item: 'mina', weight: 1.5 },
+};
+
+// Boxes at random spots around the middle of the map in battle (maps.js `loot`), where a taken one comes back elsewhere,
+// or along the route in co-op.
+export class Loot extends PowerUps {
+  // spots: () -> a random [x, y] a tank can get to, or null
+  scatter(count, spot) {
+    this.show(null);
+    this.spot = spot;
+    for (let i = 0; i < count; i++) {
+      const at = this.place();
+      if (at) this.add(...at);
+    }
+  }
+
+  // one after another along the route, each somewhere across the street; free: may a box lie at (x, y)
+  along(track, free) {
+    this.show(null);
+    this.spot = null;
+    const L = track.n * track.step;
+    for (let d = 50; d < L - 15; d += ROUTE_GAP * (0.67 + Math.random() * 0.66)) {
+      const i = Math.floor(d / track.step) % track.n, [x, y] = track.pts[i], [dx, dy] = track.dir[i];
+      const wide = Math.max(0, Math.min(7, track.clear[i] - 1.8));
+      for (let k = 0; k < 8; k++) {   // nearer the middle with every try
+        const off = (Math.random() * 2 - 1) * wide * (1 - k / 7), bx = x - dy * off, by = y + dx * off;
+        if (!free(bx, by)) continue;
+        this.add(bx, by);
+        break;
+      }
+    }
+  }
+
+  // a spot as far from the other boxes as LOOT_GAP, or the best of a few tries
+  place(own = null) {
+    let best = null, bestD = -1;
+    for (let k = 0; k < 40; k++) {
+      const p = this.spot();
+      if (!p) continue;
+      const d = Math.min(1e9, ...this.boxes.filter(b => b !== own).map(b => Math.hypot(b.x - p[0], b.y - p[1])));
+      if (d > bestD) { bestD = d; best = p; }
+      if (d > LOOT_GAP) break;
+    }
+    return best;
+  }
+
+  update(dt, time, tanks) {
+    const got = super.update(dt, time, tanks, () => 0.3);
+    return got.map(([t, type, b]) => {
+      b.wait = this.spot ? LOOT_WAIT : ROUTE_WAIT;
+      const at = this.spot && this.place(b);
+      if (at) {
+        [b.x, b.y] = at;
+        b.mesh.position.set(at[0], at[1], this.z);
+      }
+      const extra = Object.entries(LOOT), total = extra.reduce((s, [, v]) => s + v.weight, 0);
+      let r = Math.random() * total * 2.2;   // rather less than half of them
+      for (const [k, v] of extra) if ((r -= v.weight) <= 0) return [t, k, b];
+      return [t, type, b];
+    });
+  }
 }

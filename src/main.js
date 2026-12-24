@@ -1,10 +1,12 @@
-import { Game, PLAYER_COLORS, AMMO_MAX } from './game.js';
+import { Game, PLAYER_COLORS, AMMO_MAX, CATCHUP } from './game.js';
 import { formatTime } from './race.js';
+import { LIVES } from './townwall.js';
 import { QuizView } from './quiz.js';
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { sound } from './audio.js';
 import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
+import { MAP, MAPS } from './maps.js';
 
 const $ = sel => document.querySelector(sel);
 const showFps = new URLSearchParams(location.search).has('fps');
@@ -14,6 +16,7 @@ const JOIN_BIG = 'Pritisni <b>A</b> na kontrolerju, <b>preslednico</b> (WASD) al
 // 1 krog, 2 kroga, 3 krogi, 5 krogov
 const laps = n => `${n} ${n % 100 === 1 ? 'krog' : n % 100 === 2 ? 'kroga' : n % 100 === 3 || n % 100 === 4 ? 'krogi' : 'krogov'}`;
 const JOIN_SMALL = 'Pridruži se: A na kontrolerju · preslednica · desni Ctrl';
+const CHANGE = 'X, F ali /: zamenjaj igralca · B, X na tipkovnici ali Delete: izstopi';
 
 class Hud {
   constructor() {
@@ -33,7 +36,7 @@ class Hud {
 
   // which mode is on: the switcher at the left (under the minimap), and a banner for a moment after a switch
   showMode(game) {
-    const run = game.running(), key = game.mode + run;
+    const run = game.running(), key = game.mode + run + game.snow.on;
     const top = this.map.hidden ? '' : `${this.map.offsetTop + this.map.offsetHeight + 8}px`;
     if (this.modes.style.top !== top) this.modes.style.top = top;
     if (key === this.lastKey) return;
@@ -45,6 +48,18 @@ class Hud {
     for (const b of this.modes.children) {
       b.addEventListener('click', () => { if (!game.running() && !game.quiz) game.setMode(b.dataset.mode); });
     }
+    const other = Object.values(MAPS).find(m => m !== MAP), map = document.createElement('button');
+    map.className = 'map';
+    map.title = 'Drug zemljevid (P ali L3)';
+    map.innerHTML = `🗺️ ${MAP.icon} ${MAP.name} → ${other.icon} ${other.name}`;
+    map.addEventListener('click', () => { map.blur(); game.nextMap(true); });
+    this.modes.append(map);
+    const snow = document.createElement('button');
+    snow.className = 'map';
+    snow.title = 'Sneženje (N)';
+    snow.innerHTML = `❄️ SNEG: ${game.snow.on ? 'DA' : 'NE'}`;
+    snow.addEventListener('click', () => { snow.blur(); game.snow.toggle(); });
+    this.modes.append(snow);
     if (this.lastMode && this.lastMode !== game.mode && game.players.length) {   // with no players the prompt says it
       const t = MODE_TEXT[game.mode];
       this.banner.style.setProperty('--m', t.color);
@@ -93,7 +108,8 @@ class Hud {
         const where = pr.finished != null ? `cilj ${formatTime(pr.finished)}` : `krog ${lap}/${race.laps}`;
         info = `<span class="score">${pr.position}.</span><span class="lap">${where}</span>${ammo}` +
                (pr.best != null ? `<span class="hp">${formatTime(pr.best)}</span>` : '') +
-               (p.boost > 0.05 ? `<span class="boost">+${Math.round(p.boost * 20) * 5} %</span>` : '') + extra;
+               (alive && t.hp < t.maxHp ? `<span class="hp">${hp}</span>` : '') +   // burnt or shot
+               (p.boost > 0.05 ? `<span class="boost">+${Math.round((CATCHUP - 1) * p.boost * 20) * 5} %</span>` : '') + extra;
         if (p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
       }
       return `<div class="chip" style="--c:rgb(${r},${g},${b})"><span class="dot"></span><b>${p.name}</b>${info}</div>`;
@@ -109,16 +125,21 @@ class Hud {
     } else if (game.mode === 'castle') {
       ({ prompt, big } = this.castlePrompt(game, free));
     } else if (!race) {
-      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji · H ali ?: navodila</div>`;
-      else prompt = (free ? JOIN_SMALL + ' · ' : '') + 'Y ali Tab: dirka' +
-                    '<br>X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje · M ali Back: trgovina';
+      if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji · P ali L3: drug zemljevid · H ali ?: navodila</div>`;
+      else if (game.running()) {
+        prompt = 'X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje · Back, M ali L: tvoja trgovina' +
+                 '<br><b>Start</b> ali <b>Enter</b>: ustavi (nato lahko igralci vstopijo ali se zamenjajo)';
+      } else {
+        prompt = '<b>BITKA</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: dirka' +
+                 `<br>${CHANGE}` + (free ? ` · ${JOIN_SMALL}` : '');
+      }
     } else {
       const tr = race.track, head = `Proga ${tr.number}/${race.tracks.length}: <b>${tr.name}</b>`;
       if (race.state === 'lobby') {
         const km = (tr.length / 1000).toFixed(2).replace('.', ',') + ' km · ' + laps(race.laps);
         prompt = game.players.length
           ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: zombiji` +
-            '<br>X, F ali /: zamenjaj ime · M ali Back: trgovina' +
+            `<br>${CHANGE}` +
             (free ? ` · ${JOIN_SMALL}` : '')
           : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: zombiji</div>` +
             `<div class="hint">${JOIN_BIG}</div>`;
@@ -158,13 +179,13 @@ class Hud {
     }
   }
 
-  // castle defence: each player's questions and shop in their own corner, out of the others' way; closed, a small tab
-  // there says how to open it. Nobody stops while it is open (Castle.toggleDesk)
+  // battle and castle defence: each player's questions and shop in their own corner, out of the others' way; closed, a small tab
+  // there says how to open it. Nobody stops while it is open (Game.toggleDesk)
   drawDesks(game) {
-    const blink = Math.floor(game.time * 3) % 2 === 0, c = game.castle;
+    const blink = Math.floor(game.time * 3) % 2 === 0;
     const html = game.players.map((p, k) => {
       const pad = game.livePad(p);
-      if (!pad || p.padId.startsWith('demo') || game.mode !== 'castle' || !c.playing) return '';
+      if (!pad || p.padId.startsWith('demo') || !game.shopOpen()) return '';
       const kb = pad.kind !== 'pad', key = pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : 'Back';
       if (!p.desk) return `<div class="desk tab d${k}">🛒 ${p.name} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: trgovina</div>`;
       const hint = kb ? `številke: odgovor ali nakup · Enter: potrdi ali še eno vprašanje · <b>${key}</b> ali Esc: zapri`
@@ -180,26 +201,28 @@ class Hud {
     const c = game.castle, pct = Math.ceil(c.strength * 100);
     const bar = `<div class="walls">Obzidje ${c.walls.map(h => `<i style="--k:${Math.round(h / 25 * 100)}%"></i>`).join('')} ${pct} %</div>`;
     const shop = 'Back, M ali L: vprašanja in trgovina';
+    const town = MAP.defence === 'wall', name = town ? 'OBRAMBA OBZIDJA' : 'OBRAMBA GRADU';
+    const lives = town ? ` · Mesto ${'❤️'.repeat(c.lives)}${'🖤'.repeat(LIVES - c.lives)}` : '';
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>OBRAMBA GRADU</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka` + (free ? ` · ${JOIN_SMALL}` : '') +
+        ? `<b>${name}</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka<br>${CHANGE}` + (free ? ` · ${JOIN_SMALL}` : '') +
           '<br>Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.'
-        : `<div class="title">OBRAMBA GRADU</div>Branite Ljubljanski grad pred valovi pošasti.<div class="hint">${JOIN_BIG}</div>` +
+        : `<div class="title">${name}</div>${town ? 'Branite piransko obzidje. Če pade, pošasti stečejo na Tartinijev trg!' : 'Branite Ljubljanski grad pred valovi pošasti.'}<div class="hint">${JOIN_BIG}</div>` +
           '<div class="hint">Y ali Tab: bitka</div>' };
     }
     if (c.state === 'prepare') {
       const next = BOSS_TEXT[c.bossOf(c.wave)];
-      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (X, F ali /; naslednja: LB, R ali desni Shift) okoli gradu, nato z dvigalom na obzidje` +
+      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (X, F ali /; naslednja: LB, R ali desni Shift) ${town ? 'pred obzidjem' : 'okoli gradu'}, nato z dvigalom na obzidje${lives}` +
         `<br>${shop} · <b>Start</b> ali <b>Enter</b>: val takoj${bar}` };
     }
     if (c.state === 'wave') {
       const b = c.boss, bt = b && BOSS_TEXT[b.kind];
       const boss = b ? ` · 👑 ${bt.icon} ${bt.name} <span class="bosshp">${'█'.repeat(Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}${'░'.repeat(10 - Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}</span>` : '';
-      return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti · ${shop} · <b>Start</b> ali <b>Enter</b>: prekini${bar}` };
+      return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti${lives} · ${shop} · <b>Start</b> ali <b>Enter</b>: prekini${bar}` };
     }
     const rows = [...game.players].sort((a, b) => b.score - a.score).map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
-    return { big: true, prompt: `<div class="title">${c.strength > 0 ? 'KONEC' : 'GRAD JE PADEL'}</div>` +
-      `${c.strength > 0 ? 'Vsi tanki so uničeni.' : 'Obzidje je v ruševinah.'} Prišli ste do ${c.wave}. vala in ustavili pošasti: ${c.kills}.${rows}` +
+    return { big: true, prompt: `<div class="title">${town ? (c.lives > 0 ? 'KONEC' : 'MESTO JE PADLO') : c.strength > 0 ? 'KONEC' : 'GRAD JE PADEL'}</div>` +
+      `${town ? (c.lives > 0 ? 'Vsi tanki so uničeni.' : 'Pošasti so zavzele Tartinijev trg.') : c.strength > 0 ? 'Vsi tanki so uničeni.' : 'Obzidje je v ruševinah.'} Prišli ste do ${c.wave}. vala in ustavili pošasti: ${c.kills}.${rows}` +
       '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · Y ali Tab: bitka</div>' };
   }
 
@@ -208,12 +231,12 @@ class Hud {
     const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu · M ali Back: trgovina` +
+        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu<br>${CHANGE}` +
           (free ? ` · ${JOIN_SMALL}` : '')
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
           `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu</div><div class="hint">${JOIN_BIG}</div>` };
     }
-    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL}` : '') + ' · <b>Start</b> ali <b>Enter</b>: prekini' };
+    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + ' · <b>Start</b> ali <b>Enter</b>: prekini' };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
       .map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
     const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;
@@ -305,6 +328,8 @@ for (const ev of ['gesturestart', 'touchmove', 'dblclick']) {
 }
 
 setupFullscreen();
+$('#loading').textContent = MAP.loading;
+document.title = MAP.title[0] + MAP.title.slice(1).toLowerCase();
 const game = new Game($('#view'), new Hud());
 new Help($('#help'), $('#helpbtn'), game);
 game.start().then(() => {

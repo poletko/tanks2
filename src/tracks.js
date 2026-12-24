@@ -1,7 +1,7 @@
 // Tracks edited in the track editor (editor.js, tool 4): a track's centreline as a few control points, saved by
 // tools/server.py to data/custom_tracks.json, keyed by the automatic track's name, so rerunning
 // tools/build_tracks.py keeps them (as long as it still finds a track of that name). A custom entry either
-// replaces the track's line ({ ctrl }) or hides the track ({ hidden: true }).
+// replaces the track's line ({ ctrl }) or hides the track ({ hidden: true }), and may put jumps on it ({ jumps }, stunts.js).
 // buildTrack turns control points into what race.js needs, the way tools/build_tracks.py does it: points every
 // STEP metres, clearance, corners and checkpoints.
 

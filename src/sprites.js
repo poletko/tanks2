@@ -92,6 +92,18 @@ export function makeTankTextures(color) {
   };
 }
 
+// a red line around a tank's silhouette, shown where a building hides the tank; the texture is OUTLINE_SIZE times as
+// wide as the tank's body
+export const OUTLINE_SIZE = 1.4;
+export function makeOutlineTexture() {
+  const side = 40 * OUTLINE_SIZE, [c, ctx] = canvas(side, side), at = (side - 45) / 2;
+  rrect(ctx, at, at, 45, 45, 6);
+  ctx.strokeStyle = 'rgb(255,20,20)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  return texture(c);
+}
+
 // soft round blob, white, for glows and particles (tinted per instance)
 export function makeGlowTexture() {
   const c = document.createElement('canvas');

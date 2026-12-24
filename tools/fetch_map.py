@@ -4,7 +4,7 @@
 Writes data/tiles/r{row}c{col}.jpg, data/ortho.jpg (all tiles in one) and data/map.json; then run tools/build_collision.py. All coordinates in map.json are local metres:
 x east, y north, (0, 0) at the map's south-west corner.
 
-    python3 tools/fetch_map.py            # Tromostovje, 1024 m square
+    python3 tools/fetch_map.py [--map piran] [--refresh]   # 1024 m square; the maps are in tools/maps.py
 """
 import json
 import math
@@ -14,15 +14,17 @@ import time
 
 import requests
 
-import roof_colors   # tools/roof_colors.py, next to this file
+import maps          # tools/maps.py and tools/roof_colors.py, next to this file
+import roof_colors
 
-CENTER_LAT, CENTER_LON = 46.05090, 14.50650   # Tromostovje, nudged south-east to take in the castle hill edge
+MAP = maps.pick()
+CENTER_LAT, CENTER_LON = MAP["center"]
 SIZE_M = 1024          # map side in metres
 TILE_PX = 1024         # orthophoto tile size in pixels
 TILES = 4              # tiles per side -> 0.25 m per pixel
-# Ljubljana Castle's courtyard: buildings within CASTLE_R of it get the castle facade (OSM tags none of them)
-CASTLE = (46.048996, 14.50848)
-CASTLE_R = 60   # the courtyard to the corner tower; the funicular station (railway=*) is left out
+# Ljubljana Castle's courtyard: buildings within its radius get the castle facade (OSM tags none of them); the
+# funicular station (railway=*) is left out
+CASTLE = MAP["castle"]
 WMS = "https://ipi.eprostor.gov.si/wms-si-gurs-dts/wms"
 WMS_LAYER = "SI.GURS.ZPDZ:DOF025"
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
@@ -99,6 +101,8 @@ out body geom;"""
   way["man_made"="bridge"]{b}; relation["man_made"="bridge"]{b};
   way["bridge"]["highway"]{b};
   way["tunnel"="building_passage"]{b};
+  way["natural"="coastline"]{b};
+  way["man_made"~"^(pier|breakwater|quay)$"]{b};
 );
 out geom;"""
     for attempt in range(6):
@@ -172,15 +176,17 @@ def osm_height(tags):
 
 
 def near_castle(rings):
+    if not CASTLE:
+        return False
     ring = rings["o"][0]
-    cx, cy = local(*CASTLE)
+    cx, cy = local(*CASTLE[0])
     x, y = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
-    return math.hypot(x - cx, y - cy) < CASTLE_R
+    return math.hypot(x - cx, y - cy) < CASTLE[1]
 
 
 def build(elements):
     """Polygons are {"o": outer rings, "i": inner rings}; lines are {"pts": [...], "w": width in metres}."""
-    out = {"buildings": [], "water": [], "bridgeAreas": [], "bridgeLines": [], "passages": []}
+    out = {"buildings": [], "water": [], "bridgeAreas": [], "bridgeLines": [], "passages": [], "coast": []}
     for el in elements:
         tags = el.get("tags", {})
         if el["type"] == "way":
@@ -195,6 +201,15 @@ def build(elements):
             rings = {"o": join_rings(ways(("outer", ""))), "i": join_rings(ways(("inner",)))}
             if not rings["o"]:
                 rings = None
+        if tags.get("natural") == "coastline" and el["type"] == "way":   # the sea is on the right of it
+            out["coast"].append(pts)
+            continue
+        if tags.get("man_made") in ("pier", "breakwater", "quay") and el["type"] == "way":   # out over the sea
+            if rings:
+                out["bridgeAreas"].append(rings)
+            else:
+                out["bridgeLines"].append({"pts": pts, "w": width_of(tags, 5.0)})
+            continue
         if tags.get("man_made") == "bridge":
             if rings:
                 out["bridgeAreas"].append(rings)
@@ -205,9 +220,17 @@ def build(elements):
                 h = osm_height(tags)
                 if h is not None:
                     rings["h"] = round(h, 1)
-                castle = tags.get("historic") == "castle" or tags["building"] == "castle"
+                # Piran's "castles" in OSM are palaces; its town walls are what is defended there
+                castle = tags.get("historic") == "citywalls" if not CASTLE else \
+                    tags.get("historic") == "castle" or tags["building"] == "castle"
                 if castle or ("railway" not in tags and near_castle(rings)):
                     rings["k"] = "castle"
+                if MAP.get("uses"):   # what it is, where that shows on its facade (facades.js)
+                    if tags["building"] in ("church", "cathedral", "chapel", "bell_tower") or \
+                            tags.get("amenity") == "place_of_worship":
+                        rings["u"] = "church"
+                    elif rings["id"] in MAP["uses"]:
+                        rings["u"] = MAP["uses"][rings["id"]]
                 out["buildings"].append(rings)
         elif tags.get("natural") == "water" or tags.get("waterway") == "riverbank":
             if rings:
@@ -219,6 +242,28 @@ def build(elements):
     return out
 
 
+def mark_detached(buildings):
+    """d: 1 on houses with no other building within 2 m: villas on the hillside, not part of a terrace"""
+    boxes = [(min(p[0] for p in b["o"][0]), min(p[1] for p in b["o"][0]),
+              max(p[0] for p in b["o"][0]), max(p[1] for p in b["o"][0])) for b in buildings]
+
+    def gap(p, ring):
+        best = 1e9
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:]):
+            dx, dy = x1 - x0, y1 - y0
+            k = max(0, min(1, ((p[0] - x0) * dx + (p[1] - y0) * dy) / ((dx * dx + dy * dy) or 1)))
+            best = min(best, math.hypot(p[0] - x0 - k * dx, p[1] - y0 - k * dy))
+        return best
+
+    for i, b in enumerate(buildings):
+        x0, y0, x1, y1 = boxes[i]
+        near = [c for j, c in enumerate(buildings) if j != i and boxes[j][0] < x1 + 2 and boxes[j][2] > x0 - 2
+                and boxes[j][1] < y1 + 2 and boxes[j][3] > y0 - 2]
+        if not any(gap(p, c["o"][0]) < 2 for c in near for p in b["o"][0]) and \
+                not any(gap(p, b["o"][0]) < 2 for c in near for p in c["o"][0]):
+            b["d"] = 1
+
+
 # street centrelines: where narrow streets are (tools/build_collision.py) and what race tracks follow
 # (tools/build_tracks.py). Not loaded by the game.
 SKIP_HIGHWAYS = {"steps", "elevator", "corridor", "proposed", "construction", "platform", "bus_stop", "raceway"}
@@ -228,7 +273,8 @@ def build_streets(elements):
     out = []
     for el in elements:
         tags = el.get("tags", {})
-        if el["type"] != "way" or "geometry" not in el or tags.get("highway") in SKIP_HIGHWAYS:
+        skip = SKIP_HIGHWAYS - {"steps"} if MAP.get("steps") else SKIP_HIGHWAYS
+        if el["type"] != "way" or "geometry" not in el or tags.get("highway") in skip:
             continue
         if tags.get("area") == "yes" or tags.get("indoor") == "yes":
             continue
@@ -240,7 +286,8 @@ def build_streets(elements):
 
 
 def main():
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+    root = MAP["dir"]
+    os.makedirs(root, exist_ok=True)
     fetch_tiles(os.path.join(root, "tiles"))
     stitch_tiles(os.path.join(root, "tiles"), os.path.join(root, "ortho.jpg"))
     margin = 60 * K
@@ -252,6 +299,8 @@ def main():
             json.dump(overpass((s, w, n, e)), f)
     with open(raw) as f:
         data = build(json.load(f))
+    if MAP.get("uses"):
+        mark_detached(data["buildings"])
     raw_streets = os.path.join(root, "osm_streets_raw.json")
     if "--refresh" in sys.argv or not os.path.exists(raw_streets):
         with open(raw_streets, "w") as f:

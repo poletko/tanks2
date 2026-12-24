@@ -6,13 +6,36 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 
 ## Files
 - `index.html`: page, HUD styles. `src/main.js`: HUD and boot. `src/game.js`: everything in play.
+- `src/maps.js`: the two maps, Ljubljana (`data/`) and Piran (`data/piran/`), and what differs between them (`MAP`: spawn, jumps,
+  loot, facades, defence); `switchMap` reloads the page with `?map=` and remembers it. `tools/maps.py` is the data tools'
+  side: all of them take `--map piran`. Buttons: P, L3 (`map` action) in a lobby, or the one under the modes.
+- `src/jumps.js`: ramps over the water (`Jumps`, from the end of Piran's pier over the harbour mouth, battle and race only): `t.fly` while in the air (no driving, no
+  water, `t.lift` drawn); below `need` of full speed the tank lands short, in the water.
+- `src/stunts.js`: jumps on race tracks (`Stunts`, `game.stunts`; race only): turbo pad, ramp and burning ring, saved per track in
+  `custom_tracks.json` (`jumps`), placed in the track editor (J: `newJump` finds a straight, wide spot). `arc(u, s)` is the flight by speed;
+  `t.fly.stunt` marks a tank in it (jumps.js skips those). `pass` notes who went by a ring and how far off, `judge` gives
+  the prizes once everyone has (3 / 1 / burning and a repair: agreed with the user).
+- `src/townwall.js`: Piran's castle defence (`TownWall extends Castle`, as `game.castle`): an open wall-walk (`PLAN`, see `Deck`) over a
+  breakable wall in place of the real one and its gate. A fallen stretch opens the tank field (`ground()`), monsters follow
+  `Flow` (Dijkstra on a 1 m grid, recomputed when a stretch falls) through it to Tartinijev trg and take the town's
+  `lives`; `z.coming`/`z.through` mark those on the way. Its camera (`look`) follows the tanks, never past `view`, the whole of it (`bounds()`). Fallen stretches are rebuilt weaker between waves.
 - `src/world.js`: ground (`data/ortho.jpg`), drivable-area overlay (shader on `collision.png`), buildings
   extruded to `buildingHeight()` with orthophoto roofs and sun-shaded walls. `Z` holds layer heights.
+- `src/snow.js`: snowfall (`Snow`, `game.snow`; N): `level` 0-1 lies everywhere but on water; `snowy(material)` lets it settle on a basic
+  material (ground, roofs, rubble), the facades, wall-walk and `Rig`s take `SNOW_LEVEL`. Marks (`track`, `clear`: treads, monsters' feet, every
+  scorch) are pressed into the GPU texture `bare` and a coarse CPU grid; `at(x, y)` says how much lies there, `take(x, y)` picks some up
+  (meant for monsters that will throw snowballs). Hidden while the editor is open. `?snow=1|0`, else as last time, else in winter only.
 - `src/facades.js`: generated facades: a canvas atlas (6 old-town plaster styles, concrete strip, glass; an
   upper-floor bay and ground-floor shop/door bays each) and the wall shader that fits whole bays along each wall
   and whole floors up it. Tall buildings (>= 15 m) whose roof isn't clay tiles get one of 8 modern styles,
   neighbours (within 90 m) different where possible; Ljubljana Castle (`k: 'castle'` from `fetch_map.py`) gets
-  pale stone, a few arched windows and battlements on a parapet above its roof.
+  pale stone, a few arched windows and battlements on a parapet above its roof. Piran has its own set (`PIRAN`: Venetian
+  colours, each style with its own windows, shutters and an alternative bay with a balcony, washing, flowers ...), picked
+  in `facadeStyles` by what the building is (`u` church, palace, gothic; `d` a detached villa) and unlike its neighbours.
+  Real houses: `data/facades.json`, `data/piran/facades.json` (by OSM id, read by eye from Commons photos, `src` says which): colours,
+  `floors`, `bay`, window and ground floor kinds, described above `useReal`, which gives each different one an atlas column after the
+  generated ones (`COLS` per band, room for 192). Wall, ground floor and trim colours are not in the atlas but per building (`facadeColours`, attributes
+  `paint*`), so they don't make a look different: the atlas is transparent where the wall shows, and drawn twice, with black and with white trim; `b.real` in `map.json`'s buildings, set by `loadMap`. A real house's storeys go to the shader as a negative `wall.z`.
 - `src/map.js`: loads `data/map.json` + `data/collision.png`; `Field.at/normal/collideCircle`; `reachable`;
   `applyAreas` recomputes the tank field around an edit from `field.base` plus every correction area in order.
 - `src/race.js`: tracks from `data/tracks.json` with the track editor's changes, their markings (`TrackMarks`: amber in corners, every
@@ -24,7 +47,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/load.js`: data loads with retries (headless Chrome sometimes aborts the first image request at startup).
   `game.mode` is 'battle', 'race', 'coop' or 'castle' (Y / Tab cycles, `Game.nextMode`); a race goes lobby -> countdown -> racing -> done. While racing,
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
-- `src/powerups.js`: ? boxes along the track (`PowerUps`); `Game.powerUp` applies what one gives.
+  In a race everything drives `RACE_PACE` faster (`game.js`); `build_tracks.py` still times its laps at the normal speed.
+- `src/powerups.js`: ? boxes along the track (`PowerUps`) and, on maps with `loot`, strewn around town in battle (`Loot`: also coins and
+  items for the bank; a taken one turns up elsewhere) and in co-op along the route (`Loot.along`); `Game.powerUp` applies what one gives.
 - `src/destruction.js`: destructible buildings, in every mode (`Destruction`): hit points from volume
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
@@ -35,19 +60,23 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
 - `src/quiz.js`: the math break every `QUIZ_INTERVAL` (480 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
-  `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, then the shop. While `game.quiz` is set,
+  `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, no shop. The shop is each player's own panel (`Game.toggleDesk`, `shopOpen`), only during
+  a battle or castle defence (the user asked for that). While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
-  `QUIZ_SUBJECT` ('anglescina' for now, the user asked for it temporarily; 'math' to go back) switches to English (`src/anglescina.js`, 5th grade, asked in Slovenian) or social studies
-  from `src/druzba.js` (5th grade textbook, pages 10-37): `makeChoice` deals from a shuffled deck shared by all players,
-  three options, up/down or keys 1-3, two tries; wrongly tried options are struck through and skipped.
+  What each player is asked comes from `src/questions.js`: their own plain text file `vprasanja/<name>.txt` (`fileOf`:
+  klara, ziga, tilen, eva, filip), which the user edits by hand: questions with `+` right and `-` wrong answers (a choice,
+  up/down or keys 1-3, two tries; wrongly tried options struck through and skipped), `= n` numbers for the wheels,
+  `vključi:` other files (the sets in `vprasanja/sklopi/`: 5th grade English and social studies, 2nd grade sums),
+  `računi do N` made-up sums (`makeQuestion(max)`), `naslov:` the subject. Each player has a shuffled deck of their own.
+  The format is described at the top of each player's file and of questions.js; keep them in step.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
   `MINE_FUSE`, except in castle defence), mortar (hold to aim), tesla, laser, flamethrower (`streams` following
   the turret, drawn by `Flames`); the cycle button picks the next one owned (`Weapons.cycle`);
   power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
 - `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
   track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
-  crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, interval `SPAWN_START` ->
-  `SPAWN_MIN`), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
+  crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, as often as `pace` says: more with
+  time and with the players still in), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
   `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
   at `past(t, HERMIT_LAG)`, from `t.past` (each tank's recent positions, recorded in `updateZombies`). A bad Santa sets `t.carried` on a
@@ -60,9 +89,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   the field it drives on (walk, platform or ground). What a tank on the walls fires starts from `below()`, the ground
   point seen under its barrel, and is drawn over everything (`Game.drawOver`). Walls are `SEGMENTS` with hit points
   (`hitWall`); monsters attack `foot` points (`quarry`). Each player's questions and shop are their own `Quiz` in
-  `p.desk` (`toggleDesk`, `updateDesks`, drawn by `Hud.drawDesks`), not `game.quiz`, so nothing freezes, the owner's tank
+  `p.desk` (`Game.toggleDesk`, `updateDesks`, in battle too, drawn by `Hud.drawDesks`), not `game.quiz`, so nothing freezes, the owner's tank
   neither: a controller's D-pad and A go to the panel and the tank uses `pad.stick` and `shoot` (RT/RB); a keyboard's
-  digits and Enter go through `Game.castleKey` (`Quiz.shopKey` in the shop). What a tank on the walls fires ignores the
+  digits and Enter go through `Game.deskKey` (`Quiz.shopKey` in the shop). What a tank on the walls fires ignores the
   shell field for its first `HIGH_CLEAR` metres (weapons.js), flying over the lower walls and roofs below. `p.free`:
   free mines on top of bought ones (`Weapons.count/take`). Each wave has a boss (`BOSSES`, `bossOf(n)`, queued as
   `boss:kind`; `c.boss`, `bossNews` for the HUD banner, names in `BOSS_TEXT` in help.js). Here a sheep walks to the walls
@@ -79,6 +108,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/monsters.js`: the other monsters' looks: 3D bunny, sheep, dinosaur and worm (`BunnyRig`, `SheepRig`, `DinoRig`, `WormRig`), the worms' `Trail`, the spider's canvas texture, the alien octopus (`AlienRig`: tentacle chains, a bead arm along a curve to the tank it grabs), the hermit (`HermitRig`, glowing eyes unbaked) and bad Santa (`SantaRig`, returns his hands), the spider's legs (`SpiderRig`: 3D bones, feet
   stepping onto the ground or a roof, `Coop.groundAt`) and the blood fountain (`Gore`: drops with height and gravity).
   `SuitRig`: the suit a bad Santa leaves.
+- `src/taunts.js`: victory dances. A monster that destroyed a tank (`Game.killTank`'s `by`, so monsters pass themselves to
+  `hitTank`) or got to Piran's square (`z.won`) does nothing else for `z.taunt` seconds (`Coop.celebrate`), drawn by
+  `poseTaunt` after `drawPlain`, with a bubble (`z.bubble`); once the game is over all of them keep at it. A tank that got
+  another one has `t.cheer` seconds of spinning its turret and hopping, drawn only (`cheerPose`); firing ends it.
 - `src/remains.js`: how the big monsters die (`Remains`, `coop.remains`, shared with castle defence): `shatter` /
   `shatterRig` (a spider's or dinosaur's meshes fly apart and stay lying, as corpses, up to `MAX_CORPSES`), `vanish`
   (Santa: smoke, then his suit), `ascend` (hermit: a column of light). Cleared when a game restarts.
@@ -89,14 +122,16 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks`.
 - `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus. A controller without the standard
-  layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`).
-- Players join (A), leave (B) and change names (special: `Game.rename`) only in a lobby (`Game.inLobby`: race lobby/done,
-  co-op and castle defence between games); battle has no lobby, players come and go any time there (no renaming). In a
+  layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`);
+  `LAYOUTS` says which button is which on ones that number them differently (the user's Shanwan, USB 2563:0526).
+- Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, `Game.rename`) only in a lobby (`Game.inLobby`:
+  race lobby/done, co-op and castle defence between games, battle until `startBattle`: `game.battle` 'lobby' or 'play', nobody fires or picks up
+  boxes before; Start stops it again; demo bots start it at once). The user asked for joining before the start only. In a
   lobby LB/RB pick the track and `Weapons.control` does nothing.
 - `src/rig.js`: 3D models made of simple parts (`Rig`): their own light from the map's sun (`SUN`), and `bake`, which
   merges parts that don't move into one mesh, shared per kind. `src/tankmodel.js`: the 3D tank (`TankModel`), also the
   wreck, squashed so tanks drive over it.
-- `src/sprites.js`: a tank's flat shadow and ghost, glow and scorch textures. `src/audio.js`: synthesised sounds, and an `Engine`
+- `src/sprites.js`: a tank's flat shadow and ghost, the ghost's red outline, glow and scorch textures. `src/audio.js`: synthesised sounds, and an `Engine`
   voice per tank (rumble + tread rattle from its speed, panned by screen position; `Game.updateEngines`).
 - `vendor/three.module.js`: Three.js r160, vendored so it works offline.
 - `tools/fetch_map.py`: GURS WMS orthophoto tiles (stitched into `data/ortho.jpg`) and Overpass OSM data
@@ -108,6 +143,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   (R tanks = buildings, G shells = buildings, B water; 128 + 10 * metres; row 0 north). Computing them in the
   browser took ~2 s per field. First widens narrow streets (passages near an OSM street that open into drivable
   space at both ends) by carving buildings back to `CLEAR`; only collision changes, not the 3D buildings.
+  Piran's sea is flooded from OSM coastlines (`coast`), and with `street_clear` every OSM street, steps too, gets that much
+  room either side of its centreline (never through the town walls).
+- `tools/street_test.py`: checks that a tank fits through every street and gets there from the main square (`--map piran`; the
+  browser test's `piran` section runs it). Run it after `build_collision.py`.
 - `tools/build_tracks.py`: race loops along `data/streets.json` (OSM centrelines, written by `fetch_map.py`),
   kept where a bot lap simulated with the game's driving model takes `LAP_TIME`, scored mostly on corners per km.
   Loops may cross themselves (a junction passed twice, never a street twice) but not run alongside themselves
@@ -115,23 +154,28 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `collision.png` or the tank speed/size (its constants mirror `game.js`).
 - `tools/browser_test.py`: headless Chrome over the DevTools protocol, with a fake gamepad and real mouse input
   for the editor (saves to a temp file, never to `data/corrections.json`); also drives into the river and has a bot
-  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 50-95 s); it shoots a house down and checks it comes back;
+  lap every track by calling `game.update(1/60)` in a loop (bot laps must be 30-60 s, Piran 22-60); it shoots a house down and checks it comes back;
   it answers a math break (right, wrong, digit wheels), buys in the shop, and fires every special weapon; in co-op it
   checks the camera, zombies spawning off screen, shells and bites, crushing, game over and restart; in castle defence
   a full circle of the walls both ways with overtaking, the elevator, waves, falling walls, every boss, each trap and a player's own questions.
-  `tracks`: checkpoint gates light up and flash, and the track editor drags, adds and removes points, hides and resets
+  `tracks`: checkpoint gates light up and flash, and the track editor drags, adds and removes points, hides and resets, a jump is placed, flown and judged
   (saving to a temp file, never to `data/custom_tracks.json`).
-  `--only SECTION` runs one part. Don't run two at once: under that load data files sometimes fail to load.
+  `piran` (streets, jumps, loot, facades, bot laps) and `townwall` (Piran's defence: a breach, every kind of monster running through it, lives).
+  `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
+  `facades`: every house in `facades.json` is drawn in its colour and with its storeys.
+  `taunts`: the red outline, a tank's cheer and every kind of monster's taunt.
+  `--only SECTION` runs one part. Two parts at once are fine, three or more overload the machine: pages then time out loading.
 
 ## Conventions
 - World units are metres, x east, y north, (0, 0) the map's SW corner. Pads report y down; the game flips it.
 - Perspective camera looking straight down (`FOV`); height set so the shorter screen side shows `cam.view` metres
   of ground. Everything is depth-tested so buildings hide what's behind them; flat layers sit at `Z` heights and
-  are ordered by `renderOrder` (`L`). A tank under a building shows as a `GreaterDepth` ghost.
+  are ordered by `renderOrder` (`L`). A tank under a building shows as a `GreaterDepth` ghost with a red outline.
 - Water is not a wall: a tank whose centre goes 0.2 m over it sinks (`SINK_TIME`) and respawns at `t.safe`, the
   last spot it was more than `TANK_R + 0.6` from the water, facing away from it (in a race on the track).
 - A tank lost in a race comes back on the track (`Race.respawnSpot`): beside where it was lost, or just behind the last
-  of the others further on, with the checkpoints up to there counted.
+  of the others further on, with the checkpoints up to there counted. A tank that drives on past its next gate without going through
+  it (`Race.pastGate`) is warned at `MISS_WARN` metres and blown up at `MISS_LIMIT`, so it comes back before that gate.
 - Building heights: LiDAR `hl` (planned: nDMP sheets from clss.si, D96/TM km sheets E461-462 x N100-101),
   else OSM `h`, else a 12-14 m guess.
 - Destruction is never saved: it doesn't touch `corrections.json` or `collision.png`. `Game.refreshArea` applies

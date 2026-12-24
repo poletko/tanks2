@@ -5,25 +5,33 @@ import { fetchRetry } from './load.js';
 import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.js';
 import { Input } from './input.js';
 import { TankModel } from './tankmodel.js';
-import { makeTankTextures, makeGlowTexture, makeScorchTexture } from './sprites.js';
+import { startCheer, cheerPose } from './taunts.js';
+import { makeTankTextures, makeGlowTexture, makeOutlineTexture, makeScorchTexture, OUTLINE_SIZE } from './sprites.js';
 import { sound } from './audio.js';
 import { buildWorld, buildingHeight, updateFieldTexture, Z } from './world.js';
 import { Editor } from './editor.js';
-import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN } from './race.js';
-import { PowerUps, POWERUPS } from './powerups.js';
+import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN, MISS_WARN, MISS_LIMIT } from './race.js';
+import { PowerUps, POWERUPS, Loot, LOOT } from './powerups.js';
+import { Jumps } from './jumps.js';
+import { Stunts, TURBO_SPEED } from './stunts.js';
+import { MAP, switchMap } from './maps.js';
+import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { Bank } from './bank.js';
-import { Quiz } from './quiz.js';
+import { Quiz, SHOP, CASTLE_SHOP } from './quiz.js';
+import { loadQuestions } from './questions.js';
 import { Weapons, HIGH_CLEAR } from './weapons.js';
 import { iconTexture } from './icons.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
-import { Castle, CASTLE_VIEW } from './castle.js';
+import { Castle } from './castle.js';
+import { TownWall } from './townwall.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
 const TANK_R = 1.5 * TANK_SCALE;
 const TANK_SPEED = 24.375;    // m/s (Tank Arena's 15, +25%, +30%)
 const TURN_SPEED = 7.0;       // rad/s
+const RACE_PACE = 1.5;        // in a race tanks drive (and turn, so corners stay as tight) this much faster; the user asked for it
 const SQUEAL_FROM = 0.3;      // tyres squeal above this share of top speed x share of top turn rate ...
 const SQUEAL_RANGE = 0.3;     // ... at full volume this much above it
 const TURRET_SPEED = 14.0;
@@ -38,12 +46,11 @@ const AMMO_TIME = 1.5;        // seconds to get one back
 // Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
 // truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
 // metres behind. That keeps the pack together.
-const CATCHUP = 2.0;
+export const CATCHUP = 1.4;   // the user asked for less than the 2 it was
 const CATCHUP_FROM = 15;
 const CATCHUP_FULL = 200;
 const SPREAD = 0.1;
 const TURBO_TIME = 3.0;       // power-ups
-const TURBO_SPEED = 1.5;
 const MAX_SPEED = 2.2;        // speed multiplier never over this, catch-up and turbo together
 const SHIELD_TIME = 5.0;
 const TRIPLE_SHOTS = 3;
@@ -57,8 +64,8 @@ const SPLASH_RESPAWN = 0.6;   // then this long until it is back on the bank
 const VIEW_MIN = 120;         // shorter screen side in metres, close up
 const VIEW_MAX = 220;         // furthest the shared camera zooms out (tanks still ~15 px on a 1080p screen)
 const VIEW_MARGIN = 30;       // room kept around the tanks
-const SPAWN_CENTER = [490, 555];   // Tromostovje in map metres
-const SPAWN_RADIUS = 140;
+const SPAWN_CENTER = MAP.spawn;   // Tromostovje or Tartinijev trg, in map metres
+const SPAWN_RADIUS = MAP.spawnRadius;
 const SPAWN_EDGE = 12;        // metres a tank coming back keeps from the screen edge
 const ICON_SIZE = 2.6;        // metres, the selected special item's icon beside a tank (icons.js)
 const SHADOW_OFFSET = [-0.35 * TANK_SCALE, 0.7 * TANK_SCALE];   // away from the sun (world.js)
@@ -122,6 +129,7 @@ class Pool {
   }
 
   add(x, y, angle, sx, sy) {
+    if (this.onAdd) this.onAdd(x, y, sx);
     this.set(this.next, x, y, angle, sx, sy);
     this.next = (this.next + 1) % this.count;
   }
@@ -148,6 +156,7 @@ class Tank {
     this.triple = 0;
     this.invuln = HIT_INVULN;
     this.flash = 0;
+    this.cheer = 0;       // seconds of celebrating left (taunts.js)
     this.tread = 0;
     this.treadPhase = 0;
     this.alive = true;
@@ -159,9 +168,13 @@ class Tank {
     this.model = new TankModel(game.scene, player.color, TANK_SCALE);
     this.kick = 0;        // the barrel's recoil, 1 just after a shot
     // seen through buildings (passages, or walls leaning over it near the screen edge) as a faint silhouette
+    // with a red line around it
     this.ghost = quad(TANK_SIZE, TANK_SIZE, tex.bodyWhite, { depthFunc: THREE.GreaterDepth, opacity: 0.45 });
     this.ghost.material.color.setRGB(...player.color.map(v => v / 255));
     this.ghost.renderOrder = L.ghost;
+    this.outline = quad(TANK_SIZE * OUTLINE_SIZE, TANK_SIZE * OUTLINE_SIZE, game.outline, { depthFunc: THREE.GreaterDepth });
+    this.outline.renderOrder = L.ghost;
+    this.ghost.add(this.outline);
     // glow under a tank with a shield (cyan) or turbo (orange)
     this.aura = quad(TANK_SIZE * 2.2, TANK_SIZE * 2.2, game.glow, { blending: THREE.AdditiveBlending });
     this.aura.renderOrder = L.shadow;
@@ -179,11 +192,12 @@ class Tank {
     // going under, nose first
     const k = this.sinking > 0 ? this.sinking / SINK_TIME : 1;
     const z = this.z;
-    this.model.pose(this.x, this.y, this.angle, this.turret,
+    const [spun, hop] = cheerPose(this.cheer);   // just destroyed another tank (taunts.js), drawn only
+    this.model.pose(this.x, this.y, this.angle, this.turret + spun,
                     { k, kick: this.kick, rolled: this.treadPhase / TANK_SCALE, flash: this.flash > 0 });
     // lift: held up or thrown by a bad Santa (coop.js), drawn only; tumble: turning over through the air
     // (not `spin`: that is how fast the tank turns, for the tyre squeal)
-    const lift = this.lift || 0;
+    const lift = (this.lift || 0) + hop;
     this.model.root.position.z += z + lift;
     if (this.tumble) this.model.root.rotateX(this.tumble);
     this.shadow.visible = this.ghost.visible = k === 1;
@@ -255,6 +269,7 @@ export class Game {
     this.fakePads = [];   // demo bots for testing (?demo=N)
     this.cam = { x: SPAWN_CENTER[0], y: SPAWN_CENTER[1], view: VIEW_MIN * 1.6, t: 0 };
     this.mode = 'battle';   // or 'race', 'coop', 'castle'
+    this.battle = 'lobby';  // or 'play': players join, leave and change names before the start only, as in the other modes
     this.tankR = TANK_R;
     this.bank = new Bank();
     this.quiz = null;       // the math break (quiz.js), while it is on
@@ -264,9 +279,9 @@ export class Game {
   }
 
   async start() {
-    this.map = await loadMap('data/');
+    this.map = await loadMap(MAP.data);
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
-    this.corrections = await fetchRetry('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+    this.corrections = await fetchRetry(MAP.data + 'corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
     this.corrections.heights = this.corrections.heights || {};
     for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
@@ -283,11 +298,11 @@ export class Game {
     this.editor = new Editor(this);
     this.destruction = new Destruction(this);
     this.weapons = new Weapons(this);
-    const shopBtn = document.getElementById('shopbtn');
-    if (shopBtn) shopBtn.addEventListener('click', () => { shopBtn.blur(); this.openShop(); });
     this.coop = new Coop(this);
-    this.castle = new Castle(this, this.coop);
+    this.castle = new (MAP.defence === 'wall' ? TownWall : Castle)(this, this.coop);
+    this.jumps = new Jumps(this, MAP.jumps);
 
+    this.outline = makeOutlineTexture();   // round a tank behind a building
     const glow = makeGlowTexture();
     this.treads = new Pool(this.scene, 6000, null, L.treads, Z.treads, THREE.NormalBlending, 0.12);
     this.treads.mesh.material.color.set(0x15120e);
@@ -297,9 +312,13 @@ export class Game {
     this.fx.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(500 * 3), 3);
     this.fxFree = [...Array(500).keys()];
     this.glow = glow;
+    this.snow = new Snow(this);
+    this.stunts = new Stunts(this, TANK_SPEED * RACE_PACE, L.marks);
+    this.scorches.onAdd = (x, y, size) => this.snow.clear(x, y, size * 0.45);   // a blast blows the snow away
 
     const params = new URLSearchParams(location.search);
     this.race = new Race(await loadTracks(this.map), +params.get('laps') || LAPS);
+    await loadQuestions(PLAYER_COLORS.map(([, name]) => name));   // each player's own (vprasanja/)
     // track markings go on the roof where a track runs through a building
     this.marks = new TrackMarks(this.scene, L.marks, (x, y) => {
       const i = this.destruction.buildingAt(x, y, 0);
@@ -307,6 +326,8 @@ export class Game {
     });
     this.gates = new Gates(this.scene, L.marks, glow);
     this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
+    this.loot = new Loot(this.scene, L.wreck, Z.wreck);
+    this.strewLoot();
     addEventListener('keydown', e => this.onKey(e));
     if (params.has('race') && this.race.tracks.length) {
       this.setMode('race');
@@ -320,6 +341,7 @@ export class Game {
     const demo = +params.get('demo') || 0;
     for (let i = 0; i < demo; i++) this.addDemoPlayer();
     if (demo && this.mode === 'race') this.startRace();
+    if (demo && this.mode === 'battle') this.startBattle();
 
     addEventListener('resize', () => this.resize());
     this.resize();
@@ -355,7 +377,7 @@ export class Game {
     return -1;
   }
 
-  // in a lobby (inLobby) the special button switches to the next free name (and colour)
+  // in a lobby (inLobby) X or R3 (F or C, / or End) switches to the next free name (and colour)
   rename(p) {
     const slot = this.freeSlot(p.padId, p.slot);
     if (slot < 0) return;
@@ -429,7 +451,7 @@ export class Game {
     this.join(pad.id);
   }
 
-  // somewhere on screen (around Tromostovje only if there is no room there), away from other tanks
+  // somewhere on screen (around the middle of the map only if there is no room there), away from other tanks
   spawnPoint() {
     const others = this.players.filter(p => p.tank && p.tank.alive).map(p => p.tank);
     const [hw, hh] = this.halfView(this.cam.view);
@@ -500,30 +522,31 @@ export class Game {
       if (digit || e.code === 'Backspace' || e.code === 'Tab') e.preventDefault();
       return;
     }
-    if (this.mode === 'castle' && this.castleKey(e)) return;
+    if (this.shopOpen() && this.deskKey(e)) return;
     if (e.code === 'Tab') {
       e.preventDefault();
       this.nextMode();   // not while a race or co-op game is on
-    } else if ((e.code === 'KeyM' || e.code === 'KeyL') && this.mode === 'battle') {   // as in castle defence: M or L
-      this.openShop();
-    } else if (this.mode !== 'battle') {
+    } else if (e.code === 'KeyP') {
+      this.nextMap();
+    } else if (e.code === 'KeyN') {
+      if (!e.repeat) this.snow.toggle();
+    } else {
       const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
       if (digit) this.selectTrack((+digit[2] + 9) % 10);
       else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
       else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
-      else if (e.code === 'KeyM' || e.code === 'KeyL') this.openShop();
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.startOrAbort();   // the keyboard's Start
     }
   }
 
-  // castle defence: M opens the left keyboard player's questions and shop, L the right one's (either, if there is only
+  // M opens the left keyboard player's questions and shop, L the right one's (either, if there is only
   // one); while a panel is open digits and Enter answer in it, and in its shop a digit buys and Enter asks another
   // question. Returns true when the key was for a panel
-  castleKey(e) {
+  deskKey(e) {
     const kb = this.players.filter(p => ['kb1', 'kb2'].includes(this.pad(p)?.kind));
     if (e.code === 'KeyM' || e.code === 'KeyL') {
       const p = kb.length === 1 ? kb[0] : kb.find(p => this.pad(p).kind === (e.code === 'KeyM' ? 'kb1' : 'kb2'));
-      if (p && !e.repeat) this.castle.toggleDesk(p);
+      if (p && !e.repeat) this.toggleDesk(p);
       return true;
     }
     const open = kb.find(p => p.desk), padOf = p => this.livePad(p), digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
@@ -540,29 +563,36 @@ export class Game {
     return true;
   }
 
-  // buttons any controller may press, joined or not: Y mode, LB/RB track, Start starts or aborts a race or
-  // co-op game (the only way to stop one), Back the shop
+  // buttons any controller may press, joined or not: Y mode, LB/RB track, Start starts or stops a game (the only way
+  // to stop one), Back the player's own shop
   handleMenu(pad) {
     const pr = pad.pressed;
     if (pr.has('y')) this.nextMode();
-    if (this.mode === 'battle') return;
-    if (pr.has('lb')) this.selectTrack(this.race.index - 1);
+    if (pr.has('map')) this.nextMap();
+    if (pr.has('lb')) this.selectTrack(this.race.index - 1);   // none in battle
     if (pr.has('rb')) this.selectTrack(this.race.index + 1);
     if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') this.startOrAbort();   // keyboards: Enter in onKey
-    if (pr.has('back')) this.openShop(pad);   // between games only (shopAllowed)
+    if (pr.has('back')) {
+      const p = this.players.find(q => q.padId === pad.id);
+      if (p) this.toggleDesk(p);
+    }
   }
 
-  // between games of a race, co-op or castle defence: the same in each, players come, go and change names (X / LT,
-  // F, /) and LB / RB pick the track; the special button and LB do nothing else then (Weapons.control)
+  // between games: the same in every mode, players come, go and change names (X, R3; F, C; /, End) and LB / RB pick the
+  // track; special weapons rest then (Weapons.control)
   inLobby() {
+    if (this.mode === 'battle') return this.battle === 'lobby';
     if (this.mode === 'race') return this.race.state === 'lobby' || this.race.state === 'done';
     if (this.mode === 'coop') return this.coop.state !== 'play';
-    if (this.mode === 'castle') return !this.castle.playing;
-    return false;
+    return !this.castle.playing;
   }
 
-  // a race (countdown included) or co-op game going on: only Start (Enter) stops it
+  // false only in the battle's lobby, where nobody fires or picks up boxes
+  battleOn() { return this.mode !== 'battle' || this.battle === 'play'; }
+
+  // a game going on (a race's countdown included): only Start (Enter) stops it
   running() {
+    if (this.mode === 'battle') return this.battle === 'play';
     if (this.mode === 'race') return this.race.state === 'countdown' || this.race.state === 'racing';
     if (this.mode === 'castle') return this.castle.playing;
     return this.mode === 'coop' && this.coop.state === 'play';
@@ -576,29 +606,55 @@ export class Game {
       else if (c.waveTime > 3) c.enter();
       return;
     }
-    if (this.running()) this.abortRace();
+    if (this.mode === 'battle') {
+      if (this.running()) this.stopBattle(); else this.startBattle();
+    } else if (this.running()) this.abortRace();
     else if (this.mode === 'race') this.startRace();
     else this.startCoop();
   }
 
-  // the math break and shop on request: any time but in the middle of a race or a co-op game
-  shopAllowed() {
-    if (this.mode === 'race') return this.race.state === 'lobby' || this.race.state === 'done';
-    if (this.mode === 'coop') return this.coop.state !== 'play';
-    return true;
-  }
+  // the shop is open during a battle and during castle defence only, for each player on their own
+  shopOpen() { return this.mode === 'battle' ? this.battle === 'play' : this.mode === 'castle' && this.castle.playing; }
 
-  openShop(pad = null) {
-    if (this.mode === 'castle') {   // each player's own panel (castle.js); the button opens everyone's
-      for (const p of this.players) if (!pad || p.padId === pad.id) this.castle.toggleDesk(p);
+  // open or close player p's own questions and shop at the edge of the screen (main.js draws it). Nobody stops for it,
+  // its owner neither: a controller works it with the D-pad, A and B while the sticks and triggers drive and fire; a
+  // keyboard player with digits, Enter, Backspace and Esc (deskKey) while driving as usual
+  toggleDesk(p) {
+    if (!this.shopOpen() || p.padId.startsWith('demo')) return;
+    if (p.desk) {
+      p.desk = null;
       return;
     }
-    if (this.quiz || !this.shopAllowed()) return;
-    this.openQuiz();
-    if (this.quiz) this.quizClock = 0;
+    const tiles = this.mode === 'castle' ? CASTLE_SHOP : SHOP;   // traps in castle defence only
+    if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
+      p.ownQuiz = new Quiz([p], this.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, tiles);
+    }
+    const slot = p.ownQuiz.slots[0];
+    if (slot.shop !== tiles) Object.assign(slot, { shop: tiles, tile: 0 });
+    p.desk = p.ownQuiz;
+    sound.tick();
   }
 
-  // Y or Tab: battle -> race -> co-op -> battle
+  updateDesks(dt) {
+    for (const p of this.players) {
+      if (!p.desk) continue;
+      const pad = this.livePad(p), slot = p.desk.slots[0];
+      if (!pad || !this.shopOpen()) { p.desk = null; continue; }
+      p.deskTime = this.time;   // its buttons are used up for this frame (handleJoins)
+      if (pad.pressed.has('b')) { p.desk = null; continue; }
+      // what of the controller is the panel's: the D-pad and A (a keyboard's go through deskKey)
+      const pr = new Set(), map = { dup: 'up', ddown: 'down', dleft: 'left', dright: 'right', a: 'a' };
+      if (pad.kind === 'pad') for (const [k, v] of Object.entries(map)) if (pad.pressed.has(k)) pr.add(v);
+      p.desk.update(dt, () => ({ kind: pad.kind, pressed: pr }));
+      if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
+        slot.mode = 'shop';
+        slot.tile = 0;
+        p.desk = null;
+      }
+    }
+  }
+
+  // Y or Tab: battle -> race -> co-op -> castle -> battle, between games
   nextMode() {
     if (this.running()) return;
     const i = MODES.indexOf(this.mode);
@@ -606,6 +662,31 @@ export class Game {
       const m = MODES[(i + k) % MODES.length];
       if (m === 'battle' || (m === 'castle' ? this.castle.ok : this.race.tracks.length)) return this.setMode(m);
     }
+  }
+
+  // battle: in the lobby tanks drive around but don't fire; the start brings new tanks, no points and a whole city
+  startBattle() {
+    if (this.mode !== 'battle' || this.battle === 'play' || !this.players.length) return;
+    this.battle = 'play';
+    this.weapons.clear();
+    this.destruction.restoreAll();
+    this.strewLoot();
+    for (const p of this.players) {
+      p.score = 0;
+      p.respawnAt = null;
+      if (p.tank) p.tank.remove(this.scene);
+      p.tank = null;
+    }
+    for (const p of this.players) this.spawn(p);
+    sound.join();
+  }
+
+  // back to the lobby; the points stay up until the next start
+  stopBattle() {
+    this.battle = 'lobby';
+    this.weapons.clear();
+    for (const b of this.bullets) this.scene.remove(b.mesh);
+    this.bullets = [];
   }
 
   // co-op: a game in the lobby or after the end starts (again) from the start of the route
@@ -619,6 +700,7 @@ export class Game {
     if (mode === this.mode || (mode === 'castle' ? !this.castle.ok : mode !== 'battle' && !this.race.tracks.length)) return;
     const was = this.mode;
     this.mode = mode;
+    this.battle = 'lobby';
     this.weapons.clear();
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
@@ -626,6 +708,8 @@ export class Game {
     this.destruction.restoreAll();   // every mode starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
+    if (mode !== 'coop') this.strewLoot();   // co-op's enter does it
+    this.jumps.show(mode === 'battle' || mode === 'race');   // co-op's camera wouldn't wait on the other bank
     if (mode === 'race') this.toGrid();
     if (was === 'coop' || was === 'castle') {   // everyone in again, with normal tanks
       this[was].leave();
@@ -639,7 +723,30 @@ export class Game {
     }
     if (mode === 'coop') this.coop.enter();
     if (mode === 'castle') this.castle.enter();
+    if (this.fakePads.length) this.startBattle();   // bots don't wait
     sound.join();
+  }
+
+  // boxes around town in battle, on a map that has them (maps.js), and along the route in co-op
+  strewLoot() {
+    if (this.mode === 'coop') {
+      return this.loot.along(this.coop.route, (x, y) => this.map.tank.at(x, y) > TANK_R + 0.35 && this.map.water.at(x, y) > 2.5 && this.reachable(x, y));
+    }
+    if (this.mode !== 'battle' || !MAP.loot) return this.loot.show(null);
+    this.loot.scatter(MAP.loot.boxes, () => {
+      for (let k = 0; k < 60; k++) {
+        const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * MAP.loot.radius;
+        const x = SPAWN_CENTER[0] + Math.cos(a) * r, y = SPAWN_CENTER[1] + Math.sin(a) * r;
+        if (this.reachable(x, y) && this.map.tank.at(x, y) > TANK_R + 0.35 && this.map.water.at(x, y) > 2.5) return [x, y];
+      }
+      return null;
+    });
+  }
+
+  // the other map: L3 or P in a lobby or before anyone has joined, or its button (main.js) while no game is running
+  nextMap(sure = false) {
+    if (this.running() || this.quiz || (!sure && this.players.length && !this.inLobby())) return;
+    switchMap();
   }
 
   selectTrack(i) {
@@ -659,7 +766,8 @@ export class Game {
   showTrack(track) {
     this.marks.show(track);
     this.gates.show(track);
-    this.powerups.show(track, (x, y) => this.map.tank.at(x, y));
+    this.stunts.show(this.mode === 'race' || this.editor.active ? track : null);   // not on the co-op route
+    this.powerups.show(track, (x, y) => (this.stunts.near(x, y) ? 0 : this.map.tank.at(x, y)));
   }
 
   // everyone back behind the start line
@@ -668,6 +776,7 @@ export class Game {
     this.bullets = [];
     this.weapons.clear();
     this.powerups.reset();
+    this.stunts.reset();
     this.players.forEach((p, k) => {
       if (p.tank) p.tank.remove(this.scene);
       this.race.reset(p);
@@ -719,6 +828,16 @@ export class Game {
         const before = p.race.next;
         const done = p.tank && p.tank.alive && !p.tank.sinking && r.progress(p, p.tank.x, p.tank.y);
         if (p.race.next !== before || done) this.gatePassed(p, r.track.checkpoints[before]);
+        // a gate missed: back to it, or the tank blows up and comes back before it (Race.pastGate)
+        const t = p.tank, past = t && t.alive && !t.sinking ? r.pastGate(p, t.x, t.y) : 0;
+        if (past > MISS_LIMIT) {
+          this.killTank(t);
+          p.label = { text: 'ZGREŠENA VRATA!', time: this.time };
+          this.missed = (this.missed || 0) + 1;
+        } else if (past > MISS_WARN && (!p.label || this.time - p.label.time > 2.5)) {
+          p.label = { text: 'NAZAJ NA VRATA!', time: this.time };
+          sound.bad();
+        }
         if (done) {
           p.race.place = this.players.filter(q => q.race.finished != null).length;
           if (p.race.place === 1) {
@@ -786,7 +905,7 @@ export class Game {
     }
   }
 
-  // everyone at a controller or keyboard (not demo bots) answers questions and shops
+  // everyone at a controller or keyboard (not demo bots) answers questions for coins; the shop is not here (toggleDesk)
   openQuiz() {
     const people = this.players.filter(p => !p.padId.startsWith('demo'));
     if (!people.length) return;
@@ -805,16 +924,15 @@ export class Game {
   handleJoins() {
     // a controller press doesn't count as a user gesture for audio in most browsers, but try anyway
     if (!sound.ready() && [...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.size)) sound.unlock();
-    // players come, go and change names in a lobby only (battle has none: there they come and go any time)
-    const lobby = this.inLobby(), free = lobby || this.mode === 'battle';
+    // players come, go and change names in a lobby only
     for (const pad of this.input.pads.values()) {
       const p = this.players.find(q => q.padId === pad.id);
-      if (p && (p.desk || p.deskTime === this.time) && !pad.pressed.has('back')) continue;   // busy with their questions (castle.js)
+      if (p && (p.desk || p.deskTime === this.time) && !pad.pressed.has('back')) continue;   // busy with their questions (updateDesks)
       this.handleMenu(pad);
-      if (!free) continue;
+      if (!this.inLobby()) continue;
       if (!p && pad.pressed.has('a')) this.join(pad.id);
       else if (p && pad.pressed.has('b')) this.leave(p);
-      else if (p && lobby && pad.pressed.has('special')) this.rename(p);
+      else if (p && (pad.pressed.has('rename') || pad.pressed.has('special'))) this.rename(p);   // X is idle here
     }
   }
 
@@ -871,7 +989,7 @@ export class Game {
   // full-map flood fill, for changes that only open space (they never make a spawn spot invalid)
   refreshArea(bounds, { reach = true } = {}) {
     const rubble = this.destruction.areas();
-    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble], bounds);
+    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble, ...this.castle.ground()], bounds);
     applyAreas(this.map.shot, [...rubble, ...this.castle.areas()], bounds);
     updateFieldTexture(this.world.fieldTex, this.map, range);
     if (reach) this.updateReach();
@@ -891,6 +1009,7 @@ export class Game {
     }
     this.time += dt;
     this.dt = dt;
+    this.snow.update(dt);
     this.input.poll();
     if (this.quiz) {   // the game holds still during the math break
       this.updateQuiz(dt);
@@ -902,24 +1021,26 @@ export class Game {
     this.checkQuiz(dt);
     if (this.quiz) return;
     this.updateDemoPads(dt);
-    if (this.mode === 'castle') this.castle.updateDesks(dt);   // before handleJoins: B closes a panel, not the game
+    this.updateDesks(dt);   // before handleJoins: B closes a panel, not the game
     this.handleJoins();
     this.updateRace(dt);
     const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
     const bounds = this.viewBounds();
     // before the start of a race everyone waits on the grid
     const held = this.mode === 'race' && this.race.state !== 'racing';
+    const pace = this.mode === 'race' ? RACE_PACE : 1, top = TANK_SPEED * pace;
     for (const t of this.players.map(p => p.tank)) {
       if (t && t.alive && t.sinking) this.sink(t, dt);
     }
     for (const t of tanks) {
-      // their castle defence panel open: a controller drives with the left stick and fires with RT / RB, as the D-pad
-      // and A work the panel (castle.js updateDesks); a keyboard player answers with digits and Enter (castleKey)
+      // their own panel open: a controller drives with the left stick and fires with RT / RB, as the D-pad
+      // and A work the panel (updateDesks); a keyboard player answers with digits and Enter (deskKey)
       const pad = this.pad(t.player), desk = !!t.player.desk && pad?.kind === 'pad', fire = desk ? 'shoot' : 'fire';
       const field = this.mode === 'castle' ? this.castle.fieldFor(t) : this.map.tank;
       const boost = 1 + (CATCHUP - 1) * t.player.boost;   // 1 to CATCHUP
       t.cooldown -= dt;
       t.flash -= dt;
+      t.cheer -= dt;
       t.kick = Math.max(0, t.kick - dt * 6);
       t.invuln -= dt;
       t.turbo -= dt;
@@ -935,11 +1056,11 @@ export class Game {
       }
       t.speedNow = 0;
       if (!pad) continue;
-      const [mx, my] = held || t.carried ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js)
+      const [mx, my] = held || t.carried || t.fly ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js)
       if (mx || my) {
         const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
-        t.angle = approachAngle(t.angle, target, TURN_SPEED * boost * dt);
-        const speed = TANK_SPEED * Math.min(MAX_SPEED, boost * (t.turbo > 0 ? TURBO_SPEED : 1));
+        t.angle = approachAngle(t.angle, target, TURN_SPEED * pace * boost * dt);
+        const speed = top * Math.min(MAX_SPEED, boost * (t.turbo > 0 ? TURBO_SPEED : 1));
         const fwd = speed * Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
         const ox = t.x, oy = t.y;
         // in steps of at most 0.4 m, so a fast tank can't pass through a corner or jump the river bank
@@ -951,6 +1072,7 @@ export class Game {
             t.x = Math.min(Math.max(t.x, bounds[0]), bounds[2]);
             t.y = Math.min(Math.max(t.y, bounds[1]), bounds[3]);
           }
+          if (this.jumps.launch(t, fwd, TANK_SPEED) || this.stunts.launch(t, fwd)) break;
           // the river: firmly on land remembers the spot, the centre over the water means falling in
           const wet = this.map.water.at(t.x, t.y);
           if (wet > TANK_R + 0.6) t.safe = [t.x, t.y];
@@ -959,7 +1081,7 @@ export class Game {
             break;
           }
         }
-        if (fwd > TANK_SPEED * 1.15 && Math.random() < dt * 30) {   // exhaust when going faster than normal
+        if (fwd > top * 1.15 && Math.random() < dt * 30) {   // exhaust when going faster than normal
           const c = Math.cos(t.angle), s = Math.sin(t.angle);
           this.burst(t.x - c * 1.6, t.y - s * 1.6, 1, t.turbo > 0 ? [255, 150, 50] : [120, 190, 255], 3, 0.35, 1.4);
         }
@@ -968,16 +1090,18 @@ export class Game {
         t.tread += moved;
         t.treadPhase += moved;
         if (t.tread > 0.6 * TANK_SCALE) {
+          const long = Math.max(0.9 * TANK_SCALE, t.tread + 0.3);   // the marks in the snow join up at any speed
           t.tread = 0;
           const c = Math.cos(t.angle), s = Math.sin(t.angle);
           for (const side of [-1.35 * TANK_SCALE, 1.35 * TANK_SCALE]) {
             this.treads.add(t.x - s * side, t.y + c * side, t.angle, 0.7 * TANK_SCALE, 0.9 * TANK_SCALE);
+            if (!t.z) this.snow.track(t.x - s * side, t.y + c * side, t.angle, long, 0.95 * TANK_SCALE);
           }
         }
       }
       if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
       else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
-      if (!held && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
+      if (!held && this.battleOn() && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
         if (t.ammo > 0) this.fire(t, boost);
         else if (!t.clicked) sound.wall();   // empty
         t.clicked = true;
@@ -985,8 +1109,12 @@ export class Game {
       if (!pad.held.has(fire)) t.clicked = false;
       if (!t.sinking) this.weapons.control(t, pad, held);
     }
+    this.jumps.update(dt);
+    this.stunts.update(dt);
+    const takers = !this.battleOn() || (this.mode === 'coop' && this.coop.state !== 'play') ? [] : tanks.filter(t => !t.fly && !t.sinking);
+    for (const [t, type] of this.loot.update(dt, this.time, takers)) this.powerUp(t, type);
     if (this.mode === 'race' && this.race.state === 'racing') {
-      for (const [t, type] of this.powerups.update(dt, this.time, tanks, t => t.player.boost)) this.powerUp(t, type);
+      for (const [t, type] of this.powerups.update(dt, this.time, tanks.filter(t => !t.fly), t => t.player.boost)) this.powerUp(t, type);
     } else {
       this.powerups.update(dt, this.time, [], () => 0);
     }
@@ -995,7 +1123,7 @@ export class Game {
       for (let j = i + 1; j < tanks.length; j++) {
         const a = tanks[i], b = tanks[j];
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-        if (Math.abs(a.z - b.z) > 2) continue;   // one on the castle walls, one below
+        if (Math.abs(a.z - b.z) > 2 || a.fly || b.fly) continue;   // one on the castle walls or in the air, one below
         if (d > 0 && d < TANK_R * 2) {
           const push = (TANK_R * 2 - d) / 2, nx = dx / d, ny = dy / d;
           const on = t => (this.mode === 'castle' ? this.castle.fieldFor(t) : this.map.tank);
@@ -1047,6 +1175,7 @@ export class Game {
     t.cooldown = FIRE_COOLDOWN / boost;
     t.ammo--;
     t.kick = 1;
+    t.cheer = 0;   // the turret back where it really points
     this.shots++;
     const racing = this.mode === 'race' && this.race.state === 'racing';
     const stray = racing ? SPREAD * (1 - t.player.boost) * (Math.random() + Math.random() - 1) : 0;
@@ -1118,13 +1247,16 @@ export class Game {
   }
 
   powerUp(t, type) {
-    if (type === 'turbo') t.turbo = TURBO_TIME;
+    const loot = LOOT[type], own = t.player.padId.startsWith('demo') ? null : this.bank;   // bots keep none
+    if (loot?.coins) own?.earn(t.player.name, loot.coins);
+    else if (loot) own?.give(t.player.name, loot.item, 1);
+    else if (type === 'turbo') t.turbo = TURBO_TIME;
     else if (type === 'shield') t.shield = SHIELD_TIME;
     else if (type === 'triple') t.triple = TRIPLE_SHOTS;
     else if (type === 'repair') t.hp = t.maxHp;
     else if (type === 'ammo') t.ammo = AMMO_MAX;
     if (type === 'triple' || type === 'ammo') t.ammo = Math.max(t.ammo, TRIPLE_SHOTS);
-    t.player.label = { text: POWERUPS[type].label, time: this.time };
+    t.player.label = { text: (loot || POWERUPS[type]).label, time: this.time };
     this.burst(t.x, t.y, 18, [255, 210, 80], 10, 0.4, 1.6);
     sound.join();
     this.pad(t.player)?.rumble(0.3, 0.5, 120);
@@ -1162,9 +1294,11 @@ export class Game {
   // destroyed (or crushed against a wall by the co-op camera)
   killTank(t, by = null) {
     t.alive = false;
+    if (by && by.kind) this.horde.taunt(by);   // a monster
+    else if (by && by.alive && by.player && by.player !== t.player) startCheer(this, by);
     t.remove(this.scene);
+    t.player.desk = null;
     if (this.horde) {   // out until the game ends (or the next wave, in castle defence)
-      t.player.desk = null;
       t.player.out = true;
       t.player.respawn = Infinity;
     } else if (this.mode === 'race') {   // no points for kills in a race, only lost time
@@ -1271,16 +1405,16 @@ export class Game {
   }
 
   updateCamera(dt) {
-    const tanks = this.players.map(p => p.tank).filter(t => t && t.alive);
+    // where to look: at the tanks, and where one that went under is about to come back
+    const eyes = this.players.map(p => (p.tank?.alive ? [p.tank.x, p.tank.y] : p.tank && p.respawnAt && p.respawn < 60 ? p.respawnAt : null)).filter(e => e);
     let tx, ty, view;
     if (this.mode === 'coop') {   // the camera leads along the route; tanks have to keep up
       [tx, ty] = this.coop.centre();
       view = COOP_VIEW;
-    } else if (this.mode === 'castle') {   // stands still over the castle
-      [tx, ty] = this.castle.centre();
-      view = CASTLE_VIEW;
-    } else if (tanks.length) {
-      const xs = tanks.map(t => t.x), ys = tanks.map(t => t.y);
+    } else if (this.mode === 'castle') {   // stands still over the castle, follows the tanks along Piran's wall
+      [tx, ty, view] = this.castle.look();
+    } else if (eyes.length) {
+      const xs = eyes.map(e => e[0]), ys = eyes.map(e => e[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       tx = (x0 + x1) / 2;
       ty = (y0 + y1) / 2;
@@ -1288,12 +1422,14 @@ export class Game {
       // view is the shorter screen side
       view = this.aspect >= 1 ? Math.max(needW / this.aspect, needH) : Math.max(needW, needH * this.aspect);
       view = Math.min(VIEW_MAX, Math.max(VIEW_MIN, view));
+    } else if (this.players.some(p => p.tank && p.respawn < 60)) {   // all blown up: wait here for them to come back
+      [tx, ty, view] = [this.cam.x, this.cam.y, this.cam.view];
     } else if (this.mode === 'race') {   // nobody playing yet: fly along the selected track
       const tr = this.race.track;
       this.cam.t = (this.cam.t + dt * 25 / tr.step) % tr.n;
       [tx, ty] = tr.pts[Math.floor(this.cam.t)];
       view = VIEW_MIN * 1.6;
-    } else {   // attract mode: drift slowly around Tromostovje
+    } else {   // attract mode: drift slowly around the middle of the map
       this.cam.t += dt * 0.05;
       tx = SPAWN_CENTER[0] + Math.cos(this.cam.t) * 60;
       ty = SPAWN_CENTER[1] + Math.sin(this.cam.t * 1.3) * 40;
@@ -1302,7 +1438,7 @@ export class Game {
     const k = 1 - Math.exp(-dt * 4);
     // co-op: exactly on the route (already smoothed), since the screen edge there is a wall for the tanks
     const follow = this.mode === 'coop' ? 1 : k;
-    if (this.mode === 'castle') this.cam.view = view;
+    if (this.mode === 'castle' && this.castle.still) this.cam.view = view;
     this.cam.x += (tx - this.cam.x) * follow;
     this.cam.y += (ty - this.cam.y) * follow;
     this.cam.view += (view - this.cam.view) * (view > this.cam.view ? 1 - Math.exp(-dt * 8) : k * 0.5);
@@ -1337,6 +1473,7 @@ export class Game {
     this.update(dt);
     for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
     const t1 = performance.now();
+    this.snow.draw(this.renderer, this.camera, this.halfView(this.cam.view), this.paused ? 0 : dt, this.editor.active);
     this.renderer.render(this.scene, this.camera);
     const t2 = performance.now();
     // profile for ?fps: worst frame gap, update and render CPU time over the last second

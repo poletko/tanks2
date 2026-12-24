@@ -211,7 +211,7 @@ export class Weapons {
   // per tank per frame: cycle, use, and the mortar's hold-to-aim
   control(t, pad, held) {
     const p = t.player;
-    if (this.game.inLobby()) return;   // there the special button changes the name and LB the track
+    if (this.game.inLobby()) return;   // they rest between games (LB picks the track there)
     if (pad.pressed.has('cycle')) this.cycle(p);
     const key = this.selected(p);
     if (t.aim != null) {   // aiming the mortar: the target walks out while the button is held
@@ -221,6 +221,7 @@ export class Weapons {
       return;
     }
     if (held || !key || !pad.pressed.has('special')) return;
+    t.cheer = 0;   // done celebrating: the turret back where it points (taunts.js)
     if (key === 'plamen' && this.streams.some(s => s.owner === t)) return;   // already burning: don't waste one
     if (key === 'minomet') {
       t.aim = MORTAR_MIN;
