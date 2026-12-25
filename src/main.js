@@ -1,7 +1,10 @@
+import { itemFor, noteFor } from './lang.js';
 import { Game, PLAYER_COLORS, AMMO_MAX, CATCHUP } from './game.js';
 import { formatTime } from './race.js';
 import { LIVES } from './townwall.js';
 import { QuizView } from './quiz.js';
+import { Workshop } from './workshop.js';
+import { textColor } from './parts.js';
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { sound } from './audio.js';
@@ -94,15 +97,15 @@ class Hud {
       const t = p.tank, alive = t && t.alive;
       const hp = alive ? '●'.repeat(t.hp) + '○'.repeat(Math.max(0, t.maxHp - t.hp))
         : p.out ? 'izpadel' : `${Math.ceil(Math.max(0, p.respawn))} s`;
-      const [r, g, b] = p.color;
+      const [r, g, b] = textColor(p.color);
       // shells left, and the one coming back filling up
       const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(AMMO_MAX - t.ammo)}</span>` : '';
       // coins, and the selected special item with how many are left
       const key = game.weapons.selected(p), n = key ? game.weapons.count(p, key) : 0;
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
-                    (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${ITEMS[key].label}${n > 1 ? ' ×' + n : ''}</span>` : '');
+                    (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${itemFor(p.name, key, ITEMS[key]).label}${n > 1 ? ' ×' + n : ''}</span>` : '');
       let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
-      if (game.horde && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
+      if (game.horde && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${noteFor(p.name, p.label.text)}</span>`;
       if (race) {
         const pr = p.race, lap = Math.min(race.laps, Math.max(1, pr.lap + 1));
         const where = pr.finished != null ? `cilj ${formatTime(pr.finished)}` : `krog ${lap}/${race.laps}`;
@@ -110,7 +113,7 @@ class Hud {
                (pr.best != null ? `<span class="hp">${formatTime(pr.best)}</span>` : '') +
                (alive && t.hp < t.maxHp ? `<span class="hp">${hp}</span>` : '') +   // burnt or shot
                (p.boost > 0.05 ? `<span class="boost">+${Math.round((CATCHUP - 1) * p.boost * 20) * 5} %</span>` : '') + extra;
-        if (p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${p.label.text}</span>`;
+        if (p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${noteFor(p.name, p.label.text)}</span>`;
       }
       return `<div class="chip" style="--c:rgb(${r},${g},${b})"><span class="dot"></span><b>${p.name}</b>${info}</div>`;
     }).join('');
@@ -128,7 +131,11 @@ class Hud {
       if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji · P ali L3: drug zemljevid · H ali ?: navodila</div>`;
       else if (game.running()) {
         prompt = 'X, F ali /: kupljeno orožje · LB, R ali desni Shift: naslednje · Back, M ali L: tvoja trgovina' +
-                 '<br><b>Start</b> ali <b>Enter</b>: ustavi (nato lahko igralci vstopijo ali se zamenjajo)';
+                 '<br>' + (game.garage.ok ? '🔧 Mehanik: v cerkvi na Prešernovem trgu (ključ na tleh pred vrati) · ' : '') +
+                 '<b>Start</b> ali <b>Enter</b>: ustavi (nato lahko igralci vstopijo ali se zamenjajo)';
+      } else if (game.time - (game.tooSoon ?? -9) < 2.5) {   // someone tried to fire
+        big = true;
+        prompt = '<div class="title">Bitka se še ni začela</div><div class="hint">Pritisni <b>Start</b> ali <b>Enter</b>, potem lahko streljaš.</div>';
       } else {
         prompt = '<b>BITKA</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: dirka' +
                  `<br>${CHANGE}` + (free ? ` · ${JOIN_SMALL}` : '');
@@ -185,9 +192,17 @@ class Hud {
     const blink = Math.floor(game.time * 3) % 2 === 0;
     const html = game.players.map((p, k) => {
       const pad = game.livePad(p);
-      if (!pad || p.padId.startsWith('demo') || !game.shopOpen()) return '';
+      if (!pad || p.padId.startsWith('demo') || !(game.shopOpen() || p.desk instanceof Workshop)) return '';
       const kb = pad.kind !== 'pad', key = pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : 'Back';
       if (!p.desk) return `<div class="desk tab d${k}">🛒 ${p.name} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: trgovina</div>`;
+      if (p.desk instanceof Workshop) {
+        const card = s => this.quiz.card(s, true, game.bank, q => game.livePad(q), blink);
+        const how = p.desk.mixing ? (kb ? '<b>1–6</b>: manj ali več barve (drži) · <b>Enter</b>: prebarvaj · Esc: nazaj' : '<b>D-križ</b>: gor / dol barva, levo / desno manj ali več (drži) · <b>A</b>: prebarvaj · <b>B</b>: nazaj')
+          : p.desk.quiz ? (kb ? 'številke in Enter: odgovor · Esc: nazaj' : '<b>D-križ</b>, <b>A</b>: odgovor · <b>B</b>: nazaj')
+          : kb ? '<b>1–7</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>8</b>, Enter: vprašanje · Esc: zapri'
+            : '<b>D-križ</b>: gor / dol del, levo / desno izbira · <b>A</b>: kupi ali namesti · <b>B</b>: zapri';
+        return `<div class="desk d${k}">${p.desk.html(card, k, kb)}<div class="deskhint">${how}</div></div>`;
+      }
       const hint = kb ? `številke: odgovor ali nakup · Enter: potrdi ali še eno vprašanje · <b>${key}</b> ali Esc: zapri`
         : '<b>D-križ</b>: izbira · <b>A</b>: potrdi · <b>B</b> ali <b>Back</b>: zapri · tank vozi in strelja (RT) naprej';
       return `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">${hint}</div></div>`;

@@ -59,7 +59,7 @@ A Shanwan controller in its Android mode numbers its buttons its own way; the ga
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
 - **Both:** Tab battle / race / co-op / castle (not during a game), 1–0 or Page Up/Down track, Enter start / abort, N snow; M / L own shop of the left / right player (battle and castle only)
 
-Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 3 seconds
+Shells bounce once off walls and fly over water. Shells and rockets fired ahead get 80 % of the tank's own speed on top. A tank carries 5 shells and gets one back every 3 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds, somewhere on screen.
 The camera follows everyone and zooms out as players spread, up to a limit; then the screen edge holds tanks back.
 
@@ -79,8 +79,8 @@ on the track where it was lost, or just behind the last of the others if they ar
 - Tanks drive and turn 50 % faster in a race than in the other modes.
 - **Turbo pads**, on tracks that were given some in the editor: 1.5x speed for 1.3 s. Taken in a row, each before the last wears off,
   they add up: 1.5x, 2x, 3x, 4x, 5x. A jump's own pad counts too, but a jump is never longer than at 1.5x.
-- **Jumps**, on tracks that were given some in the editor: a turbo pad, a ramp and a burning ring. With turbo and driving
-  straight a tank flies through the middle of the ring, without turbo under it. Once everyone is past (or 15 s after the
+- **Jumps**, on tracks that were given some in the editor: a turbo pad, a ramp and a burning ring some 9 m up; a tank looks larger the higher it flies. With turbo and driving
+  straight a tank flies through the middle of the ring, without turbo under it. A hit makes the ring and the tank blaze, with waves of light round them. Once everyone is past (or 15 s after the
   first) the ring compares them: the nearest to its middle gets 3 random power-ups, those between one each, and the
   worst burns for 3 s (never the last health) and gets a POPRAVILO to heal with. Missing the ring counts as worst; alone,
   within 1 m of the middle wins.
@@ -142,9 +142,11 @@ subtracting within 30, and word problems) on two digit wheels: stick or D-pad up
 left/right picks the digit, A submits. Keyboard players can also type the digits, Backspace and Enter.
 The game waits until everyone is done. Demo bots don't take part.
 
-**For now the break asks social studies instead** (`QUIZ_SUBJECT = 'druzba'` in `src/quiz.js`; set it to `'math'` to go
-back): questions from the 5th grade textbook Radovednih pet, Družba, pages 10-37 (`src/druzba.js`), each with three
-answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
+Each player's questions come from their own file, `vprasanja/<name>.txt`, which includes sets from `vprasanja/sklopi/`: Klara has English
+(5th grade), Eva maths for the 2nd grade (and the made-up sums above), Žiga and Tilen for the 3rd, Filip for the 4th. Change the `vključi:` line to change that.
+With a choice of answers up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
+A sixth player, Fando, is Czech and learns Slovenian (`vprasanja/fando.txt`, `jezik: cs`: questions, shop and notes in Czech); commented out in
+`PLAYER_COLORS` in `src/game.js`.
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
   and a new question asked.
@@ -164,6 +166,27 @@ answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and En
 | LASER | 6 | 2 | an instant beam to the first wall that hits everyone along it: 2 damage each |
 | PLAMENOMET | 5 | 2 | burns for 2.5 s wherever the turret points, up to 16 m, not through walls: up to 2 damage to a tank, 1 every 0.35 s to a monster |
 | TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
+
+### The mechanic (Ljubljana, battle mode)
+
+Before or during a battle drive from Prešernov trg into the Franciscan church and stop on one of the five lifts: a menu opens at that player's edge of the
+screen, with their tank enlarged. Parts are bought with coins, stay for good and work in every mode and on both maps; parts
+owned are swapped for free. Nobody can fire or be hit inside.
+
+| Part | Price | Better | Worse |
+| --- | --- | --- | --- |
+| wheels | 20 | speed +6 % | turning -25 %, slides |
+| wide tracks | 20 | turning +35 % | speed -5 % |
+| strong engine | 25 | picks up 2.2 times as fast | turning -12 % |
+| long gears | 25 | speed +6 % | picks up half as fast |
+| quick-firing gun | 30 | 40 % less between shots, a shell back every 1.1 s | shells 20 % slower, range -30 % |
+| aerial | 10 | the player's animal floats over the tank | others find it too |
+| colour mixer | 10 | any colour from red, green and blue, as often as you like; not one too like another player's | |
+| 5 camouflage patterns | 10 each | woodland, digital, tiger, splinter, leopard, in shades of the tank's colour | |
+
+Coins, items and parts are kept in the browser, and by `run.sh`'s server in `data/bank.json` (not in git).
+
+### Traps
 
 Castle defence only (`src/traps.js`), first in its shop:
 

@@ -276,19 +276,21 @@ export class Weapons {
     mesh.rotation.z = t.turret;
     mesh.renderOrder = LAYER.beam;
     this.game.scene.add(mesh);
-    this.rockets.push({ x, y, vx: c * ROCKET_SPEED, vy: s * ROCKET_SPEED, life: ROCKET_LIFE, owner: t, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
+    const fast = ROCKET_SPEED + this.game.carry(t, t.turret);   // as shells get
+    this.rockets.push({ x, y, vx: c * fast, vy: s * fast, life: ROCKET_LIFE, owner: t, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
     sound.rocket();
     this.game.pad(t.player)?.rumble(0.4, 0.4, 120);
   }
 
   updateRockets(dt) {
-    const g = this.game, steps = Math.ceil(ROCKET_SPEED * dt / 0.4);
+    const g = this.game;
     for (const r of this.rockets) {
+      const fast = Math.hypot(r.vx, r.vy), steps = Math.ceil(fast * dt / 0.4);
       r.life -= dt;
       for (let k = 0; k < steps && !r.dead; k++) {
         r.x += r.vx * dt / steps;
         r.y += r.vy * dt / steps;
-        r.over -= ROCKET_SPEED * dt / steps;   // from the castle walls: over what is lower than them at first
+        r.over -= fast * dt / steps;   // from the castle walls: over what is lower than them at first
         const hit = (r.over <= 0 && g.map.shot.at(r.x, r.y) < 0.4) || r.life <= 0 ||
           this.foes(r.owner).some(o => Math.hypot(o.x - r.x, o.y - r.y) < o.r + 0.5);
         if (hit) {

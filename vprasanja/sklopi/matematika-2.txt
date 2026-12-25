@@ -1,4 +1,493 @@
-# Matematika za 2. razred: računi se sestavijo sami (seštevanje in odštevanje, tudi besedilne naloge).
-# Številka za "računi do" je največje število v računih (od 20 do 99).
+# Matematika za 2. razred: števila do 100, seštevanje in odštevanje, uvod v množenje, ura, denar, liki.
+# Poleg vprašanj igra sestavlja še svoje račune (vrstica "računi do").
 naslov: Matematika
 računi do 30
+
+# ---- Seštevanje in odštevanje do 20
+
+Koliko je 6 + 5?
+= 11
+
+Koliko je 7 + 9?
+= 16
+
+Koliko je 8 + 4?
+= 12
+
+Koliko je 6 + 8?
+= 14
+
+Koliko je 4 + 8?
+= 12
+
+Koliko je 4 + 7?
+= 11
+
+Koliko je 7 + 4?
+= 11
+
+Koliko je 8 + 7?
+= 15
+
+Koliko je 9 + 9?
+= 18
+
+Koliko je 8 + 8?
+= 16
+
+Koliko je 13 - 5?
+= 8
+
+Koliko je 12 - 7?
+= 5
+
+Koliko je 15 - 7?
+= 8
+
+Koliko je 14 - 5?
+= 9
+
+Koliko je 11 - 7?
+= 4
+
+Koliko je 14 - 6?
+= 8
+
+Koliko je 17 - 9?
+= 8
+
+Koliko je 13 - 8?
+= 5
+
+Koliko je 12 - 3?
+= 9
+
+Koliko je 11 - 8?
+= 3
+
+# ---- Do 100 brez prehoda
+
+Koliko je 27 + 2?
+= 29
+
+Koliko je 44 + 2?
+= 46
+
+Koliko je 73 + 1?
+= 74
+
+Koliko je 53 + 3?
+= 56
+
+Koliko je 61 + 8?
+= 69
+
+Koliko je 22 + 5?
+= 27
+
+Koliko je 32 + 2?
+= 34
+
+Koliko je 32 + 4?
+= 36
+
+Koliko je 46 - 5?
+= 41
+
+Koliko je 77 - 3?
+= 74
+
+Koliko je 29 - 7?
+= 22
+
+Koliko je 88 - 7?
+= 81
+
+Koliko je 39 - 7?
+= 32
+
+Koliko je 25 - 2?
+= 23
+
+Koliko je 59 - 3?
+= 56
+
+Koliko je 37 - 1?
+= 36
+
+Koliko je 10 + 10?
+= 20
+
+Koliko je 50 + 20?
+= 70
+
+Koliko je 50 + 10?
+= 60
+
+Koliko je 30 + 50?
+= 80
+
+Koliko je 20 + 50?
+= 70
+
+Koliko je 70 - 20?
+= 50
+
+Koliko je 90 - 30?
+= 60
+
+Koliko je 60 - 50?
+= 10
+
+Koliko je 60 - 40?
+= 20
+
+Koliko je 40 - 10?
+= 30
+
+# ---- Manjkajoče število
+
+Katero število manjka? 9 + ___ = 17
+= 8
+
+Katero število manjka? 6 + ___ = 14
+= 8
+
+Katero število manjka? 3 + ___ = 12
+= 9
+
+Katero število manjka? 8 + ___ = 14
+= 6
+
+Katero število manjka? 6 + ___ = 12
+= 6
+
+Katero število manjka? 7 + ___ = 10
+= 3
+
+Katero število manjka? 5 + ___ = 12
+= 7
+
+Katero število manjka? 5 + ___ = 11
+= 6
+
+# ---- Števila do 100
+
+Katero število ima 4 desetic in 7 enic?
+= 47
+
+Katero število ima 7 desetic in 4 enic?
+= 74
+
+Katero število ima 6 desetic in 0 enic?
+= 60
+
+Katero število ima 9 desetic in 3 enic?
+= 93
+
+Katero število ima 2 desetic in 8 enic?
+= 28
+
+Katero število pride za 29?
+= 30
+
+Katero število pride za 49?
+= 50
+
+Katero število pride za 69?
+= 70
+
+Katero število pride za 89?
+= 90
+
+Katero število je pred 40?
+= 39
+
+Katero število je pred 70?
+= 69
+
+Katero število je pred 90?
+= 89
+
+Katero število je pred 51?
+= 50
+
+Katero število je največje?  33, 37, 73
++ 73
+- 37
+- 33
+
+Katero število je največje?  55, 58, 85
++ 85
+- 58
+- 55
+
+Katero število je največje?  19, 90, 91
++ 91
+- 19
+- 90
+
+Katero število je največje?  46, 60, 64
++ 64
+- 46
+- 60
+
+Katero število je najmanjše?  72, 27, 70
++ 27
+- 72
+- 70
+
+Katero število je najmanjše?  63, 36, 60
++ 36
+- 63
+- 60
+
+Katero število je najmanjše?  81, 18, 80
++ 18
+- 81
+- 80
+
+Kateri znak manjka?  45 ___ 54
++ <
+- >
+- =
+
+Kateri znak manjka?  80 ___ 79
++ >
+- <
+- =
+
+Kateri znak manjka?  32 ___ 32
++ =
+- <
+- >
+
+Zapiši s številko: sedeminštirideset.
+= 47
+
+Zapiši s številko: triinšestdeset.
+= 63
+
+Zapiši s številko: petinosemdeset.
+= 85
+
+Zapiši s številko: devetindvajset.
+= 29
+
+Katero število je sodo?
++ 18
+- 17
+- 21
+
+Katero število je liho?
++ 35
+- 34
+- 40
+
+Katero število je liho?  12, 19, 30
++ 19
+- 12
+- 30
+
+# ---- Zaporedja
+
+Nadaljuj: 2, 4, 6, 8, ___
+= 10
+
+Nadaljuj: 5, 10, 15, 20, ___
+= 25
+
+Nadaljuj: 10, 20, 30, 40, ___
+= 50
+
+Nadaljuj: 20, 18, 16, 14, ___
+= 12
+
+Nadaljuj: 12, 15, 18, 21, ___
+= 24
+
+Nadaljuj: 50, 45, 40, 35, ___
+= 30
+
+Nadaljuj: 31, 41, 51, 61, ___
+= 71
+
+# ---- Uvod v množenje
+
+Koliko je 2 · 3?
+= 6
+
+Koliko je 5 · 2?
+= 10
+
+Koliko je 3 · 3?
+= 9
+
+Koliko je 4 · 2?
+= 8
+
+Koliko je 3 · 5?
+= 15
+
+Koliko je 2 · 6?
+= 12
+
+Koliko je 10 · 3?
+= 30
+
+Koliko je 4 · 5?
+= 20
+
+Kaj je enako kot 4 + 4 + 4?
++ 3 · 4
+- 4 + 3
+- 4 · 4
+
+Kaj je enako kot 5 + 5?
++ 2 · 5
+- 5 + 2
+- 5 · 5
+
+Koliko koles imajo 3 kolesa (dvokolesa) skupaj?
+= 6
+
+Koliko nog imata 2 psa skupaj?
+= 8
+
+Koliko prstov je na 4 rokah?
+= 20
+
+Koliko je polovica od 10?
+= 5
+
+Koliko je polovica od 16?
+= 8
+
+Koliko je dvojno število od 7?
+= 14
+
+# ---- Besedilne naloge
+
+Eva ima 8 bonbonov. Babica ji da še 7. Koliko jih ima zdaj?
+= 15
+
+Na drevesu je 14 ptic. 6 jih odleti. Koliko jih ostane?
+= 8
+
+Žiga ima 12 avtomobilčkov, Tilen 5 manj. Koliko jih ima Tilen?
+= 7
+
+Na avtobusu je 20 ljudi. Izstopi jih 9. Koliko jih ostane?
+= 11
+
+V košari je 6 jabolk in 9 hrušk. Koliko sadežev je v košari?
+= 15
+
+Knjiga ima 40 strani. Prebral si jih 30. Koliko jih še manjka?
+= 10
+
+Tank ima 5 nabojev. Izstreli 2 in dobi 1 novega. Koliko jih ima?
+= 4
+
+Klara je stara 10 let. Eva je 3 leta mlajša. Koliko je stara Eva?
+= 7
+
+V vsaki od 3 škatel je 5 barvic. Koliko barvic je skupaj?
+= 15
+
+10 piškotov si enako razdelita 2 otroka. Koliko jih dobi vsak?
+= 5
+
+V razredu je 11 deklic in 8 dečkov. Koliko je vseh otrok?
+= 19
+
+Imaš 17 frnikol in jih izgubiš 8. Koliko ti jih ostane?
+= 9
+
+# ---- Ura, koledar, denar, merjenje
+
+Koliko dni ima en teden?
+= 7
+
+Koliko mesecev ima eno leto?
+= 12
+
+Koliko ur ima en dan?
+= 24
+
+Koliko minut ima ena ura?
+= 60
+
+Ura je 3. Koliko bo čez 2 uri?
+= 5
+
+Ura je 8. Koliko je bila pred 3 urami?
+= 5
+
+Koliko minut je pol ure?
+= 30
+
+Imaš kovanec za 2 evra in bankovec za 5 evrov. Koliko evrov imaš?
+= 7
+
+Žoga stane 8 evrov. Plačaš z 10 evri. Koliko evrov dobiš nazaj?
+= 2
+
+Koliko evrov so 3 bankovci po 5 evrov?
+= 15
+
+S čim izmeriš dolžino zvezka?
++ z ravnilom
+- s tehtnico
+- z uro
+
+Kaj je daljše?
++ 1 meter
+- 1 centimeter
+- 10 centimetrov
+
+V čem merimo maso?
++ v kilogramih
+- v metrih
+- v litrih
+
+V čem merimo količino mleka?
++ v litrih
+- v metrih
+- v urah
+
+# ---- Liki in telesa
+
+Koliko stranic ima trikotnik?
+= 3
+
+Koliko oglišč ima kvadrat?
+= 4
+
+Koliko stranic imata dva trikotnika skupaj?
+= 6
+
+Kateri lik nima oglišč?
++ krog
+- kvadrat
+- trikotnik
+
+Kateri lik ima vse štiri stranice enako dolge?
++ kvadrat
+- trikotnik
+- krog
+
+Kakšne oblike je žoga?
++ krogla
+- kocka
+- valj
+
+Kakšne oblike je igralna kocka?
++ kocka
+- krogla
+- stožec
+
+Kakšne oblike je pločevinka?
++ valj
+- kocka
+- krogla

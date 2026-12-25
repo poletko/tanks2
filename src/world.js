@@ -298,6 +298,13 @@ export function setBuildingHeight(city, i, h, bounds = true) {
   if (bounds) city.roofs.geometry.computeBoundingSphere();
 }
 
+// building i's roof out of sight, under the ground, until setBuildingHeight puts it back (garage.js)
+export function hideRoof(city, i) {
+  const r = city.ranges[i], rp = city.roofs.geometry.attributes.position;
+  for (let v = r.roofStart; v < r.roofEnd; v++) rp.setZ(v, -3);
+  touch(rp, r.roofStart, r.roofEnd);
+}
+
 // mark only vertices [start, end) of an attribute for upload
 function touch(attr, start, end) {
   attr.addUpdateRange(start * attr.itemSize, (end - start) * attr.itemSize);

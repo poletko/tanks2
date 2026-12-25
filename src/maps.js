@@ -11,6 +11,9 @@ export const MAPS = {
     spawnRadius: 140,
     castleHeight: 18,        // Ljubljana Castle: OSM has no height for the main ring
     defence: 'castle',       // castle.js
+    // the mechanic's workshop (garage.js), in the Franciscan church: door: the middle of it on the south front, and its width;
+    // room: x0, y0, x1, y1 between the walls
+    garage: { id: 'w176487479', door: [479, 597.3], width: 5.6, room: [468.9, 599.2, 489.9, 632] },
   },
   piran: {
     name: 'PIRAN', icon: '⚓', title: 'PIRAN', loading: 'Nalagam Piran …',
