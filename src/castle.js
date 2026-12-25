@@ -35,6 +35,7 @@ const FREE_MINES = 6, FREE_TRAPS = 1;   // each player gets these mines and bear
 const WAVE_COINS = 2;
 const WAVE_SPAWN = 22;              // seconds over which a wave's monsters arrive
 const STUCK_TIME = 25;              // seconds without getting anywhere before a monster is moved
+const SHUT_IN = 4;                  // detours in a row without a way round (detour.js) before it is moved too
 const THROW_RANGE = 30, THROW_EVERY = 4.5, THROW_FLIGHT = 1.4, THROW_HIT = 2.2;
 const WALL_BITE = 1.0;
 // one boss a wave, so everyone gets to meet every monster: the gentler ones first, then round again
@@ -350,8 +351,9 @@ export class Castle extends Coop {
     return this.parts.map(i => ({ kind: 'open', pts: this.game.map.buildings[i].o[0] }));
   }
 
-  // areas opened or closed for tanks and monsters on the ground (refreshArea): townwall.js's gate and breaches
-  ground() { return []; }
+  // areas opened or closed for tanks and monsters on the ground (refreshArea): the courtyard, which has a way in but is no
+  // place to get at the walls from, so monsters wandered in and stayed there; townwall.js: the gate and breaches
+  ground() { return this.active ? this.game.map.buildings[this.main].i.map(pts => ({ kind: 'block', pts })) : []; }
 
   // the fields around the castle again, after it changed
   refresh() { this.game.refreshArea(this.game.destruction.footprint(this.main), { reach: false }); }
@@ -573,7 +575,7 @@ export class Castle extends Coop {
       z.mesh.scale.setScalar(1.3);
     }
     if (kind === 'dino') z.facing = Math.atan2(CENTRE[1] - y, CENTRE[0] - x);
-    if (kind === 'sheep') Object.assign(z, { speed: SHEEP_WALK, stuck: 0, detour: 0, walk: 0, angle: Math.atan2(CENTRE[1] - y, CENTRE[0] - x) });
+    if (kind === 'sheep') Object.assign(z, { speed: SHEEP_WALK, walk: 0, angle: Math.atan2(CENTRE[1] - y, CENTRE[0] - x) });
     if (kind === 'alien') z.cool = Infinity;   // it squeezes the walls here instead of grabbing tanks
     if (boss) {   // a golden glow under it, and a banner
       z.boss = true;
@@ -610,12 +612,14 @@ export class Castle extends Coop {
       z.aim = null;
       for (const f of this.foot) {
         if (this.walls[f.segment] <= 0) continue;
-        const d = Math.hypot(f.x - z.x, f.y - z.y);
+        // the nearest; one that found others standing there picks a spot of its own near it
+        const d = Math.hypot(f.x - z.x, f.y - z.y) + (z.crowded ? ((f.x * 7 + f.y * 13 + z.crowded * 31) % 10) * 1.2 : 0);
         if (d < bd) { bd = d; z.aim = f; }
       }
       if (!z.aim) return [null, 0];
-      if (z.was && z.kind !== 'spider' && !waits && Math.hypot(z.x - z.was[0], z.y - z.was[1]) < 3 && bd > 5) {
-        if (this.clock - z.was[2] > STUCK_TIME) {   // never got here: somewhere else
+      const shut = z.lost >= SHUT_IN;   // it walks about, but there is no way out (among houses)
+      if (shut || (z.was && z.kind !== 'spider' && !waits && Math.hypot(z.x - z.was[0], z.y - z.was[1]) < 3 && bd > 5)) {
+        if (shut || this.clock - z.was[2] > STUCK_TIME) {   // never got here: somewhere else
           z.dead = true;
           this.queue.push(z.boss ? `boss:${z.kind}` : z.thrower ? 'thrower' : z.kind);
         }

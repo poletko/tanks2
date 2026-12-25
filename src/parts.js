@@ -28,7 +28,7 @@ export const SLOTS = [
       stats: { cool: 0.6, refill: 1.1 / 1.5, shell: 0.8, range: 0.7 } }] },
   { key: 'extra', name: 'Na kupoli', parts: [   // one or the other: the user's wish
     std('nič'),
-    { id: 'aim', name: 'samodejno merjenje', price: 35, good: 'cev sama meri v najbližjega', bad: 'počasneje strelja', stats: { aim: 1, cool: 1.4 } },
+    { id: 'aim', name: 'samodejno merjenje', price: 35, good: 'sama meri v najbližjega v smeri cevi', bad: 'počasneje strelja', stats: { aim: 1, cool: 1.4 } },
     { id: 'tesla', name: 'tesla stolp', price: 35, good: 'vsake 4 s strela v bližnjega', bad: 'težek: počasnejši tank', stats: { zap: 1, speed: 0.94, accel: 0.7 } }] },
   { key: 'repair', name: 'Popravilo', parts: [
     std('brez'),

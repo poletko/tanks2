@@ -4,9 +4,10 @@ import { sound } from './audio.js';
 import { HIGH_CLEAR } from './weapons.js';
 
 const AIM_RANGE = 45;         // metres it looks for a target
+const AIM_CONE = Math.PI / 8;  // and how far either side of where the turret points (45 degrees in all): so the player picks whom (the user's wish)
 const AIM_SPEED = 6;          // rad/s the turret turns by itself (a player's stick: 14)
 const AIM_KEEP = 0.7;         // the target it has counts as this much nearer, so it doesn't dither between two
-const HANDS_ON = 0.8;         // seconds after the player last turned the turret before it takes over again
+const HANDS_ON = 0.4;         // seconds after the player last turned the turret before it takes over again
 const ZAP_RANGE = 16;
 const ZAP_EVERY = 4;
 const ZAP_DAMAGE = 1;
@@ -21,23 +22,25 @@ function sees(game, x, y, o, clear) {
   return true;
 }
 
-// the nearest enemy tank t could hurt now: in sight, not under the ground, not safe at the mechanic's
-function nearest(game, t, range, keep = null) {
+// the nearest enemy tank t could hurt now: in sight, not under the ground, not safe at the mechanic's; cone: this far off the
+// turret at most, but for `keep`, the one it has (it aims ahead of that one, so it may be further off)
+function nearest(game, t, range, keep = null, cone = Infinity) {
   const [x, y] = game.weapons.spot(t), clear = t.z > 0 ? HIGH_CLEAR : 0;
   let best = null, bestD = Infinity;
   for (const o of game.weapons.foes(t)) {
     if (o.under || o.falling || o.housed || o.grace > 0) continue;
+    if (o !== keep && Math.abs(angleDiff(t.turret, Math.atan2(o.y - y, o.x - x))) > cone) continue;
     const real = Math.hypot(o.x - x, o.y - y), d = o === keep ? real * AIM_KEEP : real;
     if (real < range && real > 0.1 && d < bestD && sees(game, x, y, o, clear)) { best = o; bestD = d; }
   }
   return best;
 }
 
-// turn the turret at the nearest enemy, ahead of a moving one; the player still fires. speed: how fast its shells fly
+// turn the turret at the nearest enemy about where it points, ahead of a moving one; the player still fires. speed: how fast its shells fly
 export function autoAim(game, t, dt, byHand, speed) {
   if (byHand) t.handsOn = HANDS_ON;
   else t.handsOn = (t.handsOn || 0) - dt;
-  const o = t.handsOn > 0 ? null : nearest(game, t, AIM_RANGE, t.mark?.o);
+  const o = t.handsOn > 0 ? null : nearest(game, t, AIM_RANGE, t.mark?.o, AIM_CONE);
   if (!o) { t.mark = null; return; }
   // how fast it moves, from where it was: the same for tanks and every kind of monster
   const m = t.mark?.o === o ? t.mark : (t.mark = { o, x: o.x, y: o.y, vx: 0, vy: 0 });

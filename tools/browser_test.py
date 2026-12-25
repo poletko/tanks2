@@ -449,7 +449,7 @@ async def townwall(args, base, cdp_port):
       out.runs = {};
       for (const kind of ['zombie', 'bunny', 'hermit', 'santa', 'dino', 'alien', 'sheep']) {
         c.lives = 10; const l0 = c.lives, q = c.gaps[s], z = c.addMonster(kind, q.x + q.ox * 14, q.y + q.oy * 14);
-        if (kind === 'sheep') Object.assign(z, { speed: 4.5, stuck: 0, detour: 0, walk: 0 });
+        if (kind === 'sheep') Object.assign(z, { speed: 4.5, walk: 0 });
         if (kind === 'alien') z.cool = Infinity;
         g.players.forEach((p, k) => { [p.tank.x, p.tank.y] = D.pts[1 + k * 3]; });
         let secs = 0; while (!z.dead && secs++ < 200) st(1, () => { keep(); c.queue.length || (c.queue = ['zombie']); });

@@ -180,7 +180,7 @@ owned are swapped for free. Nobody can fire or be hit inside.
 | strong engine | 25 | picks up 2.2 times as fast | turning -12 % |
 | long gears | 25 | speed +6 % | picks up half as fast |
 | quick-firing gun | 30 | 40 % less between shots, a shell back every 1.1 s | shells 20 % slower, range -30 % |
-| automatic aim | 35 | the turret turns to the nearest enemy in sight within 45 m, ahead of a moving one; the player fires, and turning it by hand comes first | 40 % longer between shots |
+| automatic aim | 35 | the turret turns to the nearest enemy in sight within 45 m and 22.5° either side of where it points, ahead of a moving one; the player picks whom by turning it, and fires | 40 % longer between shots |
 | tesla tower (instead of automatic aim) | 35 | every 4 s lightning for 1 damage at the nearest enemy in sight within 16 m | speed -6 %, picks up 30 % slower |
 | automatic repair | 30 | a point back after every 10 s unhurt | a shell back every 2.1 s |
 | aerial | 10 | the player's animal floats over the tank | others find it too |

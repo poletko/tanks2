@@ -5,6 +5,7 @@
 // when every tank is out. Shells and weapons don't hurt other tanks here.
 import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
+import { walkTo } from './detour.js';
 import { Z, buildingHeight } from './world.js';
 import { BunnyRig, SheepRig, DinoRig, WormRig, AlienRig, HermitRig, SantaRig, moundTexture, Trail, TRAIL_STEP, spiderTexture, SPIDER_SIZE, SpiderRig, BODY_UP,
          Gore } from './monsters.js';
@@ -451,13 +452,13 @@ export class Coop {
     let z;
     if (kind === 'bunny') {
       z = { kind, x, y, r: BUNNY_R, angle: 0, hp: 1, speed: BUNNY_SPEED * rand(0.9, 1.1), bite: 0, slow: 0, flash: 0,
-            walk: Math.random(), stuck: 0, detour: 0, rig: new BunnyRig(g.scene), shadow: this.shadow(3.2) };
+            walk: Math.random(), rig: new BunnyRig(g.scene), shadow: this.shadow(3.2) };
     } else if (kind === 'sheep') {
       z = { kind, x, y, r: SHEEP_R, angle: 0, face: 0, hp: SHEEP_HP, slow: 0, flash: 0, bite: 0, fuse: 0,
             rig: new SheepRig(g.scene), shadow: this.shadow(1) };
     } else if (kind === 'dino') {
       z = { kind, x, y, r: DINO_R, angle: 0, facing: 0, hp: DINO_HP, speed: DINO_SPEED, slow: 0, flash: 0, bite: 0, walk: 0,
-            stuck: 0, detour: 0, state: 'stalk', timer: 0, rest: 2, gape: 0, low: 0, head: null,
+            state: 'stalk', timer: 0, rest: 2, gape: 0, low: 0, head: null,
             rig: new DinoRig(g.scene), shadow: this.shadow(1) };
       sound.roar();
     } else if (kind === 'worm') {
@@ -466,12 +467,12 @@ export class Coop {
             mesh: this.sprite(this.moundLook, MOUND_SIZE, Z.scorch + 0.01), shadow: this.shadow(1) };
     } else if (kind === 'hermit') {
       z = { kind, x, y, r: HERMIT_R, angle: 0, hp: HERMIT_HP, speed: HERMIT_SPEED, bite: 0, slow: 0, flash: 0, walk: 0,
-            stuck: 0, detour: 0, cool: rand(1, 2), charge: 0, spot: null, eye: [x, y, 3.5], rig: new HermitRig(g.scene),
+            cool: rand(1, 2), charge: 0, spot: null, eye: [x, y, 3.5], rig: new HermitRig(g.scene),
             shadow: this.shadow(1), glow: this.glowSprite(2.2, Z.fx), mark: this.glowSprite(3, Z.scorch + 0.02) };
       sound.groan();
     } else if (kind === 'santa') {
       z = { kind, x, y, r: SANTA_R, angle: 0, hp: SANTA_HP, speed: SANTA_SPEED, bite: 0, slow: 0, flash: 0, walk: 0,
-            stuck: 0, detour: 0, state: 'chase', timer: 0, prey: null, goal: null, arms: 0, taken: 0, cool: 1,
+            state: 'chase', timer: 0, prey: null, goal: null, arms: 0, taken: 0, cool: 1,
             hands: [x, y, 2], rig: new SantaRig(g.scene), shadow: this.shadow(1) };
       sound.hoho();
     } else if (kind === 'alien') {
@@ -522,7 +523,7 @@ export class Coop {
     this.game.scene.add(mesh);
     const fast = Math.random() < 0.2;
     const z = { kind: 'zombie', x, y, r: ZOMBIE_R, angle: 0, hp: ZOMBIE_HP, speed: ZOMBIE_SPEED * (fast ? 1.45 : rand(0.85, 1.1)),
-                bite: 0, slow: 0, flash: 0, walk: Math.random(), stuck: 0, detour: 0, look, mesh };
+                bite: 0, slow: 0, flash: 0, walk: Math.random(), look, mesh };
     this.zombies.push(z);
     this.spawned++;
     if (Math.random() < 0.3) sound.groan();
@@ -582,8 +583,8 @@ export class Coop {
         const a = zs[i], b = zs[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
         if (d > 0 && d < a.r + b.r) {
           const push = (a.r + b.r - d) / 2, ux = dx / d, uy = dy / d;
-          a.x -= ux * push; a.y -= uy * push;
-          b.x += ux * push; b.y += uy * push;
+          this.nudge(a, a.x - ux * push, a.y - uy * push);
+          this.nudge(b, b.x + ux * push, b.y + uy * push);
         }
       }
     }
@@ -591,7 +592,7 @@ export class Coop {
       if ((s.kind !== 'sheep' && s.kind !== 'dino' && s.kind !== 'santa') || s.dead) continue;
       for (const z of zs) {
         const d = Math.hypot(z.x - s.x, z.y - s.y), min = s.r + z.r;
-        if (d > 0 && d < min) [z.x, z.y] = g.map.tank.collideCircle(s.x + (z.x - s.x) / d * min, s.y + (z.y - s.y) / d * min, z.r);
+        if (d > 0 && d < min) this.nudge(z, s.x + (z.x - s.x) / d * min, s.y + (z.y - s.y) / d * min);
       }
     }
     for (const z of this.zombies.filter(z => z.dead)) this.drop(z);
@@ -658,29 +659,20 @@ export class Coop {
     for (let k = 0; k < n; k++) this.game.destruction.hit(x, y);
   }
 
-  // towards the target along the streets, sidestepping when stuck on a wall
+  // pushed by another monster to (x, y): out of walls, but never through one
+  nudge(z, x, y) {
+    const f = this.game.map.tank, [px, py] = f.collideCircle(x, y, z.r), d = Math.hypot(px - z.x, py - z.y);
+    for (let k = 0; k <= d; k += 0.4) if (f.at(z.x + (px - z.x) * k / (d || 1), z.y + (py - z.y) * k / (d || 1)) < 0) return;
+    if (f.at(px, py) > 0) [z.x, z.y] = [px, py];
+    z.jostled = 0.5;   // seconds (detour.js)
+  }
+
+  // towards the target along the streets, and round what is in the way (detour.js)
   walk(z, dt, target) {
-    const g = this.game;
-    let a = Math.atan2(target.y - z.y, target.x - z.x);
-    if (z.detour > 0) {   // stuck on a wall: sidestep for a moment
-      z.detour -= dt;
-      a += z.detourSide * 1.2;
-    }
-    const v = z.speed * (z.slow > 0 ? 0.5 : 1) * dt, ox = z.x, oy = z.y;
-    const nx = z.x + Math.cos(a) * v, ny = z.y + Math.sin(a) * v;
-    if (g.map.water.at(nx, ny) > z.r) [z.x, z.y] = g.map.tank.collideCircle(nx, ny, z.r);
-    const moved = Math.hypot(z.x - ox, z.y - oy);
-    z.stuck = moved < v * 0.3 ? z.stuck + dt : 0;
-    if (z.stuck > 0.6 && z.detour <= 0) {
-      z.detour = rand(0.8, 1.6);
-      z.detourSide = Math.random() < 0.5 ? -1 : 1;
-      z.stuck = 0;
-    }
-    z.angle = a;
+    const moved = walkTo(this.game.map, z, target, z.speed * (z.slow > 0 ? 0.5 : 1) * dt, dt);
     z.walk += moved * (z.kind === 'bunny' ? 0.35 : 1.6);
   }
 
-  // it stands in the way, watching the nearest tank; one too close sets it off after a short bleat
   updateSheep(z, dt, tanks) {
     const g = this.game;
     let near = null, best = 45;

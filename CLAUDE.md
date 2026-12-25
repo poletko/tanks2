@@ -88,13 +88,16 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
   track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
   crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, as often as `pace` says: more with
-  time and with the players still in), steer at the nearest tank and slide along walls. Tanks there have `COOP_HP`; `p.out` means out until
+  time and with the players still in), steer at the nearest tank (`walk`). Tanks there have `COOP_HP`; `p.out` means out until
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
   `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
   at `past(t, HERMIT_LAG)`, from `t.past` (each tank's recent positions, recorded in `updateZombies`). A bad Santa sets `t.carried` on a
   tank he holds (no driving, `holdTanks` skips it) and throws it at `throwSpot` (`flights`); `t.lift`/`t.tumble` only draw it higher
   (`Tank.sync`), unlike `t.z`, which means up on the castle walls. A worm under the ground
   has `under` set; it can be hit there too, and hits count `WORM_SOFT` times while it is up.
+- `src/detour.js`: how a monster on foot (`walkTo`) gets round what stops it: backs off in an arc, then drives the shorter path along the wall
+  (`plan`, tried both ways first) until its target is free ahead. `z.jostled`/`z.crowded`: others were in the way, `z.lost`: no way round.
+  Pushes between monsters go through `Coop.nudge`, never through a wall. The castle's courtyard is closed in castle defence (`Castle.ground`).
 - `src/castle.js`: castle defence (`Castle extends Coop`, `game.mode === 'castle'`, lobby -> prepare -> wave -> ... ->
   over; `game.horde` is whichever of the two is on). `Deck`: the wall-walk along `RING` (`WALK` wide, over the castle,
   which is lowered to `CASTLE_H` in this mode); `Lift`: the elevator. A tank's height is `t.z`, and `fieldFor(t)` gives
