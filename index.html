@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tromostovje">
-<title>Tromostovje V2</title>
+<title>Tromostovje V3</title>
 <style>
   :root { --fg: #f4f1e8; --shade: rgba(14, 15, 12, 0.72); }
   * { box-sizing: border-box; }
@@ -147,7 +147,7 @@
   .desk { position: fixed; width: min(270px, 24vw); z-index: 2; pointer-events: none; }
   .desk.d0, .desk.d2 { left: max(10px, env(safe-area-inset-left)); }
   .desk.d1, .desk.d3 { right: max(10px, env(safe-area-inset-right)); }
-  .desk.d0 { top: 190px; } .desk.d1 { top: 112px; }
+  .desk.d0 { top: 190px; } .desk.d1 { top: 168px; }
   .desk.d2, .desk.d3 { bottom: 24px; }
   .desk.d4 { left: calc(max(10px, env(safe-area-inset-left)) + min(280px, 25vw)); bottom: 24px; }
   .desk .qcard { padding: 8px 10px; font-size: 12px; background: rgba(20, 22, 18, 0.93); }
@@ -185,7 +185,7 @@
   #setbtn { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 104px); right: max(10px, env(safe-area-inset-right));
             width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg); font-size: 22px; cursor: pointer; }
   body.editing #setbtn { display: none; }
-  #settings .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 36px; margin-top: 12px; }
+  #settings .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 30px; margin-top: 12px; }
   #settings .line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
   #settings label.line { grid-template-columns: 1fr minmax(90px, 150px) 52px; }
   #settings .line b { text-align: right; }
@@ -194,12 +194,55 @@
   #settings section button, #settings .reset { border: 2px solid #4a4d44; border-radius: 9px; background: #2a2d26; color: var(--fg);
             font: 700 14px/1.2 inherit; font-family: inherit; font-size: 14px; font-weight: 700; padding: 9px 14px; cursor: pointer; }
   #settings section button.on { background: #2f7d43; border-color: #58b970; }
+  #settings .player { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  #settings .player i { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #1e1c2c; }
+  #settings .player input { height: 36px; min-width: 0; padding: 0 12px; border: 2px solid #4a4d44; border-radius: 9px; background: #2a2d26; color: var(--fg);
+            font-family: inherit; font-size: 16px; font-weight: 700; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+  #settings .player input.bad { border-color: #d8604c; }
+  #settings .names { margin-top: 8px; }
+  /* V4: choosing the map, and the overview */
+  #maps { position: fixed; left: 50%; bottom: max(76px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; width: max-content; max-width: 98vw; }
+  #starts { position: fixed; left: 50%; bottom: calc(max(76px, env(safe-area-inset-bottom)) + 66px); transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; align-items: center; justify-content: center; flex-wrap: wrap;
+            width: max-content; max-width: 96vw; }
+  #regions { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; width: max-content; }
+  #starts span { padding: 6px 12px; border-radius: 10px; background: rgba(14, 15, 12, 0.8); font-weight: 700; white-space: nowrap; }
+  #starts[hidden], #regions[hidden], #maps[hidden], #travel[hidden], #overview[hidden] { display: none; }
+  .maps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  #maps button, #starts button, #regions button, .maps button { min-height: 44px; padding: 8px 18px; border: 2px solid #4a4d44; border-radius: 12px; background: #2a2d26; color: var(--fg);
+            font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+  #maps button.on, #starts button.on, #regions button.on, .maps button.on { background: #2f7d43; border-color: #58b970; }
+  #maps small, #starts small, #regions small, .maps button small { display: block; font-size: 11px; font-weight: 500; opacity: 0.8; }
+  #travel { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 16px 30px; border-radius: 14px; background: rgba(14, 15, 12, 0.86); font-size: 22px; z-index: 3; }
+  #arrows { position: fixed; inset: 0; pointer-events: none; }
+  #arrows > div { position: absolute; left: 0; top: 0; }
+  #arrows svg { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; animation: nudge 0.8s ease-in-out infinite alternate; }
+  #arrows path { fill: var(--c); stroke: #1e1c2c; stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+  #arrows b { position: absolute; top: 30px; transform: translateX(-50%); padding: 2px 8px; border-radius: 8px; background: var(--shade); font-size: 12px; white-space: nowrap; }
+  @keyframes nudge { from { scale: 0.88; } to { scale: 1.08; } }
+  body.editing #arrows { display: none; }
+  #minimap.city { pointer-events: auto; cursor: pointer; border: 2px solid rgba(20, 22, 18, 0.8); }
+  #overview { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+  #overview .sheet { position: relative; }
+  #overview canvas { display: block; border-radius: 14px; border: 3px solid #1e1c2c; cursor: crosshair; }
+  #overview p { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 10px; background: rgba(14, 15, 12, 0.8); white-space: nowrap; font-size: 14px; }
+  #overview button { position: absolute; right: 10px; top: 10px; min-width: 48px; min-height: 48px; border: 0; border-radius: 12px; background: #ffe678; color: #191b17; font: inherit; font-size: 18px; }
   #settings .next { margin-top: 16px; }
   #settings .switch { min-width: 62px; }
   #settings .two { display: flex; gap: 6px; }
+  #settings .line .two button { padding: 9px 8px; font-size: 13px; }
+  #settings .engines { grid-template-columns: 1fr; gap: 6px; padding: 6px 0; } #settings .engines .two { flex-wrap: wrap; }
   #settings .keyline { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
   #settings .keyline button { min-width: 130px; padding: 5px 10px; }
   #settings .keyline button.wait { border-color: #ffe678; color: #ffe678; }
+  #settings .pads { grid-column: 1 / -1; }
+  #settings .padlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 2px 40px; }
+  #settings .padpair { display: flex; gap: 4px; }
+  #settings .padpair button:first-child { min-width: 120px; }
+  #settings .padpair .off { min-width: 34px; padding: 5px 0; }
+  #settings .padpair .off:disabled { opacity: 0.25; }
+  #settings .padpair .none { opacity: 0.55; }
+  #settings .padnote { display: block; min-height: 1.4em; margin: 8px 0; font-size: 13px; }
+  #settings .padall { display: flex; gap: 8px; }
   #settings .note { min-height: 1.4em; color: #ffe678; opacity: 1; }
   #version { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 14px);
              font-size: 10px; opacity: 0.7; text-shadow: 0 1px 2px #000; }
@@ -254,6 +297,12 @@
 <div id="prompt"></div>
 <canvas id="minimap" hidden></canvas>
 <div id="modes"></div>
+<div id="maps" hidden></div>
+<div id="starts" hidden></div>
+<div id="regions" hidden></div>
+<div id="arrows"></div>
+<div id="travel" hidden>Nalagam zemljevid …</div>
+<div id="overview" hidden></div>
 <div id="modebanner" class="off"></div>
 <div id="desks"></div>
 <div id="quiz" hidden></div>
@@ -270,7 +319,7 @@
 <div id="fps"></div>
 <div id="help" hidden></div>
 <div id="settings" hidden></div>
-<div id="loading">Nalagam Ljubljano …</div>
+<div id="loading">Nalagam zemljevid …</div>
 <script>
   // Browsers block modules, data and WebGL textures on file:// pages: say how to start the game instead.
   if (location.protocol === 'file:') {

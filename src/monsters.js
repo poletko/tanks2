@@ -10,7 +10,7 @@
 //   santa:  a bad Santa: grabs a tank, lifts it over his head and throws it at the nearest house
 //   hermit: an undead hermit in a white gown whose red eyes fire a laser where a tank was 2 s before
 import * as THREE from '../vendor/three.module.js';
-import { Rig, part, pivot, BALL, CONE, CLOD, UP_Z, BOX as BOXY } from './rig.js';
+import { Rig, part, outline, soften, pivot, BALL, CONE, CLOD, UP_Z, BOX as BOXY } from './rig.js';
 
 const canvas = size => {
   const c = document.createElement('canvas');
@@ -805,75 +805,52 @@ export class Trail {
 
 // ------------------------------------------------------------------ spider
 
+// V3: as Tank Arena V4's spider: purple, a red hourglass on the back, red eyes and two white fangs
 export function spiderTexture() {
-  const [c, g] = canvas(160);
+  const K = 2, c = document.createElement('canvas');
+  c.width = c.height = 160 * K;
+  const g = c.getContext('2d');
+  g.scale(K, K);
   g.translate(72, 80);
-  g.lineJoin = g.lineCap = 'round';
-  // abdomen: big, hairy, with an orange pattern
-  const abd = g.createRadialGradient(-34, -8, 4, -30, 0, 46);
-  abd.addColorStop(0, '#4a3a30');
-  abd.addColorStop(1, '#17110d');
-  g.fillStyle = abd;
-  g.beginPath();
-  g.ellipse(-30, 0, 44, 34, 0, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#0a0706';
-  g.lineWidth = 4;
-  g.stroke();
-  g.strokeStyle = 'rgba(120, 96, 80, 0.6)';   // hairs
-  g.lineWidth = 1.5;
-  for (let i = 0; i < 90; i++) {
-    const a = Math.random() * 6.3, r = 0.6 + Math.random() * 0.4;
-    const x = -30 + Math.cos(a) * 44 * r, y = Math.sin(a) * 34 * r;
+  g.lineJoin = 'round';
+  const blob = (dark, light, x, y, rx, ry) => {
     g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5);
+    g.ellipse(x, y, rx, ry, 0, 0, 7);
+    g.fillStyle = dark;
+    g.lineWidth = 7;
+    g.strokeStyle = '#1e1c2c';
     g.stroke();
-  }
-  g.fillStyle = '#e8781e';
-  for (const [x, w] of [[-12, 9], [-28, 12], [-46, 9]]) {   // chevrons down the back
-    g.beginPath();
-    g.moveTo(x + 6, 0);
-    g.lineTo(x - 4, -w);
-    g.lineTo(x - 9, -w + 3);
-    g.lineTo(x - 1, 0);
-    g.lineTo(x - 9, w - 3);
-    g.lineTo(x - 4, w);
-    g.closePath();
     g.fill();
-  }
-  g.fillStyle = '#d02020';   // a red spot at the end
-  g.beginPath();
-  g.arc(-62, 0, 5, 0, Math.PI * 2);
-  g.fill();
-  // head and body (cephalothorax), eyes and fangs
-  const head = g.createRadialGradient(28, -6, 2, 26, 0, 26);
-  head.addColorStop(0, '#5a4636');
-  head.addColorStop(1, '#1e1612');
-  g.fillStyle = head;
-  g.beginPath();
-  g.ellipse(24, 0, 26, 22, 0, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#0a0706';
-  g.lineWidth = 4;
-  g.stroke();
-  g.fillStyle = '#2a1e18';
+    g.save();
+    g.clip();
+    g.beginPath();
+    g.ellipse(x - 5, y - 7, rx, ry, 0, 0, 7);
+    g.fillStyle = light;
+    g.fill();
+    g.restore();
+  };
+  g.fillStyle = '#fffaf0';
+  g.strokeStyle = '#1e1c2c';
+  g.lineWidth = 5;
   for (const s of [-1, 1]) {   // fangs
     g.beginPath();
-    g.moveTo(46, s * 4);
-    g.quadraticCurveTo(62, s * 7, 58, s * 14);
-    g.quadraticCurveTo(52, s * 10, 44, s * 11);
+    for (const p of [[42, s * 4], [42, s * 11], [60, s * 6]]) g.lineTo(...p);
+    g.closePath();
+    g.stroke();
     g.fill();
   }
-  for (const [x, y, r] of [[40, -5, 4], [40, 5, 4], [36, -11, 3], [36, 11, 3], [44, -2, 2.4], [44, 2, 2.4],
-                           [32, -15, 2.2], [32, 15, 2.2]]) {
-    g.fillStyle = '#ff2a1e';
+  blob('#4d2a72', '#6c3e9c', -30, 0, 40, 32);
+  g.fillStyle = '#f4425a';
+  for (const s of [-1, 1]) {
     g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
+    for (const p of [[-30, 0], [-30 + s * 17, -9], [-30 + s * 17, 9]]) g.lineTo(...p);
     g.fill();
-    g.fillStyle = 'rgba(255, 220, 200, 0.9)';
+  }
+  blob('#693f92', '#8a56bb', 24, 0, 24, 21);
+  for (const [x, y, r] of [[37, -7.5, 5], [37, 7.5, 5], [27, -4.5, 3], [27, 4.5, 3], [32, -15, 2.6], [32, 15, 2.6]]) {
     g.beginPath();
-    g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
+    g.arc(x, y, r, 0, 7);
+    g.fillStyle = '#ff5c68';
     g.fill();
   }
   return texture(c);
@@ -894,12 +871,13 @@ const BODY_UP = 2.2;                      // body above the ground (or roof) und
 export class SpiderRig {
   constructor(scene, renderOrder) {
     this.scene = scene;
-    const mat = new THREE.MeshBasicMaterial({ color: 0x231a14 });
-    const thick = new THREE.CylinderGeometry(0.34, 0.26, 1, 6), thin = new THREE.CylinderGeometry(0.24, 0.08, 1, 6);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x5b3880 });
+    const thick = new THREE.CylinderGeometry(0.34, 0.26, 1, 8), thin = new THREE.CylinderGeometry(0.25, 0.12, 1, 8);
+    for (const g of [thick, thin]) g.setAttribute('soft', new THREE.Float32BufferAttribute(soften(g), 3));
     this.legs = [];
     for (const s of [-1, 1]) {
       LEGS.forEach((a, k) => {
-        const upper = new THREE.Mesh(thick, mat), lower = new THREE.Mesh(thin, mat);
+        const upper = outline(new THREE.Mesh(thick, mat)), lower = outline(new THREE.Mesh(thin, mat));
         upper.renderOrder = lower.renderOrder = renderOrder;
         scene.add(upper, lower);
         this.legs.push({ angle: a * s, group: (k + (s > 0 ? 0 : 1)) % 2, upper, lower,

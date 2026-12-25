@@ -323,7 +323,7 @@ def route_through(anchors, edges, eadj):
     return route if len(set(route)) == len(route) else None
 
 
-def candidates(pos, edges, eadj, rng, trials):
+def candidates(pos, edges, eadj, rng, trials, size=1024, grow=1.0, lengths=(1200, 2400)):
     """Loops through 4-7 anchors on a jittery walk around a ring, or two smaller rings joined at one junction
     (a figure eight: the track crosses itself there)."""
     nodes = list(eadj)
@@ -349,10 +349,10 @@ def candidates(pos, edges, eadj, rng, trials):
         if trial % 4 == 0:
             first = hub
         else:   # evenly over the map: street nodes are denser north of the river
-            px, py = rng.uniform(120, 900), rng.uniform(120, 900)
+            px, py = rng.uniform(120, size - 124), rng.uniform(120, size - 124)
             first = nodes[int(np.argmin((xy[:, 0] - px) ** 2 + (xy[:, 1] - py) ** 2))]
         if rng.random() < 0.4:   # figure eight
-            a, b = ring(first, rng.choice((3, 4)), rng.uniform(110, 200)), ring(first, rng.choice((3, 4)), rng.uniform(110, 200))
+            a, b = [ring(first, rng.choice((3, 4)), rng.uniform(110, 200) * grow) for _ in (0, 1)]
             if not a or not b:
                 continue
             anchors = [first] + a + [first] + b
@@ -360,7 +360,7 @@ def candidates(pos, edges, eadj, rng, trials):
                 continue
         else:
             k = rng.choice((4, 5, 5, 6, 7))
-            rest = ring(first, k, rng.uniform(140, 300))
+            rest = ring(first, k, rng.uniform(140, 300) * grow)
             if not rest:
                 continue
             anchors = [first] + rest
@@ -371,7 +371,7 @@ def candidates(pos, edges, eadj, rng, trials):
             continue
         pts = walk_route(route, anchors[0], edges, pos)
         length = sum(edges[eid]['length'] for eid in route)
-        if pts and 1200 < length < 2400:
+        if pts and lengths[0] < length < lengths[1]:
             out.append(dict(route=route, pts=pts, length=length))
     return out
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V2's own parts in a browser: auto-aim, touch, the settings with other keys, music, tapping answers. Needs playwright.
+"""V2's and V3's own parts in a browser: auto-aim, touch, the settings with other keys, music, tapping answers. Needs playwright.
 
     python3 tools/v2_test.py [--webkit] [--shots DIR]      prints OK
 """
@@ -52,7 +52,7 @@ with sync_playwright() as p:
         page = b.new_page(viewport={'width': w, 'height': h})
         page.errors = []
         page.on('pageerror', lambda e: page.errors.append(str(e)))
-        page.goto(URL + query)
+        page.goto(URL + (query + '&' if query else '?') + 'city=ljubljana&map=1')
         page.wait_for_function('window.game && window.game.last', timeout=90000)
         page.evaluate('window.game.renderer.setAnimationLoop(null)')
         return page
@@ -78,6 +78,11 @@ with sync_playwright() as p:
     assert page.inner_text('[data-key="kb1.fire"]') == 'G' and page.inner_text('[data-key="kb1.down"]') == 'W'
     page.click('[data-subject="math"]'); page.click('[data-flip="musicOn"]')
     page.evaluate("""() => { const e = document.querySelector('[data-slide=breakMinutes]'); e.value = 3; e.dispatchEvent(new Event('input', { bubbles: true })); }""")
+    page.evaluate("game.bank.earn('Klara', 7)")     # another name, typed; the coins stay
+    page.fill('[data-name="0"]', ''); page.click('[data-name="0"]'); page.keyboard.type('Nina M')
+    assert page.evaluate('[game.players[0].name, game.bank.coins("Nina M")].join()') == 'Nina M,7' and page.evaluate('!!game.paused')
+    page.fill('[data-name="1"]', 'nina m'); assert page.evaluate("document.querySelector('[data-name=\"1\"]').classList.contains('bad')")   # taken
+    page.keyboard.press('Enter')
     page.keyboard.press('Escape')
     assert not page.is_visible('#settings .panel') and not page.evaluate('!!game.paused')
     step(40); n = page.evaluate('game.shots')
@@ -88,10 +93,11 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_function('window.game && window.game.last', timeout=90000)
     page.evaluate('window.game.renderer.setAnimationLoop(null)')
     step(); assert 'G' in page.inner_text('#prompt')
+    assert page.evaluate("JSON.parse(localStorage.getItem('tromostovje.v2.settings')).names[0]") == 'Nina M'
     page.keyboard.down('KeyG'); step(2); page.keyboard.up('KeyG'); step()
     page.evaluate('game.quizClock = 181'); step(2)      # the break after 3 minutes, now with sums
     assert page.evaluate('!!game.quiz && !game.quiz.slots[0].options')
-    page.evaluate('game.quiz = null'); page.keyboard.press('KeyN'); page.click('[data-reset]'); page.click('[data-flip="musicOn"]'); page.click('[data-subject="druzba"]'); page.keyboard.press('KeyN')
+    page.evaluate('game.quiz = null'); page.keyboard.press('KeyN'); assert page.evaluate('game.players[0].name') == 'Nina M'; page.click('[data-names]'); assert page.evaluate('game.players[0].name') == 'Klara'; page.click('[data-reset]'); page.click('[data-flip="musicOn"]'); page.click('[data-subject="druzba"]'); page.keyboard.press('KeyN')
     assert page.evaluate("JSON.parse(localStorage.getItem('tromostovje.v2.settings')).keys.kb1.fire") == 'Space'
     print('settings and keys ok')
 
@@ -116,12 +122,12 @@ with sync_playwright() as p:
       g.leave(c); g.leave(b); return { near, other, kept, behind }; }""")
     assert r['near'] < .03 and r['other'] < .03 and r['kept'] and r['behind'], r
     # monsters: the nearest zombie in the co-op game, and from the castle walls
-    r = page.evaluate("""() => { const g = game; const out = [];
-      for (const mode of ['coop', 'castle']) { g.setMode(mode); g.startOrAbort(); if (mode === 'castle') g.castle.startWave();
+    r = page.evaluate("""async () => { const g = game; const out = [], ready = async () => { do await new Promise(r => setTimeout(r, 30)); while (g.loading); };
+      for (const mode of ['coop', 'castle']) { g.setMode(mode); await ready(); g.startOrAbort(); await ready(); if (mode === 'castle') g.castle.startWave();
         let hit = 0, seen = 0; for (let i = 0; i < 60 * 25; i++) { g.update(1 / 60); const t = g.players[0].tank; if (!t || !t.alive) break; t.hp = 5; t.invuln = 9; if (mode === 'coop' && i % 20 === 0) [t.x, t.y] = g.coop.spawnSpot(0); if (t.target) { seen++;
           const [x, y] = g.weapons.spot(t), [ox, oy] = g.weapons.spot(t.target), a = Math.atan2(oy - y, ox - x); if (Math.abs(Math.atan2(Math.sin(a - t.turret), Math.cos(a - t.turret))) < .3) hit++; } }
         out.push([mode, seen, hit]); g.startOrAbort(); if (g.running()) g.castle.enter(); }
-      g.setMode('battle'); return out; }""")
+      g.setMode('battle'); await ready(); return out; }""")
     print('auto-aim ok; frames with a monster in sight, and aimed at it:', r)
     assert all(seen > 50 and hit > seen * .8 for _, seen, hit in r), r
     assert not page.errors, page.errors
@@ -175,8 +181,8 @@ with sync_playwright() as p:
         tap(page, '.tile.go'); step(3)
         assert not page.evaluate('!!game.quiz')
     # a race: chosen, started and stopped with the bar; stopping asks once more
-    tap(page, '#modes [data-mode=race]'); step(3)
-    i = page.evaluate('game.race.index'); tap(page, '#touch [data-b=rb]'); step(3); assert page.evaluate('game.race.index') == i + 1
+    tap(page, '#modes [data-mode=race]'); page.wait_for_timeout(80); page.wait_for_function('!game.loading'); step(3)
+    i = page.evaluate('game.race.index'); tap(page, '#touch [data-b=rb]'); page.wait_for_timeout(80); page.wait_for_function('!game.loading'); step(3); assert page.evaluate('game.race.index') == i + 1
     shot(page, 'race-lobby')
     tap(page, '#touch [data-b=start]'); step(200)
     assert page.evaluate('game.race.state') == 'racing'

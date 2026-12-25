@@ -27,6 +27,7 @@ export async function loadMap(base) {
     }
   }
   return {
+    km: 1, lox: 0, loy: 0, hix: data.size, hiy: data.size, sizeY: data.size,   // V4: the bigger ones are city.js's
     size: data.size,
     tiles: data.tiles,
     attribution: data.attribution,
@@ -119,7 +120,7 @@ export function polygonBounds(pts) {
 }
 
 // squared distance (cells) to the nearest cell where mask == target, within a W x H window, capped past M
-function windowDistance(mask, W, H, target, M) {
+export function windowDistance(mask, W, H, target, M) {
   const g = new Float32Array(W * H), cap = M + 1;
   for (let c = 0; c < W; c++) {
     let d = cap;
@@ -167,6 +168,21 @@ export function applyAreas(field, areas, bounds) {
   for (let r = 0; r < H; r++) {
     for (let c = 0; c < W; c++) mask[r * W + c] = field.base[(w[1] + r) * n + w[0] + c] < 0 ? 1 : 0;
   }
+  markAreas(mask, w, W, areas);
+  const toWall = windowDistance(mask, W, H, 1, M), toFree = windowDistance(mask, W, H, 0, M);
+  for (let r = o[1]; r <= o[3]; r++) {
+    for (let c = o[0]; c <= o[2]; c++) {
+      const i = (r - w[1]) * W + c - w[0];
+      const d = mask[i] ? -(Math.sqrt(toFree[i]) - 0.5) * GRID_RES : (Math.sqrt(toWall[i]) - 0.5) * GRID_RES;
+      field.sdf[r * n + c] = Math.max(-12.8, Math.min(12.7, d));
+    }
+  }
+  return o;
+}
+
+// the areas, in order, drawn into a mask of walls over the cells w = [c0, r0, c1, r1], W wide
+export function markAreas(mask, w, W, areas) {
+  const cell = v => Math.floor(v / GRID_RES);
   for (const a of areas) {
     const b = polygonBounds(a.pts);
     const c0 = Math.max(w[0], cell(b[0])), c1 = Math.min(w[2], cell(b[2]));
@@ -178,13 +194,4 @@ export function applyAreas(field, areas, bounds) {
       }
     }
   }
-  const toWall = windowDistance(mask, W, H, 1, M), toFree = windowDistance(mask, W, H, 0, M);
-  for (let r = o[1]; r <= o[3]; r++) {
-    for (let c = o[0]; c <= o[2]; c++) {
-      const i = (r - w[1]) * W + c - w[0];
-      const d = mask[i] ? -(Math.sqrt(toFree[i]) - 0.5) * GRID_RES : (Math.sqrt(toWall[i]) - 0.5) * GRID_RES;
-      field.sdf[r * n + c] = Math.max(-12.8, Math.min(12.7, d));
-    }
-  }
-  return o;
 }

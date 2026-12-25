@@ -12,7 +12,10 @@ import os
 import sys
 import time
 
-import requests
+try:
+    import requests
+except ImportError:
+    requests = None   # tools/build_city.py only needs the geometry
 
 import roof_colors   # tools/roof_colors.py, next to this file
 

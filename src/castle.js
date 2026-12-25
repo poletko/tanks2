@@ -1,5 +1,5 @@
-// Castle defence (`game.mode === 'castle'`): waves of monsters storm Ljubljana Castle and the tanks hold its walls.
-// The ring of castle buildings is too narrow in places for a tank, so a wall-walk (`Deck`, WALK wide: room to overtake)
+// Castle defence (`game.mode === 'castle'`): waves of monsters storm Ljubljana Castle or the monastery at Želiv and the tanks hold its walls.
+// Its roofs are no place for a tank, so a wall-walk (`Deck`, WALK wide: room to overtake)
 // runs all the way round on top of it, reached by an elevator (`Lift`). Phases: lobby -> prepare (mine the outskirts,
 // answer questions, shop) -> wave -> prepare -> ... -> over, when the walls are in ruins or every tank is destroyed.
 // The monsters and how they are drawn and hurt are co-op's (`Castle` extends `Coop`); they go for the walls.
@@ -13,18 +13,15 @@ import { Coop, COOP_HP } from './coop.js';
 import { Field, pointInPolygon } from './map.js';
 import { Quiz, CASTLE_SHOP } from './quiz.js';
 import { Traps } from './traps.js';
+import { REGION } from './region.js';
 import { Rig, part, pivot, BOX, CLOD, DRUM } from './rig.js';
 import { Z, setBuildingHeight, setBuildingDamage, buildingHeight } from './world.js';
 
 export const CASTLE_VIEW = 168;     // shorter screen side, metres: the castle and some 35 m around it
-const CENTRE = [671, 283];
-const CASTLE_H = 7;                 // the buildings are lowered to this here, so walls don't hide what is at their foot
+const { centre: CENTRE, ring: RING, lift: LIFT_AT, whole: WHOLE } = REGION.castle;   // region.js
+export const CASTLE_H = 7;                 // the buildings are lowered to this here, so walls don't hide what is at their foot
 export const DECK_Z = 8.4;          // the wall-walk, just over their battlements
 const WALK = 7, HALF = WALK / 2;    // a tank is 2.1 m across
-const RING = [[625, 256], [628, 266], [632, 278], [634, 290], [637, 303], [648, 313], [658, 320.5], [672, 323.5], [684, 325],
-              [696, 315], [707, 305], [716, 296], [709, 286], [701, 274], [696, 262], [690, 251], [678, 250], [664, 250],
-              [652, 243.5], [640, 240], [629, 242.5], [623.5, 249]];   // the wall-walk's centreline, clockwise from the west
-const LIFT_AT = [705, 280];         // the elevator is on the outer side of the wall-walk nearest this
 const LIFT_HALF = 3.2, LIFT_SPEED = 4, LIFT_WAIT = 0.6;
 const SEGMENTS = 12, SEGMENT_HP = 25;
 const PREPARE_FIRST = 75, PREPARE = 50, PREPARE_HEAL = 6;   // seconds to lay mines and traps before each wave
@@ -103,8 +100,8 @@ export class Deck {
     for (let s = 0; s < SEGMENTS; s++) {
       const rig = new Rig(this.scene), floor = pivot(rig.root, 0, 0, DECK_Z), wall = pivot(rig.root, 0, 0, DECK_Z);
       const heap = pivot(rig.root, 0, 0, 0);
-      const planks = ['#dcd7cc', '#d2ccbf', '#e3dfd6'].map(c => rig.look(c, { grain: 0.25 }));   // pale stone paving
-      const stone = rig.look('#eeebe4', { grain: 0.2 }), dark = rig.look('#d6d1c6', { grain: 0.2 }), broken = rig.look('#a9a296', { grain: 0.5 });
+      const planks = ['#c9c1b0', '#b5ac99', '#d8d1c2'].map(c => rig.look(c, { raw: true }));   // pale stone paving
+      const stone = rig.look('#f3efe6', { raw: true }), dark = rig.look('#847c70', { raw: true }), broken = rig.look('#a9a296', { grain: 0.5 });
       for (let i = 0; i < this.n; i++) {
         if (this.segment(i) !== s) continue;
         const [x, y] = this.pts[i], [ox, oy] = this.out[i], turn = Math.atan2(this.dir[i][1], this.dir[i][0]);
@@ -120,7 +117,7 @@ export class Deck {
           part(heap, CLOD, k ? broken : dark, [x + ox * far + rand(-1, 1), y + oy * far + rand(-1, 1), 0.2], [r, r, r]).rotation.set(rand(0, 6), rand(0, 6), 0);
         }
       }
-      rig.bake(`deck:${s}`);
+      rig.bake(`deck:${s}`, [], false);
       this.rigs.push({ rig, wall, heap });
     }
     this.show(false);
@@ -254,11 +251,12 @@ export class Castle extends Coop {
     this.groundField = new Shape((x, y) => (this.lift.z > 0 ? Math.min(game.map.tank.at(x, y), -this.lift.inside(x, y)) : game.map.tank.at(x, y)));
     // the foot of the walls, every 2 m: what the monsters attack
     this.foot = [];
-    const ring = B[this.main].o[0];
-    for (let k = 0; k < ring.length - 1; k++) {
+    const rings = (WHOLE ? this.parts : [this.main]).map(i => B[i].o[0]);
+    for (const ring of rings) for (let k = 0; k < ring.length - 1; k++) {
       const [a, b] = [ring[k], ring[k + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(len / 2));
       for (let j = 0; j < m; j++) {
         const x = a[0] + (b[0] - a[0]) * (j + 0.5) / m, y = a[1] + (b[1] - a[1]) * (j + 0.5) / m;
+        if (WHOLE && ![0, 1, 2, 3, 4, 5, 6, 7].some(q => game.reachable(x + Math.cos(q * 0.785) * 4, y + Math.sin(q * 0.785) * 4))) continue;   // between the buildings
         this.foot.push({ x, y, r: 0.9, wall: true, segment: this.deck.segment(this.deck.nearest(x, y)) });
       }
     }
@@ -300,6 +298,12 @@ export class Castle extends Coop {
     return this.parts.map(i => ({ kind: 'open', pts: this.game.map.buildings[i].o[0] }));
   }
 
+  // round all its buildings
+  footprint() {
+    const all = (WHOLE ? this.parts : [this.main]).map(i => this.game.destruction.footprint(i));
+    return [0, 1, 2, 3].map(k => Math[k < 2 ? 'min' : 'max'](...all.map(f => f[k])));
+  }
+
   // ---------------------------------------------------------------- entering and leaving
 
   enter() {
@@ -314,8 +318,7 @@ export class Castle extends Coop {
       setBuildingDamage(g.world.city, i, 0);
     }
     if (first) {
-      const [x0, y0, x1, y1] = g.destruction.footprint(this.main);
-      g.refreshArea([x0, y0, x1, y1], { reach: false });
+      g.refreshArea(this.footprint(), { reach: false });
       g.drawOver(true);
     }
     this.deck.show(true);
@@ -331,13 +334,19 @@ export class Castle extends Coop {
     });
   }
 
+  // V4: house i was drawn anew while the castle is being defended
+  redraw(i) {
+    setBuildingHeight(this.game.world.city, i, CASTLE_H);
+    setBuildingDamage(this.game.world.city, i, 1 - this.strength);
+  }
+
   leave() {
     const g = this.game;
     this.reset();
     this.state = 'lobby';
     this.active = false;
     for (const i of this.parts) setBuildingHeight(g.world.city, i, buildingHeight(g.map.buildings[i], i, g.corrections.heights));
-    g.refreshArea(g.destruction.footprint(this.main), { reach: false });
+    g.refreshArea(this.footprint(), { reach: false });
     g.drawOver(false);
     this.deck.show(false);
     this.lift.rig.root.visible = false;

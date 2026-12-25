@@ -41,6 +41,7 @@ export function buildingHeight(b, i, heights) {
 }
 
 function guessHeight(b, i) {
+  i = b.n ?? i;
   const area = Math.abs(ringArea(b.o[0]));
   if (b.k === 'castle') return 18;   // Ljubljana Castle: OSM has no height for the main ring
   if (area < 40) return 3.5 + hash(i) * 1.5;   // sheds and kiosks
@@ -49,6 +50,10 @@ function guessHeight(b, i) {
 
 // heights: the editor's {building id: metres}. Returns what the editor needs to change the world later.
 export async function buildWorld(scene, map, renderer, heights) {
+  if (map.city) {   // V4: a bigger map, drawn square by square
+    map.city.addTo(scene, renderer, heights, facadeMaterial(facadeTexture(renderer)));
+    return { city: map.city };
+  }
   const S = map.size;
   const ortho = new THREE.Texture(await loadImage('data/ortho.jpg'));
   ortho.needsUpdate = true;
@@ -61,7 +66,8 @@ export async function buildWorld(scene, map, renderer, heights) {
 
   const fieldTex = fieldTexture(map);
   scene.add(drivableOverlay(map, fieldTex));
-  const city = buildings(map, ortho, heights, facadeMaterial(facadeTexture(renderer)));
+  const roofs = new THREE.MeshBasicMaterial({ map: ortho, side: THREE.DoubleSide, vertexColors: true });
+  const city = buildings(map.buildings, map.buildings.map((_, i) => i), roofs, heights, facadeMaterial(facadeTexture(renderer)), S);
   scene.add(city.roofs, city.walls);
   return { fieldTex, city };
 }
@@ -124,16 +130,16 @@ function drivableOverlay(map, field) {
 // triangle back to its building for picking.
 // a facade style (facades.js) for every building: the castle's own, old-town plaster, or for tall buildings
 // without a tiled roof a modern one, chosen so that modern buildings near each other differ
-function facadeStyles(map, heights) {
-  const centre = map.buildings.map(b => {
+function facadeStyles(list, keys, heights) {
+  const centre = list.map(b => {
     const r = b.o[0];
     return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
   });
   const styles = [], modern = [];
-  map.buildings.forEach((b, i) => {
-    const h = buildingHeight(b, i, heights);
+  list.forEach((b, i) => {
+    const h = buildingHeight(b, keys[i], heights);
     if (b.k === 'castle') styles.push(CASTLE_STYLE);
-    else if (h < MODERN_H || (b.rt ?? 1) >= 0.3) styles.push(Math.floor(hash(i + 7) * MODERN_FROM));
+    else if (h < MODERN_H || (b.rt ?? 1) >= 0.3) styles.push(Math.floor(hash((b.n ?? i) + 7) * MODERN_FROM));
     else {
       styles.push(-1);
       modern.push([i, h]);
@@ -146,19 +152,19 @@ function facadeStyles(map, heights) {
                                                      centre[i][1] - centre[j][1]) < NEIGHBOURS).map(([j]) => styles[j]));
     const free = fit.filter(s => !near.has(s));
     const from = free.length ? free : fit;
-    styles[i] = from[Math.floor(hash(i + 5) * from.length)];
+    styles[i] = from[Math.floor(hash((list[i].n ?? i) + 5) * from.length)];
   }
   return styles;
 }
 
-function buildings(map, ortho, heights, wallMaterial) {
-  const S = map.size;
+// list: the buildings, keys: their numbers in map.buildings; S: side of the photo, null when the material finds it itself
+export function buildings(list, keys, roofMaterial, heights, wallMaterial, S) {
   const roof = { pos: [], uv: [] };
   const wall = { pos: [], uv: [], wall: [], shade: [] };
   const ranges = [];
-  const styles = facadeStyles(map, heights);
-  map.buildings.forEach((b, i) => {
-    const h = buildingHeight(b, i, heights);
+  const styles = facadeStyles(list, keys, heights);
+  list.forEach((b, i) => {
+    const h = buildingHeight(b, keys[i], heights);
     const range = { roofStart: roof.pos.length / 3, wallStart: wall.pos.length / 3 };
     // roof: the footprint triangulated, lifted to h, textured from the orthophoto at the same spot
     const shapes = b.o.map((ring, k) => {
@@ -170,7 +176,7 @@ function buildings(map, ortho, heights, wallMaterial) {
     const p = g.attributes.position.array;
     for (let k = 0; k < p.length; k += 3) {
       roof.pos.push(p[k], p[k + 1], h);
-      roof.uv.push(p[k] / S, p[k + 1] / S);
+      if (S) roof.uv.push(p[k] / S, p[k + 1] / S);
     }
     g.dispose();
     // walls: one quad per edge with a generated facade (facades.js), shaded by how much it faces the sun
@@ -178,7 +184,7 @@ function buildings(map, ortho, heights, wallMaterial) {
     const style = styles[i];
     range.parapet = style === CASTLE_STYLE ? PARAPET : 0;
     const top = h + range.parapet;
-    const tint = 0.9 + hash(i + 11) * 0.18;   // no two neighbours quite the same brightness
+    const tint = 0.9 + hash((b.n ?? i) + 11) * 0.18;   // no two neighbours quite the same brightness
     for (const [rings, outer] of [[b.o, true], [b.i, false]]) {
       for (const ring of rings) {
         const ccw = ringArea(ring) > 0;
@@ -210,7 +216,7 @@ function buildings(map, ortho, heights, wallMaterial) {
   ranges.forEach((r, i) => faceBuilding.fill(i, r.roofStart / 3, r.roofEnd / 3));
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
-  rg.setAttribute('uv', new THREE.Float32BufferAttribute(roof.uv, 2));
+  if (S) rg.setAttribute('uv', new THREE.Float32BufferAttribute(roof.uv, 2));
   rg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(roof.pos.length).fill(1), 3));
   rg.computeBoundingSphere();
   const wg = new THREE.BufferGeometry();
@@ -220,7 +226,7 @@ function buildings(map, ortho, heights, wallMaterial) {
   wg.setAttribute('shade', new THREE.Float32BufferAttribute(wall.shade, 3));
   wg.setAttribute('damage', new THREE.Float32BufferAttribute(new Float32Array(wall.pos.length / 3), 1));   // destruction.js
   return {
-    roofs: new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: ortho, side: THREE.DoubleSide, vertexColors: true })),
+    roofs: new THREE.Mesh(rg, roofMaterial),
     walls: new THREE.Mesh(wg, wallMaterial),
     ranges,
     faceBuilding,
@@ -251,6 +257,11 @@ function wallRuns(ring) {
 // move building i's roof and wall tops to height h, uploading only its own vertices. bounds: false skips
 // the roof bounding sphere when the building only shrinks (a collapse every frame)
 export function setBuildingHeight(city, i, h, bounds = true) {
+  if (city.drawn) {   // V4: in the square it stands in, if that is drawn now
+    const d = city.drawn(i);
+    if (!d) return;
+    [city, i] = d;
+  }
   const r = city.ranges[i];
   const rp = city.roofs.geometry.attributes.position, wa = city.walls.geometry.attributes;
   const wp = wa.position, wuv = wa.uv, ww = wa.wall;
@@ -277,6 +288,11 @@ function touch(attr, start, end) {
 
 // building i worn down by shells: k from 0 (whole) to 1 (about to fall); walls darken and crack, the roof greys
 export function setBuildingDamage(city, i, k) {
+  if (city.drawn) {
+    const d = city.drawn(i);
+    if (!d) return;
+    [city, i] = d;
+  }
   const r = city.ranges[i];
   const dmg = city.walls.geometry.attributes.damage, col = city.roofs.geometry.attributes.color;
   for (let v = r.wallStart; v < r.wallEnd; v++) dmg.setX(v, k);

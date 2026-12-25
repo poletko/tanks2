@@ -1,9 +1,12 @@
-// Tromostovje tanks: top-down local multiplayer on the real Ljubljana old town.
+// Tromostovje tanks: top-down local multiplayer on real maps: Ljubljana, and Želiv (CZ) with its surroundings (region.js).
 // Tuning follows Tank Arena at 10 Arena pixels per metre (a tank is 4 m across).
 import * as THREE from '../vendor/three.module.js';
 import { fetchRetry } from './load.js';
-import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.js';
-import { Input } from './input.js';
+import { loadCity } from './city.js';
+import { Start } from './start.js';
+import { REGION, switchRegion, keptMode } from './region.js';
+import { loadMap, reachable, applyAreas, polygonBounds, pointInPolygon, GRID_RES } from './map.js';
+import { Input, KB_MAPS } from './input.js';
 import { TankModel } from './tankmodel.js';
 import { makeTankTextures, makeGlowTexture, makeScorchTexture } from './sprites.js';
 import { sound } from './audio.js';
@@ -16,9 +19,12 @@ import { Bank } from './bank.js';
 import { Quiz } from './quiz.js';
 import { Weapons, HIGH_CLEAR } from './weapons.js';
 import { iconTexture } from './icons.js';
+import { ink } from './rig.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
-import { Castle, CASTLE_VIEW } from './castle.js';
-import { settings } from './settings.js';
+import { Castle, CASTLE_VIEW, CASTLE_H } from './castle.js';
+import { settings, mapSize } from './settings.js';
+import { PLAYER_COLORS, baseName } from './names.js';
+export { PLAYER_COLORS };
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
@@ -34,7 +40,7 @@ const BULLET_R = 0.4;
 const BULLET_LIFE = 4.0;
 const BULLET_BOUNCES = 1;
 const FIRE_COOLDOWN = 0.35;
-export const AMMO_MAX = 12;   // shells a tank carries (V2, as in Tank Arena V2; 5 in the original)
+export const AMMO_MAX = 15;   // shells a tank carries, and starts with (the user's wish; 12 in V2, 5 in the original)
 const AMMO_TIME = 3.0;        // seconds to get one back
 // Racing, whoever is behind the leader catches up: up to CATCHUP x the speed, turning and reloading, and a
 // truer gun (the leader's shells stray up to SPREAD radians), scaling from CATCHUP_FROM to CATCHUP_FULL
@@ -58,7 +64,7 @@ const SPLASH_RESPAWN = 0.6;   // then this long until it is back on the bank
 const VIEW_MIN = 120;         // shorter screen side in metres, close up
 const VIEW_MAX = 220;         // furthest the shared camera zooms out (tanks still ~15 px on a 1080p screen)
 const VIEW_MARGIN = 30;       // room kept around the tanks
-const SPAWN_CENTER = [490, 555];   // Tromostovje in map metres
+const SPAWN_CENTER = REGION.centre;   // region.js, in map metres
 const SPAWN_RADIUS = 140;
 const SPAWN_EDGE = 12;        // metres a tank coming back keeps from the screen edge
 const ICON_SIZE = 2.6;        // metres, the selected special item's icon beside a tank (icons.js)
@@ -74,15 +80,6 @@ const AUTO_AIM_LOOK = 0.12;    // seconds between looks for a better target
 const AUTO_AIM_KEEP = 0.8;     // another enemy must be this much nearer (a ratio) before the turret changes its mind
 const AUTO_AIM_RACE = 45;      // metres; elsewhere anything on screen
 // seconds of play between breaks (quiz.js): settings.breakMinutes                // vertical field of view: how strongly walls lean out toward the screen edges
-
-// the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
-export const PLAYER_COLORS = [
-  [[255, 125, 195], 'Klara'],   // pink
-  [[225, 50, 45], 'Žiga'],      // red
-  [[80, 200, 80], 'Tilen'],     // green
-  [[145, 80, 235], 'Eva'],      // purple, well apart from Klara's pink
-  [[55, 135, 245], 'Filip'],    // blue
-];
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 function approachAngle(a, target, step) {
@@ -175,7 +172,20 @@ class Tank {
     this.icon = quad(ICON_SIZE, ICON_SIZE, null);
     this.icon.renderOrder = L.fx;
     this.shadow.renderOrder = L.shadow;
-    game.scene.add(this.shadow, this.ghost, this.aura, this.icon);
+    // V4: under a roof (game.roofed) the whole tank shows through, larger than life, in a ring of its colour
+    const through = { depthTest: false };
+    this.finder = new THREE.Group();
+    this.finder.add(this.findRing = quad(1, 1, tex.finder, through), this.findDark = quad(1.3, 1.3, tex.shadow, { ...through, opacity: 0.85 }),
+                    this.findBody = quad(1.12, 1.12, tex.body, through), this.findGun = new THREE.Group());
+    for (const [w, h, col] of [[0.98, 0.3, 0x14141a], [0.86, 0.16, 0xffffff]]) {
+      const m = quad(w, h, null, through);
+      m.material.color.set(col);
+      m.position.x = 0.3;
+      this.findGun.add(m);
+    }
+    [this.findRing, this.findDark, this.findBody, ...this.findGun.children].forEach((m, k) => { m.renderOrder = L.ghost + 0.1 + k * 0.1; });
+    this.finder.visible = false;
+    game.scene.add(this.shadow, this.ghost, this.aura, this.icon, this.finder);
     this.sync();
   }
 
@@ -193,6 +203,17 @@ class Tank {
     this.model.root.position.z += z + lift;
     if (this.tumble) this.model.root.rotateX(this.tumble);
     this.shadow.visible = this.ghost.visible = k === 1;
+    const roofed = k === 1 && !lift && this.game.roofed(this);
+    this.finder.visible = roofed;
+    if (roofed) {
+      const size = Math.max(TANK_SIZE, this.game.cam.view * 0.026), beat = 1 + 0.07 * Math.sin(this.game.time * 6);   // never tiny on the screen
+      this.ghost.visible = false;
+      this.finder.position.set(this.x, this.y, z + 1);
+      for (const m of [this.findDark, this.findBody]) { m.scale.setScalar(size); m.rotation.z = this.angle; }
+      this.findGun.scale.setScalar(size);
+      this.findGun.rotation.z = this.turret;
+      this.findRing.scale.setScalar(size * 2.5 * beat);
+    }
     this.ghost.position.set(this.x, this.y, z + lift + GHOST_Z);
     this.ghost.rotation.z = this.angle;
     this.shadow.position.set(this.x + SHADOW_OFFSET[0] - lift * 0.3, this.y + SHADOW_OFFSET[1] + lift * 0.6, z + Z.shadow);
@@ -221,7 +242,8 @@ class Tank {
   remove(scene) {
     this.silence();
     this.model.remove();
-    scene.remove(this.shadow, this.ghost, this.aura, this.icon);
+    scene.remove(this.shadow, this.ghost, this.aura, this.icon, this.finder);
+    for (const m of [this.findRing, this.findDark, this.findBody, ...this.findGun.children]) { m.geometry.dispose(); m.material.dispose(); }
     if (this.aimMesh) scene.remove(this.aimMesh);
   }
 }
@@ -270,16 +292,18 @@ export class Game {
   }
 
   async start() {
-    this.map = await loadMap('data/');
+    const km = mapSize();
+    this.map = await (km === 1 && REGION.small ? loadMap(REGION.data) : loadCity(REGION.data, km));
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
-    this.corrections = await fetchRetry('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+    this.corrections = this.map.city ? {} : await fetchRetry('data/corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
     this.corrections.heights = this.corrections.heights || {};
+    if (this.map.city) this.corrections = { areas: [], heights: {} };   // V4: tools/build_city.py has them built in
     for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
     this.updateReach();
 
-    // no MSAA: every sprite is an alpha-textured quad, so it smooths nothing and cost 25% of the frame at 4K
-    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // V3: smooth edges for the drawn outlines (the drawing buffer is capped, see MAX_RENDER_PIXELS); ?smooth=0 for slow devices
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: new URLSearchParams(location.search).get('smooth') !== '0' });
     renderer.setClearColor(0x1a1c18);
     this.container.appendChild(renderer.domElement);
     this.scene = new THREE.Scene();
@@ -314,14 +338,19 @@ export class Game {
     this.gates = new Gates(this.scene, L.marks, glow);
     this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
     addEventListener('keydown', e => this.onKey(e));
+    this.starts = new Start(this, document.getElementById('starts'));   // V4.2: where a battle begins
+    await this.starts.load();
+    await this.whenThere([this.starts.at], () => { [this.cam.x, this.cam.y] = this.starts.at; });
     if (params.has('race') && this.race.tracks.length) {
-      this.setMode('race');
-      this.selectTrack(+params.get('race') - 1);
+      await this.whenThere(this.race.tracks[(+params.get('race') || 1) - 1]?.pts || [], () => { this.race.index = Math.max(0, (+params.get('race') || 1) - 1); this.setMode('race'); });
     } else if (params.has('coop') && this.race.tracks.length) {
-      this.setMode('coop');
-      this.selectTrack(+params.get('coop') - 1);
+      this.coop.fixed = true;
+      await this.whenThere(this.race.tracks[(+params.get('coop') || 1) - 1]?.pts || [], () => { this.race.index = Math.max(0, (+params.get('coop') || 1) - 1); this.setMode('coop'); });
     } else if (params.has('castle')) {
       this.setMode('castle');
+    } else {
+      const mode = keptMode();   // V3.2: on with it after a switch of place
+      if (mode) this.setMode(mode);
     }
     const demo = +params.get('demo') || 0;
     for (let i = 0; i < demo; i++) this.addDemoPlayer();
@@ -353,12 +382,17 @@ export class Game {
   freeSlot(padId, after = null) {
     const used = new Set(this.players.map(p => p.slot)), n = PLAYER_COLORS.length;
     if (after == null) {
-      const last = PLAYER_COLORS.findIndex(([, name]) => name === this.bank.padName(padId));
+      const last = PLAYER_COLORS.findIndex(([, name]) => baseName(name) === this.bank.padName(padId));
       if (last >= 0 && !used.has(last)) return last;
       return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
     }
     for (let k = 1; k < n; k++) if (!used.has((after + k) % n)) return (after + k) % n;
     return -1;
+  }
+
+  // V3: names changed in the settings (names.js)
+  renamed() {
+    for (const p of this.players) p.name = PLAYER_COLORS[p.slot][1];
   }
 
   // in the race lobby the special button switches to the next free name (and colour)
@@ -396,6 +430,7 @@ export class Game {
     } else if (this.mode === 'castle') {
       this.castle.join(p);
     } else {
+      if (this.players.length === 1) p.respawnAt = this.freeNear(...this.starts.at);   // V4.2: the first one right at the chosen place
       this.spawn(p);
     }
     sound.join();
@@ -406,7 +441,7 @@ export class Game {
     this.players = this.players.filter(q => q !== p);
     if (this.mode === 'coop' && this.coop.state === 'play') {
       if (p.out) this.coop.outPads.add(p.padId);   // leaving and joining again doesn't bring a player back
-      if (!this.players.length) this.coop.enter();
+      if (!this.players.length) this.newRoute(() => this.coop.enter());
     }
     if (this.mode === 'castle' && this.castle.playing) {
       if (p.out) this.castle.outPads.add(p.padId);
@@ -437,6 +472,7 @@ export class Game {
   spawnPoint() {
     const others = this.players.filter(p => p.tank && p.tank.alive).map(p => p.tank);
     const [hw, hh] = this.halfView(this.cam.view);
+    const home = this.map.city || !others.length ? [this.cam.x, this.cam.y] : SPAWN_CENTER;   // V4: wherever the game has got to
     let best = null, bestD = -1;
     for (let i = 0; i < 500; i++) {
       if (i === 300 && best) break;   // on screen, if not quite 30 m from everyone
@@ -446,21 +482,22 @@ export class Game {
         y = this.cam.y + rand(-1, 1) * Math.max(0, hh - SPAWN_EDGE);
       } else {
         const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * SPAWN_RADIUS;
-        x = SPAWN_CENTER[0] + Math.cos(a) * r;
-        y = SPAWN_CENTER[1] + Math.sin(a) * r;
+        x = home[0] + Math.cos(a) * r;
+        y = home[1] + Math.sin(a) * r;
       }
-      const cell = Math.floor(y / GRID_RES) * this.map.tank.n + Math.floor(x / GRID_RES);
-      if (!this.reach[cell] || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
+      if (!this.reachable(x, y) || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
       const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
       if (d > 30) return [x, y];
       if (d > bestD) { bestD = d; best = [x, y]; }
     }
-    return best || SPAWN_CENTER;
+    return best || this.freeNear(...home) || SPAWN_CENTER;
   }
 
   spawn(p) {
     let spot = p.respawnAt;   // back on the bank after the river
     p.respawnAt = null;
+    if (!spot && this.mode === 'battle' && p.diedAt) spot = this.backWhere(p);
+    p.diedAt = null;
     if (this.mode === 'race' && p.tank) {
       const live = this.players.filter(q => q !== p && q.tank && q.tank.alive && !q.tank.sinking);
       spot = this.race.respawnSpot(p, live.filter(q => q.race.finished == null),
@@ -483,14 +520,101 @@ export class Game {
 
   // is (x, y) on ground tanks can get to from the city centre
   reachable(x, y) {
+    if (this.map.city) return this.map.city.reachable(x, y);
     const n = this.map.tank.n, c = Math.floor(x / GRID_RES), r = Math.floor(y / GRID_RES);
     return c >= 0 && r >= 0 && c < n && r < n && !!this.reach[r * n + c];
   }
 
+  // V4: is a building between tank t and the camera (it drives through a passage, or a tall house leans over it)
+  roofed(t) {
+    if (t.roofedAt != null && this.time - t.roofedAt < 0.1 && this.time >= t.roofedAt) return t.roofed;
+    t.roofedAt = this.time;
+    const H = this.halfView(this.cam.view)[1] / Math.tan(THREE.MathUtils.degToRad(FOV / 2)), dx = this.cam.x - t.x, dy = this.cam.y - t.y;
+    const hidden = (x, y) => {
+      for (let z = (t.z || 0) + 1.6; z < 90; z += Math.min(4, Math.max(1.5, H / Math.max(1, Math.hypot(dx, dy)) * 1.5))) {   // up the line of sight
+        const px = x + dx * z / H, py = y + dy * z / H, i = this.destruction.buildingAt(px, py, 0, true);
+        if (i >= 0 && this.roofOf(i) > z && !this.map.buildings[i].i.some(yard => pointInPolygon(px, py, yard))) return true;   // a yard is open
+      }
+      return false;
+    };
+    // most of it, not just a corner
+    const r = TANK_R * 0.6;
+    return (t.roofed = [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r]].filter(([x, y]) => hidden(t.x + x, t.y + y)).length >= 3);
+  }
+
+  roofOf(i) {
+    if (this.mode === 'castle' && this.castle.parts.includes(i)) return CASTLE_H;
+    return buildingHeight(this.map.buildings[i], i, this.corrections.heights);
+  }
+
+  // V4: Bitka: where p was destroyed, or as near as there is room; null if the camera couldn't show that and the others
+  backWhere(p) {
+    const others = this.players.filter(q => q !== p && q.tank && q.tank.alive).map(q => q.tank);
+    const spot = this.freeNear(...p.diedAt, others);
+    if (!spot) return null;
+    const xs = [spot[0], ...others.map(t => t.x)], ys = [spot[1], ...others.map(t => t.y)], [hw, hh] = this.halfView(VIEW_MAX), m = TANK_R + 4;
+    return Math.max(...xs) - Math.min(...xs) > 2 * (hw - m) || Math.max(...ys) - Math.min(...ys) > 2 * (hh - m) ? null : spot;
+  }
+
+  // V4: the nearest open spot to (x, y) a tank can drive away from and not on top of the others, or null
+  freeNear(x, y, others = []) {
+    for (let r = 0; r < 240; r += 3) {
+      for (let k = 0, n = Math.max(1, Math.ceil(r * 2)); k < n; k++) {
+        const px = x + Math.cos(k / n * 6.283) * r, py = y + Math.sin(k / n * 6.283) * r;
+        if (this.reachable(px, py) && this.map.tank.at(px, py) > TANK_R + 0.4 && this.map.water.at(px, py) > TANK_R + 0.6
+            && others.every(t => Math.hypot(t.x - px, t.y - py) > 6)) return [px, py];
+      }
+    }
+    return null;
+  }
+
+  // V4: fn at once if the city round these points is loaded (on the first map it always is), else when it is; the
+  // game holds still meanwhile
+  whenThere(points, fn) {
+    const city = this.map.city;
+    if (!city || city.has(points)) return fn();
+    if (this.loading) return null;
+    this.loading = true;
+    return city.need(points).then(() => { this.loading = false; fn(); }, e => {
+      this.loading = false;
+      console.warn('mesto se ni naložilo', e);
+    });
+  }
+
+  // V4: everyone to (x, y), from the overview (hud, main.js); in Bitka only
+  travel(x, y) {
+    if (this.mode !== 'battle' || this.quiz) return;
+    const { lox, loy, hix, hiy } = this.map;
+    const at = [Math.min(hix - 40, Math.max(lox + 40, x)), Math.min(hiy - 40, Math.max(loy + 40, y))];
+    this.whenThere([at], () => {
+      const [cx, cy] = this.freeNear(...at) || at;
+      Object.assign(this.cam, { x: cx, y: cy, view: VIEW_MIN });
+      for (const b of this.bullets) this.scene.remove(b.mesh);
+      this.bullets = [];
+      this.weapons.clear();
+      for (const p of this.players) {
+        const old = p.tank;
+        if (old) old.remove(this.scene);
+        p.tank = null;
+        p.respawnAt = p.diedAt = null;
+        this.spawn(p);
+        if (old?.alive && !old.sinking) Object.assign(p.tank, { hp: old.hp, ammo: old.ammo });
+      }
+      this.updateCamera(0);
+      sound.join();
+    });
+  }
+
   // ------------------------------------------------------------------ modes and races
 
+  // V3.2: to the other place (region.js), only before a game: Bitka runs from the first player on
+  changeRegion(key) {
+    if (this.quiz || this.paused || this.loading || this.editor?.active || (this.mode === 'battle' ? this.players.length : this.running())) return;
+    switchRegion(key, this.mode);
+  }
+
   onKey(e) {
-    if (this.editor?.active) return;
+    if (this.editor?.active || this.loading) return;
     if (this.quiz) {   // typing an answer
       if (e.repeat) return;   // a held key doesn't use up tries
       if (e.code === 'Escape') {   // a way out, e.g. when a keyboard half joined by accident
@@ -508,13 +632,20 @@ export class Game {
     if (e.code === 'Tab') {
       e.preventDefault();
       this.nextMode();   // not while a race or co-op game is on
+    } else if (e.code === KB_MAPS.all.map && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      this.changeRegion();
     } else if (e.code === 'KeyM' && this.mode === 'battle') {
       this.openShop();
+    } else if (this.mode === 'battle' && this.starts.free) {   // V4.2: the place it starts at
+      const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+      if (digit) { if (this.starts.places[+digit[2] - 1]) this.starts.choose(+digit[2] - 1); }
+      else if (e.code === 'PageDown' || e.code === KB_MAPS.all.next) this.starts.choose(this.starts.index + 1);
+      else if (e.code === 'PageUp' || e.code === KB_MAPS.all.prev) this.starts.choose(this.starts.index - 1);
     } else if (this.mode !== 'battle') {
       const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
       if (digit) this.selectTrack((+digit[2] + 9) % 10);
-      else if (e.code === 'PageDown') this.selectTrack(this.race.index + 1);
-      else if (e.code === 'PageUp') this.selectTrack(this.race.index - 1);
+      else if (e.code === 'PageDown' || e.code === KB_MAPS.all.next) this.selectTrack(this.race.index + 1);
+      else if (e.code === 'PageUp' || e.code === KB_MAPS.all.prev) this.selectTrack(this.race.index - 1);
       else if (e.code === 'KeyM') this.openShop();
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.startOrAbort();   // the keyboard's Start
     }
@@ -549,7 +680,12 @@ export class Game {
   handleMenu(pad) {
     const pr = pad.pressed;
     if (pr.has('y')) this.nextMode();
-    if (this.mode === 'battle') return;
+    if (pr.has('map')) this.changeRegion();
+    if (this.mode === 'battle') {   // V4.2: the place it starts at
+      if (pr.has('lb')) this.starts.choose(this.starts.index - 1);
+      if (pr.has('rb')) this.starts.choose(this.starts.index + 1);
+      return;
+    }
     if (pr.has('lb')) this.selectTrack(this.race.index - 1);
     if (pr.has('rb')) this.selectTrack(this.race.index + 1);
     if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') this.startOrAbort();   // keyboards: Enter in onKey
@@ -606,18 +742,44 @@ export class Game {
   // co-op: a game in the lobby or after the end starts (again) from the start of the route
   startCoop() {
     if (this.mode !== 'coop' || this.coop.state === 'play' || !this.players.length) return;
+    if (this.coop.state === 'over') return this.newRoute(() => this.beginCoop());   // V4: every game somewhere else
+    this.beginCoop();
+  }
+
+  // V4: co-op at another place: `fn` once the city there is loaded
+  newRoute(fn) {
+    const k = this.coop.pickTrack();
+    this.whenThere(this.race.tracks[k].pts, () => {
+      this.race.index = k;
+      this.coop.reroute();
+      fn();
+    });
+  }
+
+  beginCoop() {
     this.weapons.clear();
     this.coop.start();
+    if (this.map.city || !this.coop.fixed) this.updateCamera(0);   // V4: at the start of the route at once: its edge pushes the tanks
   }
 
   setMode(mode) {
+    if (this.loading) return;
+    if (mode === 'coop' && this.mode !== 'coop' && this.race.tracks.length) {
+      this.coop.chosen = false;
+      return void this.newRoute(() => this.changeMode(mode));
+    }
+    const at = mode === 'castle' ? [this.castle.centre()] : mode === 'battle' ? (this.players.length ? [] : [this.starts.at]) : this.race.track?.pts || [];
+    this.whenThere(at, () => this.changeMode(mode));
+  }
+
+  changeMode(mode) {
     if (mode === this.mode || (mode === 'castle' ? !this.castle.ok : mode !== 'battle' && !this.race.tracks.length)) return;
     const was = this.mode;
     this.mode = mode;
     this.weapons.clear();
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
-    for (const p of this.players) p.boost = 0;
+    for (const p of this.players) { p.boost = 0; p.diedAt = null; }
     this.destruction.restoreAll();   // every mode starts with the city whole
     this.race.state = 'lobby';
     this.showTrack(mode === 'race' ? this.race.track : null);
@@ -639,16 +801,20 @@ export class Game {
 
   selectTrack(i) {
     const r = this.race, n = r.tracks.length;
+    if (this.loading) return;
     if (this.mode === 'coop' && n && this.coop.state !== 'play') {   // the co-op route
-      r.index = ((i % n) + n) % n;
-      this.coop.enter();
+      const k = ((i % n) + n) % n;
+      this.whenThere(r.tracks[k].pts, () => { r.index = k; this.coop.chosen = true; this.coop.reroute(); this.coop.enter(); });
       return;
     }
     if (this.mode !== 'race' || !n || (r.state !== 'lobby' && r.state !== 'done')) return;
-    r.index = ((i % n) + n) % n;
-    r.state = 'lobby';
-    this.showTrack(r.track);
-    this.toGrid();
+    const k = ((i % n) + n) % n;
+    this.whenThere(r.tracks[k].pts, () => {
+      r.index = k;
+      r.state = 'lobby';
+      this.showTrack(r.track);
+      this.toGrid();
+    });
   }
 
   showTrack(track) {
@@ -687,7 +853,7 @@ export class Game {
   abortRace() {
     if (this.mode === 'coop' && this.coop.state !== 'lobby') {
       this.weapons.clear();
-      this.coop.enter();
+      this.newRoute(() => this.coop.enter());
       return;
     }
     if (this.mode === 'race' && this.race.state !== 'lobby') {
@@ -857,6 +1023,7 @@ export class Game {
   // ------------------------------------------------------------------ simulation
 
   updateReach() {
+    if (this.map.city) return;   // V4: worked out beforehand
     this.reach = reachable(this.map.tank, this.map.water, SPAWN_CENTER[0], SPAWN_CENTER[1], TANK_R + 0.3);
   }
 
@@ -865,6 +1032,12 @@ export class Game {
   // full-map flood fill, for changes that only open space (they never make a spawn spot invalid)
   refreshArea(bounds, { reach = true } = {}) {
     const rubble = this.destruction.areas();
+    if (this.map.city) {   // V4
+      const squares = this.map.tank.apply(rubble, bounds);
+      this.map.shot.apply([...rubble, ...this.castle.areas()], bounds);
+      this.map.city.refresh(squares);
+      return;
+    }
     const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble], bounds);
     applyAreas(this.map.shot, [...rubble, ...this.castle.areas()], bounds);
     updateFieldTexture(this.world.fieldTex, this.map, range);
@@ -881,6 +1054,11 @@ export class Game {
       this.input.poll();
       this.updateEngines(true);
       if ([...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.has('b'))) this.paused();
+      return;
+    }
+    if (this.loading) {   // V4: on the way to another part of the city
+      this.input.poll();
+      this.updateEngines(true);
       return;
     }
     this.time += dt;
@@ -1070,6 +1248,7 @@ export class Game {
     const [hw] = this.halfView(this.cam.view);
     const dt = Math.max(1e-3, this.dt || 1 / 60);
     for (const t of live) {
+      if (t.engine && t.engine.kind !== sound.engineKind()) t.silence();   // V4: another one was chosen
       if (!t.engine) t.engine = sound.engine();
       // tyre squeal: how fast it turns (smoothed, rad/s) times how fast it goes, from a sharp corner at speed up
       const spin = Math.abs(angleDiff(t.angle, t.lastAngle ?? t.angle)) / dt;
@@ -1211,6 +1390,7 @@ export class Game {
       t.player.respawn = RACE_RESPAWN_TIME;
     } else {
       t.player.respawn = RESPAWN_TIME;
+      t.player.diedAt = [t.x, t.y];   // V4: comes back here (spawn)
       if (by && by.player !== t.player) by.player.score++;
       else t.player.score = Math.max(0, t.player.score - 1);
     }
@@ -1333,15 +1513,17 @@ export class Game {
       this.cam.t = (this.cam.t + dt * 25 / tr.step) % tr.n;
       [tx, ty] = tr.pts[Math.floor(this.cam.t)];
       view = VIEW_MIN * 1.6;
-    } else {   // attract mode: drift slowly around Tromostovje
+    } else {   // attract mode: drift slowly around where the battle will start
       this.cam.t += dt * 0.05;
-      tx = SPAWN_CENTER[0] + Math.cos(this.cam.t) * 60;
-      ty = SPAWN_CENTER[1] + Math.sin(this.cam.t * 1.3) * 40;
+      const at = this.starts.at;
+      tx = at[0] + Math.cos(this.cam.t) * 60;
+      ty = at[1] + Math.sin(this.cam.t * 1.3) * 40;
       view = VIEW_MIN * 1.8;
     }
     const k = 1 - Math.exp(-dt * 4);
     // co-op: exactly on the route (already smoothed), since the screen edge there is a wall for the tanks
-    const follow = this.mode === 'coop' ? 1 : k;
+    const far = this.map.city && Math.hypot(tx - this.cam.x, ty - this.cam.y) > 500;   // V4: there at once, not flying over it all
+    const follow = this.mode === 'coop' || far ? 1 : k;
     if (this.mode === 'castle') this.cam.view = view;
     this.cam.x += (tx - this.cam.x) * follow;
     this.cam.y += (ty - this.cam.y) * follow;
@@ -1352,9 +1534,9 @@ export class Game {
 
   applyCamera() {
     // never show beyond the edge of the map
-    const [hw, hh] = this.halfView(this.cam.view), S = this.map.size;
-    this.cam.x = hw * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.x, hw), S - hw);
-    this.cam.y = hh * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.y, hh), S - hh);
+    const [hw, hh] = this.halfView(this.cam.view), { lox, loy, hix, hiy } = this.map;
+    this.cam.x = hw * 2 >= hix - lox ? (lox + hix) / 2 : Math.min(Math.max(this.cam.x, lox + hw), hix - hw);
+    this.cam.y = hh * 2 >= hiy - loy ? (loy + hiy) / 2 : Math.min(Math.max(this.cam.y, loy + hh), hiy - hh);
     const c = this.camera;
     c.aspect = this.aspect;
     c.position.set(this.cam.x, this.cam.y, hh / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
@@ -1364,6 +1546,7 @@ export class Game {
       c.position.y += rand(-m, m);
     }
     c.updateProjectionMatrix();
+    ink.value = Math.min(0.2, Math.max(0.07, 1.1 * this.cam.view / Math.min(innerWidth, innerHeight)));   // the outlines, metres
   }
 
   // ------------------------------------------------------------------ frame
@@ -1376,6 +1559,7 @@ export class Game {
     const t0 = performance.now();
     this.update(dt);
     for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
+    if (this.map.city) this.map.city.update(this.cam.x, this.cam.y, ...this.halfView(this.cam.view), dt);
     const t1 = performance.now();
     this.renderer.render(this.scene, this.camera);
     const t2 = performance.now();

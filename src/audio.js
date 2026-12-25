@@ -76,7 +76,133 @@ function tone(dur, f0, f1, gain, type = 'sine', delay = 0) {
   o.stop(t + dur);
 }
 
-// A tank's running engine: a low sawtooth rumble with a chugging beat, and a tread rattle while moving.
+// V4: the engines to choose from in the settings. Each makes its sound into `out` and returns what to stop at the end and
+// update(v, t): v is the speed, 1 = normal top speed. The recorded-like ones play short loops made once, below.
+let engineKind = 'diesel', cornerKind = 'gravel';
+const loops = {};
+
+// a seamless loop of `count` strokes, each written by stroke(add, k): add(seconds after its start, value)
+function loop(name, length, count, stroke) {
+  const key = name + ctx.sampleRate;
+  if (loops[key]) return loops[key];
+  const sr = ctx.sampleRate, n = Math.round(length * sr), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  for (let k = 0; k < count; k++) {
+    const at = Math.round(k / count * n), v = stroke(k);
+    for (let i = 0; i < n; i++) d[(at + i) % n] += v(i / sr);   // its end wraps round to the beginning
+  }
+  let mean = 0, top = 0;
+  for (const x of d) mean += x / n;
+  for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(d[i] -= mean));
+  for (let i = 0; i < n; i++) d[i] /= top;
+  return (loops[key] = buf);
+}
+
+const node = (type, set) => { const x = ctx[type](); for (const [k, v] of Object.entries(set)) { if (x[k] instanceof AudioParam) x[k].value = v; else x[k] = v; } return x; };
+const playing = (buffer, t) => { const s = node('createBufferSource', { buffer, loop: true }); s.start(t, Math.random() * buffer.duration); return s; };
+const glide = (param, v, t, time = 0.12) => param.setTargetAtTime(v, t, time);
+
+// steel tracks: links clacking over the wheels, faster with the speed
+function tracks(out, t, loud) {
+  const s = playing(loop('tracks', 0.72, 8, k => { const a = 0.7 + 0.3 * Math.sin(k * 2.4); let low = 0;
+    return x => { if (x > 0.06) return 0; low += (Math.random() * 2 - 1 - low) * 0.45;
+      return a * (low * Math.exp(-x * 110) + 0.3 * Math.sin(x * 6.283 * (830 + 40 * (k % 3))) * Math.exp(-x * 90)); }; }), t);
+  const g = node('createGain', { gain: 0 });
+  s.connect(g).connect(out);
+  return { nodes: [s], update(v, t) { glide(s.playbackRate, 0.5 + 0.9 * v, t); glide(g.gain, loud * Math.min(1, v), t, 0.08); } };
+}
+
+const VOICES = {
+  // a big slow diesel: every stroke a soft low thud, no two quite alike
+  diesel(out, t) {
+    const s = playing(loop('diesel', 0.8, 12, k => { const a = [1, 0.78, 0.92, 0.72, 0.97, 0.8][k % 6], f = 58 + (k % 4) * 1.5; let low = 0;
+      return x => { if (x > 0.4) return 0; low += (Math.random() * 2 - 1 - low) * 0.12;
+        return a * Math.min(1, x * 300) * ((Math.sin(6.283 * f * x) + 0.5 * Math.sin(6.283 * 2.02 * f * x) + 0.22 * Math.sin(6.283 * 4.1 * f * x)) * Math.exp(-x * 26) + 1.1 * low * Math.exp(-x * 45)); }; }), t);
+    const f = node('createBiquadFilter', { type: 'lowpass', frequency: 420, Q: 0.4 }), g = node('createGain', { gain: 2 }), tr = tracks(out, t, 0.3);
+    s.connect(f).connect(g).connect(out);
+    return { nodes: [s, ...tr.nodes], update(v, t) { glide(s.playbackRate, 0.85 + 0.85 * v, t, 0.18); glide(f.frequency, 380 + 620 * v, t); tr.update(v, t); } };
+  },
+  // a gas turbine: rushing air and a whistle that climbs
+  turbine(out, t) {
+    const air = playing(noise, t), band = node('createBiquadFilter', { type: 'bandpass', frequency: 320, Q: 0.6 }), g = node('createGain', { gain: 0.9 });
+    const whine = [1, 1.503].map(m => { const o = node('createOscillator', { type: 'sine', frequency: 420 * m }); o.start(t); return [o, m]; }), wg = node('createGain', { gain: 0.05 });
+    air.connect(band).connect(g).connect(out);
+    for (const [o] of whine) o.connect(wg);
+    wg.connect(out);
+    const tr = tracks(out, t, 0.18);
+    return { nodes: [air, ...whine.map(w => w[0]), ...tr.nodes], update(v, t) { glide(band.frequency, 300 + 420 * v, t, 0.25);
+      for (const [o, m] of whine) glide(o.frequency, (420 + 380 * v) * m, t, 0.3); glide(wg.gain, 0.05 + 0.05 * Math.min(1, v), t, 0.2); tr.update(v, t); } };
+  },
+  // an electric motor: a quiet soft hum
+  electric(out, t) {
+    const all = node('createGain', { gain: 0.1 });
+    all.connect(out);
+    const o = [[1, 0.55], [2, 0.28], [3.01, 0.1], [6.02, 0.05]].map(([m, a]) => { const x = node('createOscillator', { type: 'sine', frequency: 70 * m }), g = node('createGain', { gain: a });
+      x.connect(g).connect(all); x.start(t); return [x, m]; });
+    return { nodes: o.map(x => x[0]), update(v, t) { glide(all.gain, 0.12 + 0.9 * Math.min(1, v), t, 0.15); for (const [x, m] of o) glide(x.frequency, (70 + 85 * v) * m, t, 0.2); } };
+  },
+  // the one of V3 and the original: a low sawtooth rumble with a chugging beat, and a tread rattle while moving
+  original(out, t) {
+    const filter = node('createBiquadFilter', { type: 'lowpass', frequency: 260 }), chug = node('createGain', { gain: 0.6 });
+    filter.connect(chug).connect(out);
+    const oscs = [['sawtooth', 1], ['square', 0.5]].map(([type, mul]) => {   // two detuned oscillators through a lowpass
+      const o = node('createOscillator', { type, frequency: 42 * mul });
+      o.connect(filter);
+      o.start(t);
+      return [o, mul];
+    });
+    const lfo = node('createOscillator', { type: 'square', frequency: 9 }), depth = node('createGain', { gain: 0.35 });
+    lfo.connect(depth).connect(chug.gain);   // the beat
+    lfo.start(t);
+    const hiss = playing(noise, t), band = node('createBiquadFilter', { type: 'bandpass', frequency: 1400, Q: 0.9 }), tread = node('createGain', { gain: 0 });
+    hiss.connect(band).connect(tread).connect(out);
+    return { nodes: [...oscs.map(o => o[0]), lfo, hiss], update(v, t) {
+      for (const [o, mul] of oscs) glide(o.frequency, (38 + 30 * v) * mul, t);
+      glide(lfo.frequency, 8 + 10 * v, t);
+      glide(filter.frequency, 220 + 260 * v, t);
+      glide(tread.gain, 0.5 * Math.min(1, v), t, 0.08);
+    } };
+  },
+  none() { return { nodes: [], update() {} }; },
+};
+
+// V4: what a sharp turn at speed sounds like; update(k, v, t): k 0-1 is how hard the tank corners
+const CORNERS = {
+  // tracks sliding over gravel: a low rush, no tone
+  gravel(out, t) {
+    const n = playing(noise, t), f = node('createBiquadFilter', { type: 'bandpass', frequency: 420, Q: 0.7 }), top = node('createBiquadFilter', { type: 'lowpass', frequency: 1300 }), g = node('createGain', { gain: 0 });
+    n.connect(f).connect(top).connect(g).connect(out);
+    return { nodes: [n], update(k, v, t) { glide(g.gain, k * 1.5, t, k > 0 ? 0.07 : 0.12); glide(f.frequency, 330 + 220 * k, t, 0.1); } };
+  },
+  // rubber giving way softly: a low muffled moan with a little rush
+  soft(out, t) {
+    const o = node('createOscillator', { type: 'triangle', frequency: 430 }), wave = node('createOscillator', { frequency: 11 }), depth = node('createGain', { gain: 14 });
+    const n = playing(noise, t), f = node('createBiquadFilter', { type: 'bandpass', frequency: 700, Q: 1.2 }), mute = node('createBiquadFilter', { type: 'lowpass', frequency: 850 });
+    const low = node('createGain', { gain: 0.3 }), g = node('createGain', { gain: 0 });
+    wave.connect(depth).connect(o.frequency);
+    o.connect(low).connect(mute);
+    n.connect(f).connect(mute);
+    mute.connect(g).connect(out);
+    o.start(t);
+    wave.start(t);
+    return { nodes: [o, wave, n], update(k, v, t) { glide(g.gain, k * 0.9, t, k > 0 ? 0.07 : 0.12); glide(o.frequency, 390 + 90 * k, t, 0.1); } };
+  },
+  // V3's and the original's: a high, fluttering tone plus a narrow band of noise
+  original(out, t) {
+    const squeal = node('createGain', { gain: 0 }), screech = node('createOscillator', { type: 'triangle', frequency: 1900 });
+    const flutter = node('createOscillator', { frequency: 23 }), depth = node('createGain', { gain: 70 }), level = node('createGain', { gain: 0.5 });
+    const n = playing(noise, t), hiss = node('createBiquadFilter', { type: 'bandpass', frequency: 2700, Q: 6 });
+    squeal.connect(out);
+    flutter.connect(depth).connect(screech.frequency);
+    screech.connect(level).connect(squeal);
+    n.connect(hiss).connect(squeal);
+    screech.start(t);
+    flutter.start(t);
+    return { nodes: [screech, flutter, n], update(k, v, t) { glide(squeal.gain, k * 1.6, t, k > 0 ? 0.04 : 0.09); glide(screech.frequency, 1700 + 500 * k + 150 * v, t, 0.05); } };
+  },
+  none() { return { nodes: [], update() {} }; },
+};
+
+// A tank's running engine.
 // update(speed, pan, share): speed 0 idle, 1 full normal speed (more when boosted); pan -1..1 from where the
 // tank is on screen; share: 1 / number of tanks, so six engines aren't six times as loud.
 class Engine {
@@ -86,73 +212,16 @@ class Engine {
     this.out.gain.value = 0;
     this.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     (this.pan ? this.out.connect(this.pan) : this.out).connect(master);
-    // engine: two detuned oscillators through a lowpass, amplitude-modulated by a square-wave "chug"
-    this.filter = ctx.createBiquadFilter();
-    this.filter.type = 'lowpass';
-    this.filter.frequency.value = 260;
-    this.chug = ctx.createGain();
-    this.chug.gain.value = 0.6;
-    this.filter.connect(this.chug).connect(this.out);
-    this.oscs = [['sawtooth', 1], ['square', 0.5]].map(([type, mul]) => {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = 42 * mul;
-      o.connect(this.filter);
-      o.start(t);
-      return [o, mul];
-    });
-    this.lfo = ctx.createOscillator();
-    this.lfo.type = 'square';
-    this.lfo.frequency.value = 9;
-    const depth = ctx.createGain();
-    depth.gain.value = 0.35;
-    this.lfo.connect(depth).connect(this.chug.gain);
-    this.lfo.start(t);
-    // treads: looped noise through a band-pass, only while moving
-    this.noise = ctx.createBufferSource();
-    this.noise.buffer = noise;
-    this.noise.loop = true;
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = 1400;
-    band.Q.value = 0.9;
-    this.tread = ctx.createGain();
-    this.tread.gain.value = 0;
-    this.noise.connect(band).connect(this.tread).connect(this.out);
-    this.noise.start(t, Math.random());
-    // tyre squeal for sharp turns at speed: a high, fluttering tone plus a narrow band of noise
-    this.squeal = ctx.createGain();
-    this.squeal.gain.value = 0;
-    this.squeal.connect(this.out);
-    this.screech = ctx.createOscillator();
-    this.screech.type = 'triangle';
-    this.screech.frequency.value = 1900;
-    const flutter = ctx.createOscillator(), flutterDepth = ctx.createGain();
-    flutter.frequency.value = 23;
-    flutterDepth.gain.value = 70;
-    flutter.connect(flutterDepth).connect(this.screech.frequency);
-    const tone = ctx.createGain();
-    tone.gain.value = 0.5;
-    this.screech.connect(tone).connect(this.squeal);
-    const hiss = ctx.createBiquadFilter();
-    hiss.type = 'bandpass';
-    hiss.frequency.value = 2700;
-    hiss.Q.value = 6;
-    this.noise.connect(hiss).connect(this.squeal);
-    this.screech.start(t);
-    flutter.start(t);
-    this.flutter = flutter;
+    this.kind = engineKind + cornerKind;
+    this.voice = VOICES[engineKind](this.out, t);
+    this.corner = CORNERS[cornerKind](this.out, t);
   }
 
   // speed: 1 = normal top speed; squeal 0-1: how hard the tank is cornering
   update(speed, pan, share, squeal = 0) {
     const t = ctx.currentTime, v = Math.min(2.2, Math.max(0, speed));
-    for (const [o, mul] of this.oscs) o.frequency.setTargetAtTime((38 + 30 * v) * mul, t, 0.12);
-    this.lfo.frequency.setTargetAtTime(8 + 10 * v, t, 0.12);
-    this.filter.frequency.setTargetAtTime(220 + 260 * v, t, 0.12);
-    this.tread.gain.setTargetAtTime(0.5 * Math.min(1, v), t, 0.08);
-    this.squeal.gain.setTargetAtTime(squeal * 1.6, t, squeal > 0 ? 0.04 : 0.09);
-    this.screech.frequency.setTargetAtTime(1700 + 500 * squeal + 150 * Math.min(1, v), t, 0.05);
+    this.voice.update(v, t);
+    this.corner.update(squeal, Math.min(1, v), t);
     this.out.gain.setTargetAtTime((0.05 + 0.07 * Math.min(1.5, v)) * Math.sqrt(share), t, 0.1);
     if (this.pan) this.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)) * 0.7, t, 0.1);
   }
@@ -160,13 +229,47 @@ class Engine {
   stop() {
     const t = ctx.currentTime;
     this.out.gain.setTargetAtTime(0, t, 0.05);
-    for (const n of [...this.oscs.map(o => o[0]), this.lfo, this.noise, this.screech, this.flutter]) n.stop(t + 0.4);
+    for (const n of [...this.voice.nodes, ...this.corner.nodes]) n.stop(t + 0.4);
     setTimeout(() => (this.pan || this.out).disconnect(), 600);
   }
 }
 
+// V4, for tools/engine_test.py: `seconds` of an engine at one speed, as samples
+export async function renderEngine(kind, speed, corner = 'none', seconds = 2) {
+  const keep = [ctx, noise, master, engineKind, cornerKind], c = new OfflineAudioContext(1, 48000 * (seconds + 1), 48000);
+  ctx = c;
+  noise = c.createBuffer(1, 48000, 48000);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  master = c.destination;
+  engineKind = kind;
+  cornerKind = corner;
+  new Engine().update(speed, 0, 1, corner === 'none' ? 0 : 1);
+  [ctx, noise, master, engineKind, cornerKind] = keep;
+  return (await c.startRendering()).getChannelData(0).slice(48000);
+}
+
+let trying = null;
 export const sound = {
   unlock,
+  // V4: which engine the tanks have, and which sound in sharp corners
+  engineKind() { return engineKind + cornerKind; },
+  setEngine(kind, corner) { engineKind = VOICES[kind] ? kind : 'diesel'; cornerKind = CORNERS[corner] ? corner : 'gravel'; },
+  // off, up to speed and to a stop again, to hear it in the settings
+  tryEngine(corner = false) {   // corner: with a long sharp turn in it
+    trying?.stop();
+    trying = null;
+    if (!ctx || ctx.state !== 'running') return;
+    const e = trying = new Engine(), start = performance.now(), T = 2600;
+    const step = () => {
+      if (trying !== e) return;
+      const k = (performance.now() - start) / T;
+      if (k >= 1) { e.stop(); trying = null; return; }
+      e.update(Math.min(1, k * 3, (1 - k) * 4), 0, 1, corner && k > 0.25 && k < 0.8 ? Math.min(1, (k - 0.25) * 6) : 0);
+      setTimeout(step, 50);
+    };
+    step();
+  },
   volume(v) { loud = v; if (master) master.gain.value = v; },
   // false until the browser lets audio play: it needs a click, tap or key press first (a controller isn't enough)
   ready() { return !!ctx && ctx.state === 'running'; },

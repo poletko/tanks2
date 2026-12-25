@@ -3,6 +3,7 @@
 // problems) or 'druzba', social studies from the 5th grade textbook (druzba.js) as a choice of three. A right answer earns
 // COINS_PER_ANSWER coins, every MISTAKES_PER_COIN wrong tries cost one. After QUIZ_QUESTIONS right answers the
 // shop below the question opens: buy items, answer another question for more coins, or finish.
+import { fill } from './keytext.js';
 import { ITEMS, ITEM_KEYS, COINS_PER_ANSWER } from './bank.js';
 import { DRUZBA } from './druzba.js';
 import { iconURL } from './icons.js';
@@ -351,10 +352,10 @@ export class QuizView {
     const compact = quiz.slots.length >= 3;
     const cards = quiz.slots.map(s => this.card(s, compact, bank, padOf, blink)).join('');
     const help = settings.subject === 'math'
-      ? 'Gor / dol: števka · levo / desno: mesto · <b>A</b>: potrdi · v trgovini <b>A</b>: kupi · tipkovnica: številke, Backspace, Enter'
-      : 'Gor / dol: izberi odgovor · <b>A</b>: potrdi · v trgovini <b>A</b>: kupi · tipkovnica: 1, 2, 3 in Enter';
+      ? 'Gor / dol: števka · levo / desno: mesto · <b>{yes}</b>: potrdi · v trgovini <b>{yes}</b>: kupi · tipkovnica: številke, Backspace, Enter'
+      : 'Gor / dol: izberi odgovor · <b>{yes}</b>: potrdi · v trgovini <b>{yes}</b>: kupi · tipkovnica: 1, 2, 3 in Enter';
     return `<div class="qtitle">${subject().title}</div><div class="qcards n${quiz.slots.length}${compact ? ' many' : ''}">${cards}</div>` +
-      `<div class="qhelp">${help}</div>`;
+      `<div class="qhelp">${fill(help)}</div>`;
   }
 
   // one player's card: their question or shop (also on its own at the edge of the screen in castle defence)

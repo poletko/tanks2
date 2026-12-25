@@ -149,6 +149,8 @@ async def open_page(cdp_port, url):
     await page.send('Page.enable')
     await page.send('Page.addScriptToEvaluateOnNewDocument', source=FAKE_PAD)
     await page.send('Page.bringToFront')
+    # V4: these are about the first map
+    await page.send('Page.addScriptToEvaluateOnNewDocument', source="try { localStorage.setItem('tromostovje.v4.map', '1'); } catch (e) {}")
     await page.send('Page.navigate', url=url)
     await page.wait_for('window.game && window.game.fps > 0 && !document.querySelector("#loading")', timeout=60)
     return page
@@ -1566,8 +1568,8 @@ async def run(args, base, cdp_port):
           return out; })()""")
         print(f"ammo: {r['first4']} shells in 4 s, {r['shots']} in 12 s with fire held; "
               f"catch-up {r['gap']:.0f} m behind: boost {r['boostB']:.2f} (leader {r['boostA']:.2f})")
-        # 12 shells as fast as the gun fires, then one every 3 s, unless a bounced shell destroyed the leader
-        assert 11 <= r['first4'] <= 13 and 14 <= r['shots'] <= 17, r
+        # 15 shells as fast as the gun fires, then one every 3 s, unless a bounced shell destroyed the leader
+        assert 11 <= r['first4'] <= 13 and 17 <= r['shots'] <= 20, r
         assert r['boostA'] == 0 and r['boostB'] > 0.8 and r['gap'] > 150, r
         if args.shots:
             await page.eval('window.game.abortRace(); window.game.selectTrack(0)')

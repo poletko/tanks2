@@ -20,24 +20,30 @@ function boxTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 128, 128);
-  grad.addColorStop(0, '#ffd23a');
-  grad.addColorStop(1, '#ff7a1a');
-  g.fillStyle = grad;
-  g.strokeStyle = '#fff6d8';
-  g.lineWidth = 10;
-  g.beginPath();
-  g.roundRect ? g.roundRect(12, 12, 104, 104, 18) : g.rect(12, 12, 104, 104);
-  g.fill();
-  g.stroke();
-  g.fillStyle = '#fff';
-  g.strokeStyle = 'rgba(120, 50, 0, 0.8)';
-  g.lineWidth = 6;
-  g.font = 'bold 84px sans-serif';
+  // V3: a flat crate in the look of the figures: two tones, a dark outline
+  const box = (x, y, w, h, r) => {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  };
+  for (const [col, x, y, w, r] of [['#1e1c2c', 5, 5, 118, 24], ['#c9761c', 13, 13, 102, 17], ['#ffb52e', 13, 13, 94, 17], ['#ffd467', 23, 23, 74, 11]]) {
+    box(x, y, w, w, r);
+    g.fillStyle = col;
+    g.fill();
+  }
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#1e1c2c';
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.font = '900 78px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.strokeText('?', 64, 68);
-  g.fillText('?', 64, 68);
+  g.strokeText('?', 61, 66);
+  g.fillText('?', 61, 66);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

@@ -57,6 +57,7 @@ export class Editor {
     c.addEventListener('dblclick', () => this.finish());
     c.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     c.addEventListener('contextmenu', e => e.preventDefault());
+    if (game.map.city) return;   // V4: only the first map can be edited
     fetch('api/ping').then(r => (r.ok ? r.json() : null)).then(j => {
       if (j && j.ok) {
         this.available = true;

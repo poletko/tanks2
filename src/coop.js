@@ -70,127 +70,96 @@ export function splatTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-// Zombies seen from above, facing +x, drawn at 128 px: shoes stepping out behind, a torn shirt over hunched
-// shoulders, arms reaching forward with clawed hands, a balding grey-green head with a few hair tufts, and soft
-// shading with a dark outline so they read against the orthophoto. Several kinds (shirt, skin, hair, build), each
-// with WALK_FRAMES frames of a shuffling walk.
+// V3: zombies seen from above, facing +x, in the simple flat look of Tank Arena V4's zombie: a round green head with two
+// dark tufts of hair and uneven white eyes, a blue (or other) shirt, stub arms reaching forward, one darker tone on the
+// side away from the sun and one dark line around it all. Several kinds, each with WALK_FRAMES frames of a shuffle.
 const WALK_FRAMES = 4;
 const KINDS = [
-  { shirt: '#6d3a86', skin: '#9bc77a', hair: '#2b241c', build: 1.0 },
-  { shirt: '#a3412c', skin: '#a6c98b', hair: '#5a3a1e', build: 1.0 },
-  { shirt: '#3b5f99', skin: '#8fbf86', hair: null, build: 1.15 },          // big and bald
-  { shirt: '#c4b48a', skin: '#b3c98f', hair: '#c9a24a', build: 0.9, long: true },   // long hair
-  { shirt: '#2e7d6d', skin: '#94b97c', hair: '#1c1c1c', build: 0.95 },
-  { shirt: '#8a8f96', skin: '#a9c48a', hair: '#7a7a7a', build: 1.05, tie: true },   // in an office shirt and tie
+  { shirt: [94, 114, 186], skin: [146, 200, 108], hair: [66, 106, 52], build: 1.0 },
+  { shirt: [206, 84, 66], skin: [158, 206, 124], hair: [92, 66, 44], build: 1.0 },
+  { shirt: [120, 82, 178], skin: [134, 188, 116], hair: null, build: 1.15 },                       // big and bald
+  { shirt: [226, 190, 96], skin: [168, 210, 120], hair: [232, 128, 52], build: 0.9, long: true },   // long hair
+  { shirt: [52, 160, 142], skin: [146, 196, 112], hair: [44, 52, 64], build: 0.95 },
+  { shirt: [214, 220, 232], skin: [156, 202, 124], hair: [110, 116, 130], build: 1.05, tie: true },   // office shirt and tie
 ];
+const ZOMBIE_INK = '#1e1c2c';
 
 function zombieTextures() {
+  const css = (c, k = 1) => `rgb(${c.map((v, i) => Math.round(v * (k < 1 ? [k, k * 0.98, Math.min(1, k * 1.1)][i] : 1))).join(',')})`;
   return KINDS.map(k => Array.from({ length: WALK_FRAMES }, (_, f) => {
     const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    c.width = c.height = 256;
     const g = c.getContext('2d');
-    g.translate(52, 64);   // the arms reach further forward than the back goes
-    g.scale(k.build * 1.4, k.build * 1.4);
-    const step = Math.sin(f / WALK_FRAMES * Math.PI * 2);   // -1..1
-    const line = '#14190f';
+    g.translate(104, 128);   // the arms reach further forward than the back goes
+    g.scale(k.build * 2.8, k.build * 2.8);
     g.lineJoin = g.lineCap = 'round';
-    const blob = (fill, draw, w = 4) => {
+    const step = Math.sin(f / WALK_FRAMES * Math.PI * 2);   // -1..1
+    const LINE = 3.4;
+    // a shape with its outline and the darker tone along the lower right
+    const blob = (col, draw) => {
       g.beginPath();
       draw();
-      g.fillStyle = fill;
-      g.fill();
-      g.lineWidth = w;
-      g.strokeStyle = line;
+      g.fillStyle = css(col, 0.78);
+      g.lineWidth = LINE * 2;
+      g.strokeStyle = ZOMBIE_INK;
       g.stroke();
+      g.fill();
+      g.save();
+      g.clip();
+      g.translate(-3, -4);
+      g.beginPath();
+      draw();
+      g.fillStyle = css(col);
+      g.fill();
+      g.restore();
     };
-    // shoes, stepping
-    for (const side of [-1, 1]) {
-      const fx = -18 + side * step * 9;
-      blob('#2a2420', () => g.ellipse(fx, side * 11, 9, 6, 0, 0, Math.PI * 2), 3);
-    }
-    // arms reaching forward, swaying with the steps; outline first, then sleeve, then skin
-    for (const side of [-1, 1]) {
-      const reach = 40 - side * step * 6, y0 = side * 22, y1 = side * 15 + side * step * 2;
-      for (const [w, col] of [[17, line], [12, k.shirt]]) {
-        g.strokeStyle = col;
-        g.lineWidth = w;
+    const limb = (col, w, pts) => {
+      for (const [lw, st] of [[w + LINE * 2, ZOMBIE_INK], [w, css(col)]]) {
         g.beginPath();
-        g.moveTo(-6, y0);
-        g.lineTo(reach * 0.45, y0 * 0.85);
+        pts.forEach(p => g.lineTo(...p));
+        g.lineWidth = lw;
+        g.strokeStyle = st;
         g.stroke();
       }
-      for (const [w, col] of [[13, line], [9, k.skin]]) {
-        g.strokeStyle = col;
-        g.lineWidth = w;
-        g.beginPath();
-        g.moveTo(reach * 0.4, y0 * 0.85);
-        g.lineTo(reach, y1);
-        g.stroke();
-      }
-      g.strokeStyle = line;   // clawed fingers
-      g.lineWidth = 2.5;
-      for (const d of [-4, 0, 4]) {
-        g.beginPath();
-        g.moveTo(reach + 3, y1 + d * 0.8);
-        g.lineTo(reach + 10, y1 + d * 1.3);
-        g.stroke();
-      }
+    };
+    for (const side of [-1, 1]) blob([70, 62, 78], () => g.ellipse(-15 + side * step * 10, side * 11, 9, 6.5, 0, 0, 7));   // shoes
+    for (const side of [-1, 1]) {   // arms
+      const reach = 37 - side * step * 6;
+      limb(k.skin, 10, [[4, side * 19], [reach, side * 15 + side * step * 2]]);
+      limb(k.shirt, 12.5, [[-8, side * 20], [reach * 0.42, side * 18.4]]);
     }
-    // hunched shoulders and back, with shading from the upper left (the sun on the orthophoto)
-    blob(k.shirt, () => g.ellipse(-8, 0, 21, 30, 0, 0, Math.PI * 2), 4.5);
-    const shade = g.createRadialGradient(-14, -10, 4, -8, 0, 32);
-    shade.addColorStop(0, 'rgba(255,255,255,0.22)');
-    shade.addColorStop(1, 'rgba(0,0,0,0.35)');
-    g.fillStyle = shade;
-    g.beginPath();
-    g.ellipse(-8, 0, 21, 30, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(0,0,0,0.45)';   // rips, with skin showing
-    for (const [x, y, w, h] of [[-20, -18, 7, 9], [-14, 14, 9, 6], [-2, -24, 5, 6]]) {
-      g.beginPath();
-      g.ellipse(x, y, w / 2, h / 2, 0.4, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = k.skin;
-    g.beginPath();
-    g.ellipse(-20, -18, 2, 3, 0.4, 0, Math.PI * 2);
-    g.fill();
+    blob(k.shirt, () => g.ellipse(-9, 0, 18, 27, 0, 0, 7));
     if (k.tie) {
-      g.fillStyle = '#7a1414';
+      g.fillStyle = '#d8404c';
       g.beginPath();
-      g.moveTo(4, -3); g.lineTo(14, 0); g.lineTo(4, 3);
+      for (const p of [[2, -4], [9, 0], [2, 4]]) g.lineTo(...p);
       g.fill();
-    }
-    if (k.long) {   // long hair over the shoulders
-      blob(k.hair, () => g.ellipse(-8, 0, 14, 17, 0, 0, Math.PI * 2), 3);
-    }
-    // head, slightly forward and bobbing
-    const hx = 4 + step * 1.5;
-    blob(k.skin, () => g.arc(hx, 0, 14, 0, Math.PI * 2), 4);
-    const hs = g.createRadialGradient(hx - 5, -5, 2, hx, 0, 15);
-    hs.addColorStop(0, 'rgba(255,255,255,0.3)');
-    hs.addColorStop(1, 'rgba(0,0,0,0.25)');
-    g.fillStyle = hs;
-    g.beginPath();
-    g.arc(hx, 0, 14, 0, Math.PI * 2);
-    g.fill();
-    if (k.hair) {   // tufts of hair at the back of the head
-      g.fillStyle = k.hair;
-      for (const [x, y, r] of [[-7, -6, 6], [-8, 5, 5], [-3, 9, 4], [-2, -10, 4]]) {
+    } else {   // the shirt's dark slit and torn hem
+      g.fillStyle = css(k.shirt, 0.55);
+      for (const y of [-15, 0, 15]) {
         g.beginPath();
-        g.arc(hx + x, y, r, 0, Math.PI * 2);
+        for (const p of [[-27, y - 5], [-18, y], [-27, y + 5]]) g.lineTo(...p);
         g.fill();
       }
     }
-    g.fillStyle = '#5e7a4a';   // a wound on the scalp
-    g.beginPath();
-    g.ellipse(hx + 2, -6, 3, 2, 0.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#ff3b2a';   // glowing eyes looking ahead
-    for (const ey of [-5, 5]) {
-      g.beginPath();
-      g.arc(hx + 10, ey, 2.4, 0, Math.PI * 2);
-      g.fill();
+    const hx = 5 + step * 1.5;
+    if (k.long) blob(k.hair, () => g.ellipse(hx - 9, 0, 15, 17, 0, 0, 7));
+    blob(k.skin, () => g.arc(hx, 0, 15, 0, 7));
+    if (k.hair) {   // the two tufts
+      g.fillStyle = css(k.hair);
+      for (const [x, y, r] of k.long ? [[-7, 0, 9]] : [[-7, -8, 5.6], [-8, 7, 4.8]]) {
+        g.beginPath();
+        g.arc(hx + x, y, r, 0, 7);
+        g.fill();
+      }
+    }
+    for (const [y, r, p] of [[-5.6, 5, 2.3], [6, 3.9, 1.8]]) {   // uneven eyes, looking ahead
+      for (const [rr, col, dx] of [[r, '#fbf9e6', 0], [p, ZOMBIE_INK, 1.4]]) {
+        g.beginPath();
+        g.arc(hx + 7 + dx, y, rr, 0, 7);
+        g.fillStyle = col;
+        g.fill();
+      }
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -219,7 +188,34 @@ export class Coop {
     this.reset();
   }
 
-  get route() { return this.game.race.track; }
+  // the race track, from the place this game starts at, maybe the other way round (V4)
+  get route() { return this.path && this.path.of === this.game.race.track ? this.path : this.game.race.track; }
+
+  // V4: another start for every game. on: a random track too, unless the players chose one (chosen); ?coop=N in the
+  // address keeps that track and its own start. Returns the track's number; reroute() then starts there
+  pickTrack() {
+    const r = this.game.race, n = r.tracks.length;
+    if (this.fixed || this.chosen || n < 2) return r.index;
+    const k = Math.floor(Math.random() * (n - 1));
+    return k < r.index ? k : k + 1;
+  }
+
+  reroute() {
+    const t = this.game.race.track, n = t.n, last = this.path?.pts[0] || t.pts[0];
+    this.path = null;
+    if (this.fixed) return;
+    const back = Math.round(20 / t.step);
+    let at = 0, best = -1;
+    for (let k = 0; k < 40; k++) {   // where the tanks have room to stand, away from the last start
+      const i = Math.floor(Math.random() * n);
+      let room = 9;
+      for (let j = -back; j <= back; j++) room = Math.min(room, t.clear[(i + j + n) % n]);
+      const v = Math.min(room, 3) + Math.min(1, Math.hypot(t.pts[i][0] - last[0], t.pts[i][1] - last[1]) / 150) * 2 + Math.random() * 0.5;
+      if (v > best) { best = v; at = i; }
+    }
+    const way = Math.random() < 0.5 ? 1 : -1, turn = (list, f = v => v) => list.map((_, k) => f(list[(((at + way * k) % n) + n) % n]));
+    this.path = { ...t, of: t, pts: turn(t.pts), clear: turn(t.clear), dir: turn(t.dir, ([x, y]) => [x * way, y * way]) };
+  }
 
   reset() {
     for (const z of this.zombies) this.drop(z);
@@ -272,7 +268,7 @@ export class Coop {
       p.out = false;
       p.respawn = 0;
       p.score = 0;
-      p.tank = g.newTank(p, ...g.race.gridSpot(k, (x, y) => g.map.tank.at(x, y)), COOP_HP);
+      p.tank = g.newTank(p, ...g.race.gridSpot(k, (x, y) => g.map.tank.at(x, y), this.route), COOP_HP);
     });
   }
 
@@ -286,7 +282,7 @@ export class Coop {
   // a joining player: next to the others, in the middle of the screen
   spawnSpot(k) {
     const g = this.game;
-    if (this.state === 'lobby') return g.race.gridSpot(k, (x, y) => g.map.tank.at(x, y));
+    if (this.state === 'lobby') return g.race.gridSpot(k, (x, y) => g.map.tank.at(x, y), this.route);
     const [cx, cy] = this.centre();
     for (let r = 0; r < 60; r += 2) {
       for (let a = 0; a < 6.3; a += 0.4) {

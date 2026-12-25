@@ -77,7 +77,7 @@ export class Remains {
   shatterRig(rig, x, y, opts = {}) {
     rig.root.updateMatrixWorld(true);
     const meshes = [];
-    rig.root.traverse(o => { if (o.isMesh) meshes.push(o); });
+    rig.root.traverse(o => { if (o.isMesh && !o.userData.ink) meshes.push(o); });
     rig.flash(false);
     rig.material.uniforms.dim.value = 0.85;   // a little darker, dead
     const extra = [];
@@ -107,6 +107,7 @@ export class Remains {
   // a hermit: glowing white, drawn up and thinned into a column of light that rises to the sky and fades
   // camera: height of the camera, so the column stays well under it
   ascend(rig, x, y, camera = 200) {
+    rig.root.traverse(o => { if (o.userData.ink) o.visible = false; });   // no lines around light
     this.fading.push({ rig, t: 0, time: ASCEND_TIME * 0.6, kind: 'light' });
     const meshes = [[3, [1, 0.7, 0.25], 0.22], [1.5, [1, 0.85, 0.5], 0.5], [0.55, [1, 1, 0.95], 1]].map(([r, col, op]) => {
       const m = new THREE.Mesh(CYLINDER, new THREE.MeshBasicMaterial({ color: new THREE.Color(...col), transparent: true,

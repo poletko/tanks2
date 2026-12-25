@@ -89,7 +89,31 @@ export function makeTankTextures(color) {
   return {
     shadow: texture(tinted(body, 'rgb(0,0,0)')),
     bodyWhite: texture(tinted(body, 'rgba(255,255,255,0.85)')),
+    body: texture(body),      // V4: under a roof
+    finder: makeFinderTexture(color),
   };
+}
+
+// V4: round a tank under a roof: a ring in its colour, cased in white and dark, with four marks pointing in
+export function makeFinderTexture(color) {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  c.width = c.height = 256;
+  ctx.translate(128, 128);
+  for (const [w, col] of [[30, 'rgba(20,20,26,0.9)'], [22, '#fff'], [13, rgb(color)]]) {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = col;
+    ctx.beginPath();
+    ctx.arc(0, 0, 98, 0, 7);
+    ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(98, 0);
+      ctx.lineTo(74 + (30 - w) / 2, 0);
+      ctx.stroke();
+    }
+  }
+  return texture(c);
 }
 
 // soft round blob, white, for glows and particles (tinted per instance)

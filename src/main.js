@@ -6,23 +6,27 @@ import { iconURL } from './icons.js';
 import { sound } from './audio.js';
 import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
 import { KB_MAPS, keyName } from './input.js';
-import { SettingsPanel, applySound } from './settings.js';
+import { REGION, REGIONS, WORDS, otherRegion, regionButtons } from './region.js';
+import { SettingsPanel, applySound, mapButtons, chooseMap, MAPS } from './settings.js';
+import { Overview } from './overview.js';
 import { touch } from './touch.js';
+import { fill } from './keytext.js';
 import './music.js';
 
-const BUILD = 'v2.0.0';   // shown by ?info=1
+const OTHER = `{map}: ${REGIONS[otherRegion()].name}`;   // the button and key that switch the place
+document.title = `Tromostovje V3 - ${REGION.name}`;
+const BUILD = 'v3.2.0';   // shown by ?info=1
 
 const $ = sel => document.querySelector(sel);
+$('#loading').textContent = `Nalagam ${REGION.name === 'Ljubljana' ? 'Ljubljano' : REGION.name} …`;
 const query = new URLSearchParams(location.search), showFps = query.has('fps') || query.has('info');
 const keyOf = (half, action) => keyName(KB_MAPS[half][action]);   // the player may have changed them
 
 const BANNER_TIME = 2800;   // ms the new mode's name stays up
-const JOIN_BIG = () => `Pritisni <b>A</b> (✕) na kontrolerju ali tipko <b>${keyOf('kb1', 'fire')}</b> (levi igralec) ali <b>${keyOf('kb2', 'fire')}</b> (desni) · na zaslonu se dotakni`;
+const JOIN_BIG = () => '{joinbig}';
 // 1 krog, 2 kroga, 3 krogi, 5 krogov
 const laps = n => `${n} ${n % 100 === 1 ? 'krog' : n % 100 === 2 ? 'kroga' : n % 100 === 3 || n % 100 === 4 ? 'krogi' : 'krogov'}`;
-const JOIN_SMALL = () => `Pridruži se: A na kontrolerju · ${keyOf('kb1', 'fire')} · ${keyOf('kb2', 'fire')}`;
-const SPECIAL = () => `X, ${keyOf('kb1', 'special')} ali ${keyOf('kb2', 'special')}`;
-const CYCLE = () => `LB, ${keyOf('kb1', 'cycle')} ali ${keyOf('kb2', 'cycle')}`;
+const JOIN_SMALL = () => '{join}', SPECIAL = () => '{special}', CYCLE = () => '{cycle}';
 
 class Hud {
   constructor() {
@@ -38,6 +42,16 @@ class Hud {
     this.modes = $('#modes');
     this.banner = $('#modebanner');
     this.lastMode = null;
+    this.maps = $('#maps');
+    this.maps.innerHTML = mapButtons();
+    this.maps.addEventListener('click', e => { const b = e.target.closest('[data-map]'); if (b) chooseMap(+b.dataset.map); });
+    this.starts = $('#starts');
+    this.regions = $('#regions');   // V3.2: Ljubljana or Želiv
+    this.regions.innerHTML = regionButtons();
+    this.regions.addEventListener('click', e => { const b = e.target.closest('[data-region]'); if (b) { b.blur(); game.changeRegion(b.dataset.region); } });
+    this.travel = $('#travel');
+    this.arrows = $('#arrows');
+    this.arrowOf = new Map();
   }
 
   // which mode is on: the switcher at the left (under the minimap), and a banner for a moment after a switch
@@ -127,18 +141,18 @@ class Hud {
     } else if (game.mode === 'castle') {
       ({ prompt, big } = this.castlePrompt(game, free));
     } else if (!race) {
-      if (!game.players.length) prompt = `<div class="title">TROMOSTOVJE</div>${JOIN_BIG()}<div class="hint">Y ali Tab: dirka po mestu, nato zombiji · H ali ?: navodila</div>`;
-      else prompt = (free ? JOIN_SMALL() + ' · ' : '') + 'Y ali Tab: dirka' +
-                    `<br>${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · M ali Back: trgovina · N: nastavitve`;
+      if (!game.players.length) prompt = `<div class="title">${REGION.title}</div>${JOIN_BIG()}<div class="hint">{mode}: dirka ${WORDS.round}, nato zombiji · ${OTHER} · H ali ?: navodila</div>`;
+      else prompt = (free ? JOIN_SMALL() + ' · ' : '') + '{mode}: dirka' +
+                    `<br>${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · M: trgovina · N: nastavitve`;
     } else {
       const tr = race.track, head = `Proga ${tr.number}/${race.tracks.length}: <b>${tr.name}</b>`;
       if (race.state === 'lobby') {
         const km = (tr.length / 1000).toFixed(2).replace('.', ',') + ' km · ' + laps(race.laps);
         prompt = game.players.length
-          ? `${head} · ${km}<br>LB/RB ali 1–0: proga · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: zombiji` +
-            `<br>${SPECIAL()}: zamenjaj ime · M ali Back: trgovina · N: nastavitve` +
+          ? `${head} · ${km}<br>{routes}: proga · {start}: začni · {mode}: zombiji · ${OTHER}` +
+            `<br>${SPECIAL()}: zamenjaj ime · {shop}: trgovina · N: nastavitve` +
             (free ? ` · ${JOIN_SMALL()}` : '')
-          : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">LB/RB ali 1–0: proga · Y ali Tab: zombiji</div>` +
+          : `<div class="title">DIRKA</div>${head}<br>${km}<div class="hint">{routes}: proga · {mode}: zombiji · ${OTHER}</div>` +
             `<div class="hint">${JOIN_BIG()}</div>`;
       } else if (race.state === 'countdown') {
         big = true;
@@ -146,7 +160,7 @@ class Hud {
       } else if (race.state === 'racing') {
         prompt = race.clock < 1 ? '<div class="count">START!</div>' : `${head} · ${formatTime(race.clock)}` +
                  (race.finishTimer != null ? ` · do konca ${Math.ceil(Math.max(0, race.finishTimer))} s` : '') +
-                 ' · <b>Start</b> ali <b>Enter</b>: prekini';
+                 ' · {start}: prekini';
         big = race.clock < 1;
       } else {
         big = true;
@@ -155,19 +169,25 @@ class Hud {
           .map((p, k) => `<div class="row">${k + 1}. ${p.name} · ${formatTime(p.race.finished)}` +
                          ` · najboljši krog ${formatTime(p.race.best)}</div>`).join('');
         prompt = `<div class="title">CILJ</div>${rows || 'Nihče ni prišel do cilja.'}` +
-                 '<div class="hint"><b>Start</b> ali <b>Enter</b>: nova dirka · LB/RB: druga proga · Y ali Tab: zombiji</div>';
+                 '<div class="hint">{start}: nova dirka · {routes}: druga proga · {mode}: zombiji</div>';
       }
     }
     if (touch.used) ({ prompt, big } = this.touchPrompt(game, race, prompt, big));
     if (!game.input.gamepadsAvailable && big) prompt += '<div class="warn">Kontrolerji delujejo le prek https ali localhost.</div>';
+    prompt = fill(prompt);
     if (prompt !== this.lastPrompt) {
       this.prompt.innerHTML = prompt;
       this.prompt.className = big ? 'big' : 'small';
       this.lastPrompt = prompt;
     }
     this.drawMinimap(game, race);
+    this.drawArrows(game);
+    const pick = !game.players.length && game.mode === 'battle' && !game.paused;   // V4: choosing the map
+    if (this.maps.hidden === pick) this.maps.hidden = this.starts.hidden = this.regions.hidden = !pick;
+    if (this.travel.hidden === !!game.loading) this.travel.hidden = !game.loading;
+    this.overview?.update(game);
     this.showMode(game);
-    this.soundHint.hidden = sound.ready() || !game.players.length;
+    this.soundHint.hidden = (sound.ready() && !window.tankMusicWaiting?.()) || !game.players.length;
     this.drawDesks(game);
     const me = game.players.find(p => p.padId === 'touch'), key = me && game.weapons.selected(me);
     touch.update(game, key ? { label: ITEMS[key].label, n: game.weapons.count(me, key), icon: iconURL(key) } : null);
@@ -190,19 +210,19 @@ class Hud {
       if (race.state === 'racing' && race.clock >= 1) return { big: false, prompt: `${tr.name} · ${formatTime(race.clock)}` +
         (race.finishTimer != null ? ` · do konca ${Math.ceil(Math.max(0, race.finishTimer))} s` : '') };
     } else if (game.mode === 'battle') {
-      return none ? title('TROMOSTOVJE', 'Način igre izberi levo zgoraj.') : { big: false, prompt: '' };
+      return none ? title(REGION.title, 'Način igre izberi levo zgoraj.') : { big: false, prompt: '' };
     } else if (game.mode === 'coop') {
       const c = game.coop, route = `Pot ${tr.number}/${game.race.tracks.length}: <b>${tr.name}</b>`;
       if (c.state === 'lobby') return none ? title('ZOMBIJI', `Skupaj proti zombijem. Ne zaostanite za kamero!<br>${route}`) : { big: false, prompt: route };
       if (c.state === 'play') return { big: false, prompt: `${Math.round(c.d)} m · ustavljeni: ${c.kills}` };
     } else {
       const c = game.castle, pct = Math.ceil(c.strength * 100), next = BOSS_TEXT[c.bossOf(Math.max(1, c.wave || 1))];
-      if (c.state === 'lobby') return none ? title('OBRAMBA GRADU', 'Branite Ljubljanski grad pred valovi pošasti.')
-        : { big: false, prompt: 'Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.' };
+      if (c.state === 'lobby') return none ? title(WORDS.defence.toUpperCase(), `Branite ${WORDS.full} pred valovi pošasti.`)
+        : { big: false, prompt: `Skupaj branite ${WORDS.it} pred zombiji in pošastmi. Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.` };
       if (c.state === 'prepare') return { big: false, prompt: `<b>${c.wave}. val čez ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti · obzidje ${pct} %` };
       if (c.state === 'wave') return { big: false, prompt: `<b>${c.wave}. VAL</b>${c.boss ? ` · 👑 ${BOSS_TEXT[c.boss.kind].name}` : ''} · še ${c.zombies.length + c.queue.length} pošasti · obzidje ${pct} %` };
     }
-    return { big, prompt: prompt.replace(/<div class="hint"><b>Start.*?<\/div>/, '') };   // countdown and results
+    return { big, prompt: prompt.replace(/<div class="hint">\{start.*?<\/div>/, '') };   // countdown and results
   }
 
   // castle defence: each player's questions and shop in their own corner, out of the others' way; closed, a small tab
@@ -212,42 +232,43 @@ class Hud {
     const html = game.players.map((p, k) => {
       const pad = game.livePad(p);
       if (!pad || p.padId.startsWith('demo') || game.mode !== 'castle' || !c.playing) return '';
-      const kb = pad.kind !== 'pad', finger = pad.kind === 'touch', key = finger ? 'dotik' : pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : 'Back';
+      const kb = pad.kind !== 'pad', finger = pad.kind === 'touch', key = finger ? 'dotik' : pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : padKeys.first('back') || '🛒';
       if (!p.desk) return `<div class="desk tab d${k}" data-desk="${p.padId}">🛒 ${p.name} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: trgovina</div>`;
       const hint = finger ? '<span class="shut" data-desk="touch">✕ Zapri</span>' : kb ? `številke: odgovor ali nakup · Enter: potrdi ali še eno vprašanje · <b>${key}</b> ali Esc: zapri`
-        : '<b>D-križ</b>: izbira · <b>A</b>: potrdi · <b>B</b> ali <b>Back</b>: zapri · tank vozi in strelja (RT) naprej';
+        : '<b>D-križ</b>: izbira · <b>{yes}</b>: potrdi · {shut}: zapri · tank vozi in strelja naprej';
       return `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">${hint}</div></div>`;
     }).join('');
-    if (html === this.lastDesks) return;
-    this.lastDesks = html;
-    $('#desks').innerHTML = html;
+    const full = fill(html);
+    if (full === this.lastDesks) return;
+    this.lastDesks = full;
+    $('#desks').innerHTML = full;
   }
 
   castlePrompt(game, free) {
     const c = game.castle, pct = Math.ceil(c.strength * 100);
     const bar = `<div class="walls">Obzidje ${c.walls.map(h => `<i style="--k:${Math.round(h / 25 * 100)}%"></i>`).join('')} ${pct} %</div>`;
-    const shop = 'Back, M ali L: vprašanja in trgovina';
+    const shop = '{shops}: vprašanja in trgovina';
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>OBRAMBA GRADU</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka` + (free ? ` · ${JOIN_SMALL()}` : '') +
-          '<br>Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.'
-        : `<div class="title">OBRAMBA GRADU</div>Branite Ljubljanski grad pred valovi pošasti.<div class="hint">${JOIN_BIG()}</div>` +
-          '<div class="hint">Y ali Tab: bitka</div>' };
+        ? `<b>${WORDS.defence.toUpperCase()}</b> · {start}: začni · {mode}: bitka · ${OTHER}` + (free ? ` · ${JOIN_SMALL()}` : '') +
+          `<br>Vsi igralci skupaj branite ${WORDS.it} pred zombiji in pošastmi, ki pridejo v valovih. Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.`
+        : `<div class="title">${WORDS.defence.toUpperCase()}</div>Branite ${WORDS.full} pred valovi pošasti.<div class="hint">${JOIN_BIG()}</div>` +
+          `<div class="hint">{mode}: bitka · ${OTHER}</div>` };
     }
     if (c.state === 'prepare') {
       const next = BOSS_TEXT[c.bossOf(c.wave)];
-      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (${SPECIAL()}; naslednja: ${CYCLE()}) okoli gradu, nato z dvigalom na obzidje` +
-        `<br>${shop} · <b>Start</b> ali <b>Enter</b>: val takoj${bar}` };
+      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (${SPECIAL()}; naslednja: ${CYCLE()}) okoli ${WORDS.at}, nato z dvigalom na obzidje` +
+        `<br>${shop} · {start}: val takoj${bar}` };
     }
     if (c.state === 'wave') {
       const b = c.boss, bt = b && BOSS_TEXT[b.kind];
       const boss = b ? ` · 👑 ${bt.icon} ${bt.name} <span class="bosshp">${'█'.repeat(Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}${'░'.repeat(10 - Math.ceil(Math.max(0, b.hp) / b.maxHp * 10))}</span>` : '';
-      return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti · ${shop} · <b>Start</b> ali <b>Enter</b>: prekini${bar}` };
+      return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti · ${shop} · {start}: prekini${bar}` };
     }
     const rows = [...game.players].sort((a, b) => b.score - a.score).map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
     return { big: true, prompt: `<div class="title">${c.strength > 0 ? 'KONEC' : 'GRAD JE PADEL'}</div>` +
       `${c.strength > 0 ? 'Vsi tanki so uničeni.' : 'Obzidje je v ruševinah.'} Prišli ste do ${c.wave}. vala in ustavili pošasti: ${c.kills}.${rows}` +
-      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · Y ali Tab: bitka</div>' };
+      '<div class="hint">{start}: znova · {mode}: bitka</div>' };
   }
 
   coopPrompt(game, free) {
@@ -255,24 +276,60 @@ class Hud {
     const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>ZOMBIJI</b> · ${route}<br><b>Start</b> ali <b>Enter</b>: začni · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu · M ali Back: trgovina` +
+        ? `<b>ZOMBIJI</b> · ${route}<br>{start}: začni · {routes}: pot · {mode}: ${WORDS.defence} · ${OTHER} · {shop}: trgovina` +
           (free ? ` · ${JOIN_SMALL()}` : '')
-        : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
-          `<div class="hint">${route} · LB/RB ali 1–0: pot · Y ali Tab: obramba gradu</div><div class="hint">${JOIN_BIG()}</div>` };
+        : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi ${WORDS.round}: ne zaostanite!` +
+          `<div class="hint">${route} · {routes}: pot · {mode}: ${WORDS.defence} · ${OTHER}</div><div class="hint">${JOIN_BIG()}</div>` };
     }
-    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL()}` : '') + ' · <b>Start</b> ali <b>Enter</b>: prekini' };
+    if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + (free ? ` · ${JOIN_SMALL()}` : '') + ' · {start}: prekini' };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
       .map(p => `<div class="row">${p.name} · ${p.score}</div>`).join('');
     const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;
     return { big: true, prompt: `<div class="title">KONEC</div>Prišli ste ${Math.round(c.d)} m daleč in ` +
       `ustavili ${stopped}.${rows}` +
-      '<div class="hint"><b>Start</b> ali <b>Enter</b>: znova · LB/RB: druga pot · Y ali Tab: obramba gradu</div>' };
+      `<div class="hint">{start}: znova · {routes}: druga pot · {mode}: ${WORDS.defence}</div>` };
+  }
+
+  // V4: an arrow at the edge of the screen for every tank beyond it: which way, whose and how far
+  drawArrows(game) {
+    const W = innerWidth, H = innerHeight, [hw, hh] = game.halfView(game.cam.view), seen = new Set();
+    for (const p of game.players) {
+      const t = p.tank;
+      if (!t || !t.alive || t.sinking) continue;
+      const u = (t.x - game.cam.x) / hw, v = (game.cam.y - t.y) / hh;   // -1..1 on the screen
+      if (Math.abs(u) < 1 && Math.abs(v) < 1) continue;
+      let el = this.arrowOf.get(p);
+      if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = '<svg viewBox="-30 -30 60 60"><path d="M26 0L-10 -21L-3 0L-10 21Z"/></svg><b></b>';
+        this.arrows.append(el);
+        this.arrowOf.set(p, el);
+      }
+      seen.add(p);
+      const x = u * W / 2, y = v * H / 2, k = Math.min((W / 2 - 58) / Math.abs(x || 1), (H / 2 - 64) / Math.abs(y || 1));   // where the line to it leaves the screen
+      let sx = W / 2 + x * k;
+      const sy = Math.max(78, H / 2 + y * k);
+      if (sy < 200) sx = Math.min(sx, W - 190);   // clear of the buttons
+      if (sy < 340) sx = Math.max(sx, 250);       // and of the small map
+      el.style.setProperty('--c', `rgb(${p.color.join(',')})`);
+      el.style.transform = `translate(${sx}px, ${sy}px)`;
+      el.firstChild.style.transform = `rotate(${Math.atan2(y, x)}rad)`;
+      const text = `${p.name} · ${Math.round(Math.hypot(t.x - game.cam.x, t.y - game.cam.y))} m`;
+      if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
+    }
+    for (const [p, el] of this.arrowOf) if (!seen.has(p)) { el.remove(); this.arrowOf.delete(p); }
   }
 
   // the track (or co-op route) and every tank on it, top left; zombies too
   drawMinimap(game, race) {
     const c = this.map;
     const coop = game.mode === 'coop';
+    if (!race && !coop && game.map.city && game.mode === 'battle') {   // V4: where in the city
+      c.hidden = false;
+      this.mapTrack = null;
+      this.overview?.small(c, game);
+      return;
+    }
     c.hidden = !race && !coop;
     if (!race && !coop) return;
     race = race || game.race;
@@ -296,7 +353,7 @@ class Hud {
     g.strokeStyle = 'rgba(244, 241, 232, 0.85)';
     g.lineWidth = 3 * dpr;
     g.stroke();
-    const [sx, sy] = P(...tr.pts[0]);
+    const [sx, sy] = P(...(coop ? game.coop.route : tr).pts[0]);
     g.fillStyle = '#fff';
     g.fillRect(sx - 4 * dpr, sy - 4 * dpr, 8 * dpr, 8 * dpr);
     if (coop) {
@@ -315,9 +372,15 @@ class Hud {
     }
     for (const p of game.players) {
       if (!p.tank || !p.tank.alive) continue;
-      const [x, y] = P(p.tank.x, p.tank.y);
+      let [x, y] = P(p.tank.x, p.tank.y);
       g.beginPath();
-      g.arc(x, y, 5 * dpr, 0, Math.PI * 2);
+      const m = 9 * dpr, cx = c.width / 2, dx = x - cx, dy = y - cx;
+      if (x < 0 || y < 0 || x > c.width || y > c.width) {   // V4: off this map: an arrow at its edge
+        const k = (cx - m) / Math.max(Math.abs(dx), Math.abs(dy)), a = Math.atan2(dy, dx), at = (b, r) => [x + Math.cos(a + b) * r * dpr, y + Math.sin(a + b) * r * dpr];
+        x = cx + dx * k;
+        y = cx + dy * k;
+        g.moveTo(...at(0, 9)); g.lineTo(...at(2.5, 9)); g.lineTo(...at(-2.5, 9)); g.closePath();
+      } else g.arc(x, y, 5 * dpr, 0, Math.PI * 2);
       g.fillStyle = `rgb(${p.color.join(',')})`;
       g.fill();
       g.lineWidth = 1.5 * dpr;
@@ -375,8 +438,9 @@ setInterval(() => {
 }, 5000);
 game.start().then(() => {
   $('#loading').remove();
+  if (game.map.city) game.hud.overview = new Overview($('#overview'), $('#minimap'), game);
   $('#credit').textContent = game.map.attribution;
-  $('#version').textContent = `V2 · ${BUILD}`;
+  $('#version').textContent = `V3 ${REGION.name} · ${BUILD} · ${MAPS.find(q => q[0] === game.map.km)[1]}`;
 }).catch(err => {
   $('#loading').textContent = 'Napaka pri nalaganju: ' + err.message;
   console.error('start failed', err?.stack || err?.type || err, err?.target?.src);

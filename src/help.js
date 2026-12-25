@@ -4,18 +4,20 @@
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { KB_MAPS, keyName } from './input.js';
+import { fill } from './keytext.js';
+import { REGION, WORDS } from './region.js';
 
 // color: the mode's colour in the switcher and its banner; goal: one line on what to do
 export const MODE_TEXT = {
   battle: { icon: '⚔️', name: 'BITKA', color: '#ff6a4d', goal: 'Vsak proti vsakemu: uniči druge tanke.' },
-  race: { icon: '🏁', name: 'DIRKA', color: '#4db8ff', goal: 'Trije krogi po mestu: kdo bo prvi v cilju?' },
+  race: { icon: '🏁', name: 'DIRKA', color: '#4db8ff', goal: `Trije krogi ${WORDS.round}: kdo bo prvi v cilju?` },
   coop: { icon: '🧟', name: 'ZOMBIJI', color: '#8fdc5a', goal: 'Vsi skupaj proti pošastim. Ne zaostanite za kamero!' },
   castle: { icon: '🏰', name: 'GRAD', color: '#ffc24d', goal: 'Branite obzidje pred valovi pošasti. Najprej nastavite mine!' },
 };
 /* English:
 export const MODE_TEXT = {
   battle: { icon: '⚔️', name: 'BATTLE', color: '#ff6a4d', goal: 'Everyone for themselves: destroy the other tanks.' },
-  race: { icon: '🏁', name: 'RACE', color: '#4db8ff', goal: 'Three laps through the city: who finishes first?' },
+  race: { icon: '🏁', name: 'RACE', color: '#4db8ff', goal: 'Three laps through the city or countryside: who finishes first?' },
   coop: { icon: '🧟', name: 'ZOMBIES', color: '#8fdc5a', goal: 'All together against the monsters. Keep up with the camera!' },
   castle: { icon: '🏰', name: 'CASTLE', color: '#ffc24d', goal: 'Defend the walls from waves of monsters. Lay mines first!' },
 };
@@ -46,43 +48,48 @@ export const BOSS_TEXT = {
 // each section: a title, and rows of [what, explanation]; 'ITEMS' puts in the shop's items
 const HELP = {
   title: 'NAVODILA',
-  close: 'Zapri (H, Esc ali B)',
+  close: 'Zapri (H, {close})',
   paused: 'Igra je ustavljena, dokler so navodila odprta.',
   castleOnly: 'samo v načinu Grad',
   sections: [
     ['Hiter začetek', [
-      ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev.'],
-      ['2. Izberi način', 'Y na kontrolerju, Tab ali klik na ime načina levo zgoraj.'],
-      ['3. Začni', 'Bitka teče takoj. Dirko in zombije začne (in prekine) Start ali Enter.'],
+      ['1. Pridruži se', '{yes} na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev.'],
+      ['2. Izberi način', '{pad:y} na kontrolerju, Tab ali klik na ime načina levo zgoraj.'],
+      ['3. Začni', 'Bitka teče takoj. Dirko in zombije začne (in prekine) {start}.'],
     ]],
     ['Načini igre', [
       ['⚔️ Bitka', 'Vsak proti vsakemu. Tank uničijo 3 zadetki; po 3 sekundah se vrne. Uničen nasprotnik prinese točko.'],
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo.'],
-      ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Kdor izpade, čaka do konca igre.'],
-      ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top pa postaviš kar na obzidje. V trgovini (Back) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica: ostanejo od vala do vala, dokler se ne porabijo. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
+      ['🧟 Zombiji', `Skupaj proti pošastim. Kamera vas vodi ${WORDS.round}; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Kdor izpade, čaka do konca igre.`],
+      ['🏰 Grad', `Pred vsakim valom je priprava: nastavi mine in pasti okoli ${WORDS.atFull} (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top pa postaviš kar na obzidje. V trgovini ({pad:back}) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica: ostanejo od vala do vala, dokler se ne porabijo. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.`],
     ]],
     ['Kontroler', [
       ['Leva palica', 'vožnja'],
       ['Desna palica', 'obračanje cevi'],
-      ['RT, RB ali A', 'strel'],
-      ['X ali LT', 'kupljeno orožje (v čakalnici dirke: drugo ime)'],
-      ['LB', 'naslednje orožje'],
-      ['LB / RB', 'druga proga ali pot (pred začetkom)'],
-      ['Y', 'drug način igre'],
-      ['Start', 'začni ali prekini'],
-      ['Back', 'vprašanja in trgovina (v načinu Grad samo zate, ob robu zaslona: tank med tem vozi z levo palico in strelja z RT, trgovino upravljaš z D-križem in A, B zapre)'],
-      ['B', 'izstop'],
+      ['{pad:fire}', 'strel'],
+      ['{pad:special}', 'kupljeno orožje (v čakalnici dirke: drugo ime)'],
+      ['{pad:cycle}', 'naslednje orožje'],
+      ['{pad:lb} / {pad:rb}', 'prejšnja / naslednja proga ali pot (pred začetkom)'],
+      ['{pad:y}', 'drug način igre'],
+      ['{pad:start}', 'začni ali prekini'],
+      ['{pad:back}', 'vprašanja in trgovina (v načinu Grad samo zate, ob robu zaslona: tank med tem vozi z levo palico in strelja, trgovino upravljaš z D-križem in {yes}, {pad:b} zapre)'],
+      ['{pad:b}', 'izstop'],
+      ['Tvoji gumbi', 'V nastavitvah ⚙ določiš, kateri gumb kaj dela. Ni treba nastaviti vseh: gumbi brez naloge v igri ne delajo nič.'],
     ]],
     ['Tipkovnica', [
       ...[['Vožnja', 'up', 'left', 'down', 'right'], ['Cev', 'ccw', 'cw'], ['Strel', 'fire'], ['Orožje', 'special'], ['Naslednje orožje', 'cycle'], ['Izstop', 'leave']]
         .map(([what, ...keys]) => [what, () => ['kb1', 'kb2'].map((h, i) => `${i ? 'desni' : 'levi'} ${keys.map(k => keyName(KB_MAPS[h][k])).join(' ')}`).join(' · ')]),
-      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · M trgovina (Grad: M levi, L desni igralec) · H navodila · N nastavitve (tudi druge tipke)'],
+      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 ali {routekeys} proga · M trgovina (Grad: M levi, L desni igralec) · H navodila · N nastavitve (tudi druge tipke)'],
+      ['Začetek bitke', `Na začetnem zaslonu izbereš kraj: dotik, 1–${REGION.starts.length + 3} ali {route}. 🎲 izbere tri nove naključne kraje.`],
+      ['Ljubljana ali Želiv', 'Pred igro: gumba na začetnem zaslonu, {map} ali ⚙. Vsako mesto si zapomni svojo velikost in začetek.'],
+      ['Zemljevid', 'Z ali dotik majhnega zemljevida pokaže ves zemljevid; dotakni se kraja in vsi tanki so tam. Velikost zemljevida: začetni zaslon ali ⚙'],
     ]],
-    ['Novo v V2', [
+    ['Novo od V2 naprej', [
       ['Samodejno merjenje', 'Cev sama meri v najbližjega nasprotnika, ki ga lahko zadeneš. Ko jo obračaš sam, za hip počaka. Izklopiš ga v nastavitvah.'],
       ['Dotik', 'Levo vožnja, desno strel; če rdeči gumb povlečeš, meriš sam. Nad njim sta kupljeno orožje in ⟳ naslednje. Odgovore in trgovino kar tapkaj.'],
-      ['Naboji', 'Tank nosi 12 nabojev; vsake 3 sekunde dobi enega nazaj.'],
+      ['Naboji', 'Tank nosi 15 nabojev; vsake 3 sekunde dobi enega nazaj.'],
       ['Glasba', 'Iste pesmi kot v Tank Areni. Glasnost in izklop sta v nastavitvah ⚙.'],
+      ['Imena', 'Imena igralcev spremeniš v nastavitvah ⚙. Cekini in orožje ostanejo pri igralcu.'],
     ]],
     ['Pošasti (Zombiji in Grad)', [
       ['Zombi', '2 zadetka. Grize od blizu.'],
@@ -122,8 +129,8 @@ const HELP = {
     ['Game modes', [
       ['⚔️ Battle', 'Everyone for themselves. 3 hits destroy a tank; it is back after 3 seconds. A destroyed opponent is a point.'],
       ['🏁 Race', 'Three laps through the marked gates. Whoever is behind is faster. A destroyed or sunk tank comes back on the track.'],
-      ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city; the screen edge can crush whoever falls behind against a wall. Whoever is out waits until the game ends.'],
-      ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire: they stay from wave to wave until used up. The game ends when all the walls have fallen or every tank is destroyed.'],
+      ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city or countryside; the screen edge can crush whoever falls behind against a wall. Whoever is out waits until the game ends.'],
+      ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle or monastery (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire: they stay from wave to wave until used up. The game ends when all the walls have fallen or every tank is destroyed.'],
     ]],
     ['Controller', [
       ['Left stick', 'drive'],
@@ -145,6 +152,7 @@ const HELP = {
       ['Next weapon', 'left R · right Right Shift'],
       ['Leave', 'left X · right Delete'],
       ['Shared', 'Tab mode · Enter start or stop · 1–0 track · M shop (Castle: M left, L right player) · H instructions'],
+      ['Map', 'Z (or a tap on the small map) shows the whole map; tap a place to go there with all tanks. Map size: start screen or ⚙'],
     ]],
     ['Monsters (Zombies and Castle)', [
       ['Zombie', '2 hits. Bites up close.'],
@@ -205,10 +213,10 @@ export class Help {
     const row = ([what, text]) => `<dt>${what}</dt><dd>${typeof text === 'function' ? text() : text}</dd>`;
     const items = () => Object.entries(ITEMS).map(([key, it]) =>
       row([`<img src="${iconURL(key)}" alt="">${it.label}`, `${it.desc}${it.castle ? ` · ${HELP.castleOnly}` : ''} · ${it.price} 🪙 (×${it.count})`])).join('');
-    return `<div class="panel"><header><h1>${HELP.title}</h1><button class="close">${HELP.close}</button></header>` +
+    return fill(`<div class="panel"><header><h1>${HELP.title}</h1><button class="close">${HELP.close}</button></header>` +
       `<p>${HELP.paused}</p><div class="cols">` +
       HELP.sections.map(([title, rows]) =>
         `<section><h2>${title}</h2><dl>${rows === 'ITEMS' ? items() : rows.map(row).join('')}</dl></section>`).join('') +
-      '</div></div>';
+      '</div></div>');
   }
 }

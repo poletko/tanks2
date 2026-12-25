@@ -91,30 +91,45 @@ function segDist(x, y, [x0, y0], [x1, y1]) {
 export class Destruction {
   constructor(game) {
     this.game = game;
-    const B = game.map.buildings;
-    this.bounds = B.map(b => {
-      const xs = b.o.flatMap(r => r.map(p => p[0])), ys = b.o.flatMap(r => r.map(p => p[1]));
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    });
+    this.bounds = [];
     this.grid = new Map();
-    this.bounds.forEach(([x0, y0, x1, y1], i) => {
-      for (let cx = Math.floor((x0 - HIT_MARGIN) / CELL); cx <= Math.floor((x1 + HIT_MARGIN) / CELL); cx++) {
-        for (let cy = Math.floor((y0 - HIT_MARGIN) / CELL); cy <= Math.floor((y1 + HIT_MARGIN) / CELL); cy++) {
-          const key = cx * 65536 + cy;
-          if (!this.grid.has(key)) this.grid.set(key, []);
-          this.grid.get(key).push(i);
-        }
-      }
-    });
-    this.state = B.map((b, i) => {
-      const area = b.o.reduce((s, r) => s + Math.abs(ringArea(r)), 0);
-      const h = buildingHeight(b, i, game.corrections.heights);
-      const max = b.k === 'castle' ? Infinity
-        : Math.max(HP_MIN, Math.min(HP_MAX, Math.ceil(area * h / HP_PER)));
-      return { hp: max, max, phase: 'standing', t: 0 };
-    });
+    this.state = [];
+    game.map.buildings.forEach((_, i) => this.add(i));
+    if (game.map.city) {   // V4: more come as the squares of the city do
+      game.map.city.onHouse = i => this.add(i);
+      game.map.city.onBuilt = list => this.redraw(list);
+    }
     this.rubble = new Map();   // building index -> { mesh, areas }
     this.texture = null;
+  }
+
+  add(i) {
+    const b = this.game.map.buildings[i];
+    const xs = b.o.flatMap(r => r.map(p => p[0])), ys = b.o.flatMap(r => r.map(p => p[1]));
+    const [x0, y0, x1, y1] = this.bounds[i] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    for (let cx = Math.floor((x0 - HIT_MARGIN) / CELL); cx <= Math.floor((x1 + HIT_MARGIN) / CELL); cx++) {
+      for (let cy = Math.floor((y0 - HIT_MARGIN) / CELL); cy <= Math.floor((y1 + HIT_MARGIN) / CELL); cy++) {
+        const key = cx * 65536 + cy;
+        if (!this.grid.has(key)) this.grid.set(key, []);
+        this.grid.get(key).push(i);
+      }
+    }
+    const area = b.o.reduce((s, r) => s + Math.abs(ringArea(r)), 0);
+    const h = buildingHeight(b, i, this.game.corrections.heights);
+    const max = b.k === 'castle' ? Infinity
+      : Math.max(HP_MIN, Math.min(HP_MAX, Math.ceil(area * h / HP_PER)));
+    this.state[i] = { hp: max, max, phase: 'standing', t: 0 };
+  }
+
+  // V4: a square of the city was drawn anew, with every house whole: damage and ruins back on
+  redraw(list) {
+    const g = this.game, castle = g.mode === 'castle' && g.castle;
+    for (const i of list) {
+      const s = this.state[i];
+      if (s.hp < s.max) setBuildingDamage(g.world.city, i, 1 - Math.max(0, s.hp) / s.max);
+      if (s.phase === 'ruin') setBuildingHeight(g.world.city, i, 0);
+      if (castle && castle.active && castle.parts.includes(i)) castle.redraw(i);
+    }
   }
 
   // building i comes down
@@ -130,19 +145,19 @@ export class Destruction {
 
   update(dt) {
     const g = this.game, B = g.map.buildings;
-    this.state.forEach((s, i) => {
-      if (s.phase === 'standing') return;
+    for (const i of [...this.rubble.keys()]) {   // only what is falling or down
+      const s = this.state[i];
       s.t += dt;
       if (s.phase === 'ruin') {
         if (s.t >= REBUILD_TIME && !this.occupied(i)) this.restore(i);
-        return;
+        continue;
       }
       const k = Math.min(1, s.t / COLLAPSE_TIME);
       setBuildingHeight(g.world.city, i, s.h0 * (1 - k) ** 2, false);
       const ring = B[i].o[0], p = ring[Math.floor(Math.random() * (ring.length - 1))];
       g.burst(p[0], p[1], 3, [150, 140, 125], 5, 0.9, 4);
       if (k >= 1) this.ruin(i);
-    });
+    }
   }
 
   // rubble over the grown footprint, hiding the roof the orthophoto shows on the ground (open for driving
@@ -183,10 +198,9 @@ export class Destruction {
   // no cell within REACH_SLACK of the tank is in game.reach (the flood fill of the city without rubble, which
   // keeps TANK_R + 0.3 from walls, so a tank along a wall is a cell or two outside it)
   offReach(t) {
-    const g = this.game, n = g.map.tank.n, c0 = Math.floor(t.x / GRID_RES), r0 = Math.floor(t.y / GRID_RES);
-    const k = Math.ceil(REACH_SLACK / GRID_RES);
-    for (let r = Math.max(0, r0 - k); r <= Math.min(n - 1, r0 + k); r++) {
-      for (let c = Math.max(0, c0 - k); c <= Math.min(n - 1, c0 + k); c++) if (g.reach[r * n + c]) return false;
+    const g = this.game, k = Math.ceil(REACH_SLACK / GRID_RES);
+    for (let r = -k; r <= k; r++) {
+      for (let c = -k; c <= k; c++) if (g.reachable(t.x + c * GRID_RES, t.y + r * GRID_RES)) return false;
     }
     return true;
   }

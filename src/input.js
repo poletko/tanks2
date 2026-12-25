@@ -2,12 +2,14 @@
 // Browsers (including Safari on iPad) present controllers in the W3C "standard gamepad" layout:
 // axes 0/1 left stick, 2/3 right stick; buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT,
 // 8 BACK, 9 START, 12-15 D-pad up/down/left/right.
+// V4.1: what each button does is set in the settings (pads.js); the numbers above are the defaults.
 // Actions: fire, special (bought weapons), cycle (next weapon), a, b, start, back, y, lb, rb, and up/down/left/right
 // from the stick or keys (for menus such as the math break). A controller also reports the D-pad on its own
 // (dup/ddown/dleft/dright), shoot (RT or RB, not A) and `stick` (the left stick alone): with a castle defence panel
 // open the tank drives and fires with those while the D-pad and A work the panel.
 
 import { touch } from './touch.js';
+import './pads.js';
 
 export const DEADZONE = 0.25;
 
@@ -17,7 +19,15 @@ export const KB_MAPS = {
          special: 'KeyF', cycle: 'KeyR' },
   kb2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', ccw: 'Comma', cw: 'Period',
          fire: 'ControlRight', leave: 'Delete', special: 'Slash', cycle: 'ShiftRight' },
+  all: { prev: 'KeyO', next: 'KeyP', map: 'KeyK' },   // V4.1: for everybody: another track or route
 };
+
+padKeys.setup({
+  store: 'tromostovje.v4.pad',
+  actions: [['fire', 'Strel', [7, 5, 0]], ['special', 'Orožje', [2, 6]], ['cycle', 'Naslednje orožje', [4]], ['a', 'Pridruži se, potrdi', [0]], ['b', 'Izstop, zapri', [1]],
+            ['lb', 'Prejšnja pot ali proga', [4]], ['rb', 'Naslednja pot ali proga', [5]], ['start', 'Začni, prekini', [9]], ['y', 'Drug način igre', [3]], ['map', 'Ljubljana / Želiv (pred igro)', [10]], ['back', 'Vprašanja in trgovina', [8]]],
+  play: ['fire', 'special', 'cycle'], beside: ['a', 'lb', 'rb', 'map'], dpad: ['D-križ vozi tank', true],
+});
 export const KB_DEFAULTS = JSON.parse(JSON.stringify(KB_MAPS));
 
 const KEY_NAMES = { Space: 'preslednica', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ControlRight: 'desni Ctrl',
@@ -80,24 +90,18 @@ export class Pad {
       const ax = i => g.axes[i] || 0;
       mx = ax(0); my = ax(1);
       this.stick = deadzone(mx, my);
-      const dx = b(15) - b(14), dy = b(13) - b(12);
-      if (b(12)) held.add('dup');
-      if (b(13)) held.add('ddown');
-      if (b(14)) held.add('dleft');
-      if (b(15)) held.add('dright');
-      if (b(7) || b(5)) held.add('shoot');
-      if (dx || dy) { mx = dx; my = dy; }
+      const set = padKeys.read(g), quiet = padKeys.quiet, dx = quiet ? 0 : b(15) - b(14), dy = quiet ? 0 : b(13) - b(12);
+      if (dy < 0) held.add('dup');
+      if (dy > 0) held.add('ddown');
+      if (dx < 0) held.add('dleft');
+      if (dx > 0) held.add('dright');
+      // fire, but not with the button that also confirms: that one works an open panel
+      if (!quiet && padKeys.buttons.fire.some(i => b(i) && !padKeys.buttons.a.includes(i))) held.add('shoot');
+      if (padKeys.dpad && (dx || dy)) { mx = dx; my = dy; }
       const rx = ax(2), ry = ax(3);
       if (Math.hypot(rx, ry) > 0.5) aim = Math.atan2(ry, rx);
-      if (b(7) || b(5) || b(0)) held.add('fire');
-      if (b(0)) held.add('a');
-      if (b(1)) held.add('b');
-      if (b(9)) held.add('start');
-      if (b(8)) held.add('back');
-      if (b(3)) held.add('y');
-      if (b(4)) { held.add('lb'); held.add('cycle'); }
-      if (b(2) || b(6)) held.add('special');
-      if (b(5)) held.add('rb');
+      for (const id of set) held.add(id);
+      if (set.has('fire') && !padKeys.buttons.a.length) held.add('a');   // no button to join and confirm with: fire does
     } else if (this.kind === 'touch') {   // touch.js; menus and questions are tapped directly, so no up/down/left/right
       const t = touch.take();
       if (t) {
@@ -122,6 +126,12 @@ export class Pad {
       if (on(k.special)) held.add('special');
       if (on(k.cycle)) held.add('cycle');
       if (on('Enter')) held.add('start');
+    }
+    if (this.kind === 'pad' && !padKeys.dpad) {   // not for driving, but still for answers and the shop
+      if (held.has('dup')) held.add('up');
+      if (held.has('ddown')) held.add('down');
+      if (held.has('dleft')) held.add('left');
+      if (held.has('dright')) held.add('right');
     }
     if (my < -0.5) held.add('up');
     if (my > 0.5) held.add('down');

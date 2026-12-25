@@ -1,6 +1,7 @@
 // Race mode: ten loops through the city from data/tracks.json (tools/build_tracks.py), painted on the ground
 // all the way round (amber in the corners, on the roof where the track runs under a building), raced over LAPS laps. A lap counts once every checkpoint (one each 50 m, the first on the
 // start line) has been driven past in order, so cutting through other streets doesn't pay.
+import { REGION } from './region.js';
 import * as THREE from '../vendor/three.module.js';
 import { Z } from './world.js';
 import { fetchRetry } from './load.js';
@@ -15,9 +16,11 @@ const RESPAWN_GAP = 8;    // metres behind the next tank a lost one comes back
 // every track: the automatic ones from data/tracks.json with the track editor's changes from
 // data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
 export async function loadTracks(map) {
-  const none = () => ({ tracks: [] });
-  const data = await fetchRetry('data/tracks.json').then(r => (r.ok ? r.json() : none()), none);
-  const custom = await fetchRetry('data/custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+  const none = () => ({ tracks: [] }), load = url => fetchRetry(url).then(r => (r.ok ? r.json() : none()), none);
+  // ten for each size of map; in Ljubljana then Poletko's ten, which are on every map there
+  const data = map.city ? await load(`${REGION.data}city/tracks_${map.km}.json`) : { tracks: [] };
+  if (REGION.small) { const his = await load('data/tracks.json'); his.tracks = [...data.tracks, ...his.tracks]; Object.assign(data, his); }
+  const custom = map?.city ? { tracks: {} } : await fetchRetry('data/custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
   const edits = custom.tracks || {};
   return data.tracks.map(t => {
     const pts = t.pts, n = pts.length;
@@ -224,8 +227,7 @@ export class Race {
   }
 
   // grid spot k behind the start line, two abreast where the street is wide enough: [x, y, angle]
-  gridSpot(k, clearOf) {
-    const t = this.track;
+  gridSpot(k, clearOf, t = this.track) {
     const row = Math.floor(k / 2), side = k % 2 ? -1 : 1;
     const i = (t.n - 2 - Math.round(row * GRID_GAP / t.step)) % t.n;
     const j = (i + t.n) % t.n;

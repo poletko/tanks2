@@ -1,6 +1,8 @@
 // Coins and bought items per player name, kept in the browser (localStorage) so they last between visits.
 // Earned in the math break every 8 minutes (quiz.js), spent in its shop, used with the special button (weapons.js).
 
+import { baseName } from './names.js';
+
 const KEY = 'tromostovje.bank';
 export const COINS_PER_ANSWER = 3;
 export const MISTAKES_PER_COIN = 3;   // every third wrong try costs a coin
@@ -48,6 +50,7 @@ export class Bank {
   }
 
   person(name) {
+    name = baseName(name);
     const p = this.data.people[name] || (this.data.people[name] = { coins: 0, mistakes: 0, items: {} });
     p.items = p.items || {};
     return p;
@@ -103,7 +106,7 @@ export class Bank {
   // the name a controller or keyboard half played as last time
   padName(padId) { return this.data.pads[padId]; }
   setPadName(padId, name) {
-    this.data.pads[padId] = name;
+    this.data.pads[padId] = baseName(name);
     this.save();
   }
 }

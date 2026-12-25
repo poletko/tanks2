@@ -1,4 +1,4 @@
-// Background music, as in Tank Arena V3 and V4 (its tools/web_music.js, unchanged but for the folder): the player's own songs from
+// Background music, as in Tank Arena V3 and V4 (its tools/web_music.js; V4: a first press is never lost, a stuck or paused song starts again, the next one is fetched ahead): the player's own songs from
 // Tank Arena's music folder on the same server, or three original tunes in tunes/ when there are none. Names starting with
 // lobby, battle or race play there; all others play everywhere. Uses window.tankAudio (audio.js). ?music=off leaves it out.
 import './audio.js';
@@ -84,10 +84,10 @@ import './audio.js';
     function touched() {
         connect();
         if (loaded) go();
-        else if (!started && playing) {
+        else if (!started) {            // V4: also before there is a song: Safari then lets it play when it comes
             player.src = SILENCE;
             const p = player.play();
-            if (p) p.then(() => { started = true; }, () => {});
+            if (p) p.then(() => { started = true; go(); }, () => {});
         }
     }
     for (const name of ['pointerup', 'touchend', 'click', 'keydown'])
@@ -100,15 +100,29 @@ import './audio.js';
             touched();
         }, true);
 
+    let ahead = null;                   // {url, blob}: the next song, fetched while this one plays, so there is no gap
+    async function get(url) {
+        const answer = await fetch(url, {priority: 'high'});    // before the city's photos, where the browser knows this
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.blob();
+    }
+    function prepare() {
+        const now = playing;
+        if (!now || !now.own || ahead || now.list.length < 2 || !(player.duration - player.currentTime < 30)) return;
+        const file = now.list[now.index % now.list.length];
+        if (file.bad > 1) return;
+        const mine = ahead = {url: file.url, blob: get(file.url)};
+        mine.blob.catch(() => { if (ahead === mine) ahead = null; });
+    }
+
     async function next() {             // load and play the next usable file of what is playing
         const mine = ++ticket, now = playing;
         for (let i = 0; i < 2 * now.list.length; i++) {     // every file gets a second chance
             const file = now.list[now.index++ % now.list.length];
             if (file.bad > 1) continue;
             try {
-                const answer = await fetch(file.url);
-                if (!answer.ok) throw new Error(answer.status);
-                const blob = await answer.blob();
+                const blob = ahead && ahead.url === file.url ? await ahead.blob : await get(file.url);
+                ahead = null;
                 if (mine !== ticket) return;
                 const old = loaded;
                 loaded = URL.createObjectURL(blob);
@@ -178,12 +192,27 @@ import './audio.js';
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);
     document.addEventListener('freeze', leave);
-    let drawn = performance.now();
+    let seen = -1, stuck = 0, drawn = performance.now();
     const beat = now => { drawn = performance.now(); back(); requestAnimationFrame(beat); };
     requestAnimationFrame(beat);
     setInterval(() => {
-        if (performance.now() - drawn > 3000) leave();          // the page is no longer drawn, whatever the reason
-        else if (player.paused && loaded && !away && retries > 0) { retries--; go(); }      // a start can get lost: a few more tries
+        if (performance.now() - drawn > 3000) return leave();   // the page is no longer drawn, whatever the reason
+        if (away || yielded || !loaded || !playing) return;
+        const ctx = window.tankAudio();
+        if (player.paused) { if (started || retries > 0) { retries--; go(); } }     // a start can get lost, a call or headphones pause it
+        else if (ctx.state === 'running' && player.src === loaded && !player.ended) {
+            // running, yet standing still: load the same song again and go on from there
+            stuck = player.currentTime === seen ? stuck + 1 : 0;
+            seen = player.currentTime;
+            if (stuck >= 3) {
+                const at = seen;
+                stuck = 0;
+                player.load();
+                player.currentTime = at;
+                go();
+            }
+        }
+        prepare();
     }, 2000);
 
     // a copy of the game opened later in another tab or window takes the music over
@@ -191,14 +220,17 @@ import './audio.js';
         const others = new BroadcastChannel('tank-arena-music');
         others.onmessage = () => { if (!yielded) { yielded = true; stop(); trouble = 'playing in another tab'; } };
         others.postMessage('mine');
-        for (const name of ['pointerdown', 'keydown'])      // until somebody plays here again
-            window.addEventListener(name, () => {
-                if (!yielded) return;
-                yielded = false;
-                trouble = '';
-                others.postMessage('mine');
-                update();
-            }, true);
+        const mine = () => {
+            if (!yielded || document.hidden) return;
+            yielded = false;
+            trouble = '';
+            others.postMessage('mine');
+            update();
+        };
+        for (const name of ['pointerdown', 'keydown']) window.addEventListener(name, mine, true);   // until somebody plays here again
+        // V4: or this tab comes to the front, as a controller presses no key
+        window.addEventListener('focus', mine);
+        document.addEventListener('visibilitychange', mine);
     }
 
     window.tankMusic = (name, lvl) => { wanted = name; level = lvl; update(); };
@@ -207,6 +239,7 @@ import './audio.js';
         volume = v;
         if (!was !== !v) update(); else fade(level, 0.1);
     };
+    window.tankMusicWaiting = () => !!loaded && !started && player.paused && !away;     // for a touch or key press (main.js)
     window.tankMusicInfo = () => (playing ? playing.title + (player.paused ? ' (waiting)' : '') : 'off')
         + (playing && playing.own ? '' : ` [${count} songs${trouble ? ', ' + trouble : ''}]`);
 })();
