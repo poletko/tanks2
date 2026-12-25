@@ -20,6 +20,7 @@ const JOIN_BIG = 'Pritisni <b>A</b> na kontrolerju, <b>preslednico</b> (WASD) al
 const laps = n => `${n} ${n % 100 === 1 ? 'krog' : n % 100 === 2 ? 'kroga' : n % 100 === 3 || n % 100 === 4 ? 'krogi' : 'krogov'}`;
 const JOIN_SMALL = 'Pridruži se: A na kontrolerju · preslednica · desni Ctrl';
 const CHANGE = 'X, F ali /: zamenjaj igralca · B, X na tipkovnici ali Delete: izstopi';
+const CHANGE_CASTLE = CHANGE.replace('X, F ali /', 'R3, C ali End');   // X lays mines there
 
 class Hud {
   constructor() {
@@ -199,7 +200,7 @@ class Hud {
         const card = s => this.quiz.card(s, true, game.bank, q => game.livePad(q), blink);
         const how = p.desk.mixing ? (kb ? '<b>1–6</b>: manj ali več barve (drži) · <b>Enter</b>: prebarvaj · Esc: nazaj' : '<b>D-križ</b>: gor / dol barva, levo / desno manj ali več (drži) · <b>A</b>: prebarvaj · <b>B</b>: nazaj')
           : p.desk.quiz ? (kb ? 'številke in Enter: odgovor · Esc: nazaj' : '<b>D-križ</b>, <b>A</b>: odgovor · <b>B</b>: nazaj')
-          : kb ? '<b>1–7</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>8</b>, Enter: vprašanje · Esc: zapri'
+          : kb ? '<b>1–9</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>0</b>, Enter: vprašanje · Esc: zapri'
             : '<b>D-križ</b>: gor / dol del, levo / desno izbira · <b>A</b>: kupi ali namesti · <b>B</b>: zapri';
         return `<div class="desk d${k}">${p.desk.html(card, k, kb)}<div class="deskhint">${how}</div></div>`;
       }
@@ -220,7 +221,7 @@ class Hud {
     const lives = town ? ` · Mesto ${'❤️'.repeat(c.lives)}${'🖤'.repeat(LIVES - c.lives)}` : '';
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>${name}</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka<br>${CHANGE}` + (free ? ` · ${JOIN_SMALL}` : '') +
+        ? `<b>${name}</b> · <b>Start</b> ali <b>Enter</b>: začni · Y ali Tab: bitka<br>${CHANGE_CASTLE}` + (free ? ` · ${JOIN_SMALL}` : '') +
           '<br>Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.'
         : `<div class="title">${name}</div>${town ? 'Branite piransko obzidje. Če pade, pošasti stečejo na Tartinijev trg!' : 'Branite Ljubljanski grad pred valovi pošasti.'}<div class="hint">${JOIN_BIG}</div>` +
           '<div class="hint">Y ali Tab: bitka</div>' };

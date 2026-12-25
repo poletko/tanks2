@@ -1,9 +1,10 @@
 // What the mechanic sells (workshop.js) and what it does to a tank. A fit says which part is on in each slot
-// ({ under, engine, gear, gun, aerial, paint, camo }, and `mix`, the colour mixed: [r, g, b]); the bank keeps every person's fit and what they own (bank.js).
+// ({ under, engine, gear, gun, extra, repair, aerial, paint, camo }, and `mix`, the colour mixed: [r, g, b]); the bank keeps every person's fit and what they own (bank.js).
 // Every part that helps also costs something: the user wants tanks that differ, not ones that are simply better.
 
-// factors a part multiplies; slide: seconds the way a tank moves lags behind the way it points
-const STANDARD_STATS = { speed: 1, turn: 1, accel: 1, slide: 0, cool: 1, refill: 1, shell: 1, range: 1 };
+// factors a part multiplies, and what is 0 without the part that sets it: slide, the seconds the way a tank moves lags behind
+// the way it points, and the devices that work by themselves (gadgets.js)
+const STANDARD_STATS = { speed: 1, turn: 1, accel: 1, slide: 0, cool: 1, refill: 1, shell: 1, range: 1, aim: 0, zap: 0, mend: 0 };
 
 // camouflage: name and what draws it (the shader in rig.js), in shades of the tank's own colour, so tanks still tell apart
 const CAMO = { gozd: ['gozdni', 1], digital: ['digitalni', 2], tiger: ['tigrasti', 3], lomljen: ['lomljeni', 4], leopard: ['leopardji', 5] };
@@ -25,6 +26,13 @@ export const SLOTS = [
     std('navaden'),
     { id: 'quick', name: 'hitrostrelni top', price: 30, good: 'hitro strelja in se polni', bad: 'počasne granate, krajši domet',
       stats: { cool: 0.6, refill: 1.1 / 1.5, shell: 0.8, range: 0.7 } }] },
+  { key: 'extra', name: 'Na kupoli', parts: [   // one or the other: the user's wish
+    std('nič'),
+    { id: 'aim', name: 'samodejno merjenje', price: 35, good: 'cev sama meri v najbližjega', bad: 'počasneje strelja', stats: { aim: 1, cool: 1.4 } },
+    { id: 'tesla', name: 'tesla stolp', price: 35, good: 'vsake 4 s strela v bližnjega', bad: 'težek: počasnejši tank', stats: { zap: 1, speed: 0.94, accel: 0.7 } }] },
+  { key: 'repair', name: 'Popravilo', parts: [
+    std('brez'),
+    { id: 'auto', name: 'samopopravilo', price: 30, good: 'po 10 s brez zadetka +1 življenje', bad: 'granate se počasneje polnijo', stats: { mend: 1, refill: 1.4 } }] },
   { key: 'aerial', name: 'Antena', parts: [
     std('brez'),
     { id: 'avatar', name: 'antena z avatarjem', price: 10, good: 'hitro se najdeš', bad: 'tudi drugi najdejo tebe', stats: {} }] },
@@ -58,7 +66,7 @@ export const alike = (a, b) => Math.sqrt(2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[
 export function statsOf(fit) {
   const out = { ...STANDARD_STATS };
   for (const s of SLOTS) {
-    for (const [k, v] of Object.entries(partOf(s.key, fit[s.key])?.stats || {})) out[k] = k === 'slide' ? v : out[k] * v;
+    for (const [k, v] of Object.entries(partOf(s.key, fit[s.key])?.stats || {})) out[k] = STANDARD_STATS[k] ? out[k] * v : v;
   }
   return out;
 }

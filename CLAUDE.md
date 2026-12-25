@@ -63,6 +63,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `Game.update` and `fire` apply (`t.stats`). `Game.dress(p)` puts a player's saved fit and colour on (bots: standard); `p.own` is their own colour,
   `p.color` what they wear. Driving eases in: `t.go` is the share of full speed (`PICK_UP`, `BRAKE`), `t.way` where it moves (wheels slide).
   Tanks are drawn `DRAW_SCALE`, larger than what collides and is hit (`TANK_R`): the user's wish.
+- `src/gadgets.js`: parts that work by themselves (`autoAim` or `autoZap`, one slot; `autoMend`), called per tank from `Game.update`.
 - `src/garage.js`: the workshop in the Franciscan church (`Garage`, `game.garage`, `MAP.garage`; `ok` false on Piran): open in battle mode, its lobby too (`setOpen`,
   through `Game.refreshArea`), roof off while someone is near (`fold`), bays, `t.housed` (inside: no firing, no harm), `t.grace` after it. The church can't fall.
   `src/workshop.js`: a player's menu there (`Workshop`, stands in for `p.desk`) and the turning tank in it (`Preview`, drawn on the
@@ -135,7 +136,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus. A controller without the standard
   layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`);
   `LAYOUTS` says which button is which on ones that number them differently (the user's Shanwan, USB 2563:0526).
-- Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, `Game.rename`) only in a lobby (`Game.inLobby`:
+- Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, in castle defence only `rename`: the user's wish; `Game.rename`) only in a lobby (`Game.inLobby`:
   race lobby/done, co-op and castle defence between games, battle until `startBattle`: `game.battle` 'lobby' or 'play', nobody fires or picks up
   boxes before; Start stops it again; demo bots start it at once; coming to it and starting it puts everyone at `MAP.spawn`, `Game.toCentre`). The user asked for joining before the start only. In a
   lobby LB/RB pick the track and `Weapons.control` does nothing.

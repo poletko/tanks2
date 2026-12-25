@@ -37,6 +37,11 @@ Numbers are starting values, to be tuned in a simulation. Factors multiply when 
 | | long gears | 25 | top speed x1.06 | acceleration x0.45 |
 | Gun | standard | - | | |
 | | quick-firing | 30 | time between shots x0.6, a shell back every 1.1 s, not 1.5 | shell speed x0.8, range x0.7 |
+| On the turret | nothing | - | | |
+| | automatic aim | 35 | turret follows the nearest enemy in sight within 45 m | time between shots x1.4 |
+| | tesla tower | 35 | 1 damage to the nearest within 16 m every 4 s | top speed x0.94, acceleration x0.7 |
+| Repair | none | - | | |
+| | automatic | 30 | 1 point back after 10 s unhurt | shells come back x1.4 slower |
 | Aerial | none | - | | |
 | | aerial | 10 | avatar floats over the tank | the others find you more easily too (hardly a drawback, so it is cheap) |
 | Paint | own colour | - | | |

@@ -175,11 +175,11 @@ async def mechanic(args, base, cdp_port):
       Object.assign(p.tank, { x: dx, y: dy - 10, invuln: 0 }); g.cam.x = dx; g.cam.y = dy; step(0.1); out.cutBefore = G.cut; to(dx, G.bays[0][1]); to(...G.bays[0]);
       out.cut = G.cut; out.menu = p.desk?.constructor.name; g.hitTank(p.tank, null, 1); out.hp = [p.tank.hp, p.tank.maxHp];
       g.bank.person(p.name).coins = 200; press('dright'); press('a'); out.under = p.tank.player.fit.under; out.coins = g.bank.coins(p.name);
-      for (let i = 0; i < 4; i++) { press('ddown'); press('dright'); press('a'); } g.bank.person(p.name).fit.mix = [255, 125, 30]; press('ddown'); press('dright'); press('a'); press('dright'); press('ddown'); press('dright'); press('a'); press('ddown'); press('dright'); press('a'); out.fit = p.fit; out.color = p.color; return out; })()""")
+      for (let i = 0; i < 6; i++) { press('ddown'); press('dright'); press('a'); } g.bank.person(p.name).fit.mix = [255, 125, 30]; press('ddown'); press('dright'); press('a'); press('dright'); press('ddown'); press('dright'); press('a'); press('ddown'); press('dright'); press('a'); out.fit = p.fit; out.color = p.color; return out; })()""")
     print('mechanic:', r)
     assert r['lobby'] > 0 and r['open'] > 0 and r['shells'] < 0 and r['cutBefore'] == 0 and r['cut'] == 1, r
     assert r['menu'] == 'Workshop' and r['hp'][0] == r['hp'][1] and r['under'] == 'wheels' and r['coins'] == 180, r
-    assert r['fit'] == {'under': 'wheels', 'engine': 'strong', 'gear': 'long', 'gun': 'quick', 'aerial': 'avatar', 'paint': 'mix', 'camo': 'gozd', 'mix': [255, 140, 30]} and r['color'] == [255, 140, 30], r
+    assert r['fit'] == {'under': 'wheels', 'engine': 'strong', 'gear': 'long', 'gun': 'quick', 'extra': 'aim', 'repair': 'auto', 'aerial': 'avatar', 'paint': 'mix', 'camo': 'gozd', 'mix': [255, 140, 30]} and r['color'] == [255, 140, 30], r
     await asyncio.sleep(1)
     view = await page.eval("(() => { const b = document.querySelector('#desks .gview')?.getBoundingClientRect(); return b && [b.width, b.height]; })()")
     assert view and view[0] > 50 and view[1] > 50, view

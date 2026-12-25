@@ -36,8 +36,8 @@ on GitHub Pages. "Share → Add to Home Screen" runs it full screen. Sound start
 
 Up to 5 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple) and
 Filip (blue). Any mix of controllers and the two keyboard halves. A controller or keyboard half joins as the name it
-played as last time. Players join, leave and change before a game starts only, in every mode: X (F, /) switches to the
-next free name. Before a battle starts tanks can drive around, but not fire.
+played as last time. Players join, leave and change before a game starts only, in every mode: X (F, /; in castle
+defence only R3, C, End) switches to the next free name. Before a battle starts tanks can drive around, but not fire.
 
 A Shanwan controller in its Android mode numbers its buttons its own way; the game knows it (`LAYOUTS` in `src/input.js`).
 
@@ -180,6 +180,9 @@ owned are swapped for free. Nobody can fire or be hit inside.
 | strong engine | 25 | picks up 2.2 times as fast | turning -12 % |
 | long gears | 25 | speed +6 % | picks up half as fast |
 | quick-firing gun | 30 | 40 % less between shots, a shell back every 1.1 s | shells 20 % slower, range -30 % |
+| automatic aim | 35 | the turret turns to the nearest enemy in sight within 45 m, ahead of a moving one; the player fires, and turning it by hand comes first | 40 % longer between shots |
+| tesla tower (instead of automatic aim) | 35 | every 4 s lightning for 1 damage at the nearest enemy in sight within 16 m | speed -6 %, picks up 30 % slower |
+| automatic repair | 30 | a point back after every 10 s unhurt | a shell back every 2.1 s |
 | aerial | 10 | the player's animal floats over the tank | others find it too |
 | colour mixer | 10 | any colour from red, green and blue, as often as you like; not one too like another player's | |
 | 5 camouflage patterns | 10 each | woodland, digital, tiger, splinter, leopard, in shades of the tank's colour | |

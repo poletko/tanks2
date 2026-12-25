@@ -1,6 +1,7 @@
 // The 3D tank, facing +x: hull with running treads, and a turret whose barrel kicks back when it fires. In units of
 // Tank Arena's 10 px, as the sprites were (the hull 4 x 4, the barrel reaching 2.9), scaled by the game. Parts from the
-// mechanic (parts.js) change it: wheels, wide tracks, a big engine, a wing for the long gears, twin barrels, an aerial.
+// mechanic (parts.js) change it: wheels, wide tracks, a big engine, a wing for the long gears, twin barrels, a
+// sight that aims by itself or a tesla coil, a repair kit, an aerial.
 import * as THREE from '../vendor/three.module.js';
 import { STANDARD, camoOf } from './parts.js';
 import { Rig, part, pivot, BALL, BOX, DRUM } from './rig.js';
@@ -71,6 +72,13 @@ export class TankModel extends Rig {
     }
     part(hull, BOX, dark, [1.42, 0, 1.08], [0.1, 1.7, 0.14]);   // splash board on the nose
 
+    if (fit.repair === 'auto') {   // a first-aid box with a green cross on the fender
+      const white = this.look(burnt ? '#2a2826' : '#f2f2ee'), green = this.look(burnt ? '#222222' : '#1fae4a');
+      part(hull, BOX, white, [-1.15, 1.62, 1.32], [0.78, 0.74, 0.36]);
+      part(hull, BOX, green, [-1.15, 1.62, 1.52], [0.54, 0.17, 0.05]);
+      part(hull, BOX, green, [-1.15, 1.62, 1.52], [0.17, 0.54, 0.05]);
+    }
+
     const top = this.turret = pivot(hull, 0, 0, 0);
     part(top, DRUM, black, [0, 0, 1.22], [0.98, 0.98, 0.08]);
     part(top, TURRET, main, [0, 0, 1.47]);
@@ -79,7 +87,20 @@ export class TankModel extends Rig {
     part(top, BOX, dark, [0.95, 0, 1.46], [0.4, 0.8, 0.36]);    // mantlet
     part(top, DRUM, dark, [-0.25, 0.32, 1.85], [0.34, 0.34, 0.1]);   // hatch
     part(top, DRUM, main, [-0.25, 0.32, 1.9], [0.25, 0.25, 0.08]);
-    part(top, BOX, steel, [0.3, -0.4, 1.86], [0.22, 0.2, 0.14]);     // sight
+    if (fit.extra === 'aim') {   // a big sight with a red eye, on a ring
+      const eye = this.look(burnt ? '#222222' : '#ff2a1c', { gloss: 0.7 });
+      part(top, DRUM, black, [0.3, -0.42, 1.86], [0.36, 0.36, 0.1]);
+      part(top, BOX, steel, [0.3, -0.42, 2.08], [0.62, 0.46, 0.36]);
+      part(top, BALL, eye, [0.62, -0.42, 2.08], [0.16, 0.18, 0.16]);
+      part(top, BOX, eye, [0.24, -0.42, 2.27], [0.3, 0.12, 0.03]);   // seen from above
+    } else part(top, BOX, steel, [0.3, -0.4, 1.86], [0.22, 0.2, 0.14]);     // sight
+    if (fit.extra === 'tesla') {   // a coil with a glowing ball
+      const copper = this.look(burnt ? '#1d1b1a' : '#c8743a', { gloss: 0.6 }), spark = this.look(burnt ? '#222222' : '#9fe0ff', { gloss: 0.7 });
+      part(top, DRUM, black, [-1.08, 0.22, 1.7], [0.42, 0.42, 0.16]);
+      for (const k of [0, 1, 2]) part(top, DRUM, copper, [-1.08, 0.22, 1.92 + k * 0.24], [0.34 - k * 0.05, 0.34 - k * 0.05, 0.13]);
+      part(top, DRUM, steel, [-1.08, 0.22, 2.1], [0.13, 0.13, 0.7]);
+      part(top, BALL, spark, [-1.08, 0.22, 2.66], [0.3, 0.3, 0.3]);
+    }
     if (fit.aerial === 'avatar') {   // a mast with a dish; the avatar over it is a sprite of the game's (Tank)
       part(top, DRUM, steel, [-0.8, -0.45, 2.3], [0.06, 0.06, 1.3]);
       part(top, DRUM, light, [-0.8, -0.45, 2.98], [0.42, 0.42, 0.07]);
@@ -99,7 +120,7 @@ export class TankModel extends Rig {
       part(gun, TUBE, main, [1.3, 0, 0], [0.5, 0.21, 0.21]);
       part(gun, TUBE, black, [2.65, 0, 0], [0.45, 0.25, 0.25]);
     }
-    this.bake(`tank:${burnt}:${fit.under},${fit.engine},${fit.gear},${fit.gun},${fit.aerial}`);
+    this.bake(`tank:${burnt}:${fit.under},${fit.engine},${fit.gear},${fit.gun},${fit.extra},${fit.repair},${fit.aerial}`);
     this.coat(color, fit);
   }
 

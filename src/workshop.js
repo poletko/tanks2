@@ -1,6 +1,6 @@
 // One player's menu at the mechanic's (garage.js), at their edge of the screen like the shop (it takes the place of
 // `p.desk`, Game.updateDesks and deskKey). Up / down pick what to change, left / right leaf through its parts, A buys or
-// fits; on a keyboard 1-7 do both and Enter buys. The part looked at is already on the tank in the picture (`Preview`).
+// fits; on a keyboard 1-9 do both (0: the question) and Enter buys. The part looked at is already on the tank in the picture (`Preview`).
 // The last line asks a question for coins, as the shop does. The colour mixer (`mixing`) has a slider each for red, green and
 // blue: up / down and left / right (held: on and on), or 1-6 on a keyboard.
 import * as THREE from '../vendor/three.module.js';
@@ -150,9 +150,10 @@ export class Workshop {
     else if (this.mixing) {
       if (k >= 1 && k <= 6) this.slide((k - 1) >> 1, k % 2 ? -1 : 1);
     }
-    else if (k >= 1 && k <= ROWS) {
-      if (this.row === k - 1) this.leaf(1);
-      else this.move(k - 1 - this.row);
+    else if (k <= SLOTS.length) {
+      const row = k ? k - 1 : SLOTS.length;   // 0: the last line, the question
+      if (this.row === row) this.leaf(1);
+      else this.move(row - this.row);
     }
   }
 
@@ -173,7 +174,7 @@ export class Workshop {
       const id = i === this.row ? this.fit[s.key] : on[s.key], part = partOf(s.key, id), sel = i === this.row;
       const dot = s.key === 'paint' && id === 'mix' ? `<em style="background:rgb(${i === this.row ? this.fit.mix : on.mix})"></em>` : '';
       return `<div class="grow${sel ? ' sel' : ''}"><span>${keyboard ? `${i + 1} ` : ''}${s.name}</span><b>${sel ? '◀ ' : ''}${dot}${part.name}${sel ? ' ▶' : ''}</b></div>`;
-    }).join('') + `<div class="grow${this.slot ? '' : ' sel'}"><span>${keyboard ? `${ROWS} ` : ''}Vprašanje</span><b>+${COINS_PER_ANSWER} 🪙</b></div>`;
+    }).join('') + `<div class="grow${this.slot ? '' : ' sel'}"><span>${keyboard ? '0 ' : ''}Vprašanje</span><b>+${COINS_PER_ANSWER} 🪙</b></div>`;
     let about = '<div class="gabout">Reši vprašanje za več cekinov.</div>';
     if (this.slot) {
       const id = this.fit[this.slot.key], part = partOf(this.slot.key, id), owned = bank.owns(name, this.slot.key, id);
@@ -220,7 +221,7 @@ export class Preview {
     if (!windows.length) return;
     r.setScissorTest(true);
     for (const [p, box] of windows) {
-      const { fit } = p.desk, color = mixOf(fit) || p.own, key = [fit.under, fit.engine, fit.gear, fit.gun, fit.aerial].join();
+      const { fit } = p.desk, color = mixOf(fit) || p.own, key = [fit.under, fit.engine, fit.gear, fit.gun, fit.extra, fit.repair, fit.aerial].join();
       if (!this.models.has(key)) {
         if (this.models.size > 12) {
           for (const m of this.models.values()) m.remove();

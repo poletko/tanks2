@@ -29,6 +29,7 @@ import { Garage } from './garage.js';
 import { Preview, Workshop } from './workshop.js';
 import { STANDARD, alike, mixOf, statsOf } from './parts.js';
 import { avatarTexture } from './avatars.js';
+import { autoAim, autoZap, autoMend } from './gadgets.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const DRAW_SCALE = TANK_SCALE * 1.12;   // drawn this much larger than what bumps into walls and is hit (TANK_R): the user's wish
@@ -447,7 +448,7 @@ export class Game {
     return -1;
   }
 
-  // in a lobby (inLobby) X or R3 (F or C, / or End) switches to the next free name (and colour)
+  // in a lobby (inLobby) X or R3 (F or C, / or End; at the castle only R3, C, End) switches to the next free name (and colour)
   rename(p) {
     const slot = this.freeSlot(p.padId, p.slot);
     if (slot < 0) return;
@@ -612,7 +613,7 @@ export class Game {
       if (digit || e.code === 'Backspace' || e.code === 'Tab') e.preventDefault();
       return;
     }
-    if (this.shopOpen() && this.deskKey(e)) return;
+    if ((this.shopOpen() || this.players.some(p => p.desk instanceof Workshop)) && this.deskKey(e)) return;   // the mechanic works in the lobby too
     if (e.code === 'Tab') {
       e.preventDefault();
       this.nextMode();   // not while a race or co-op game is on
@@ -1060,7 +1061,8 @@ export class Game {
       if (!this.inLobby()) continue;
       if (!p && pad.pressed.has('a')) this.join(pad.id);
       else if (p && pad.pressed.has('b')) this.leave(p);
-      else if (p && (pad.pressed.has('rename') || pad.pressed.has('special'))) this.rename(p);   // X is idle here
+      // X is idle here, but at the castle it lays mines until the very end: there only R3, C and End (the user's wish)
+      else if (p && (pad.pressed.has('rename') || (pad.pressed.has('special') && this.mode !== 'castle'))) this.rename(p);
     }
   }
 
@@ -1244,6 +1246,9 @@ export class Game {
       }
       if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
       else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
+      if (stats.aim && !held && !housed) autoAim(this, t, dt, pad.aim != null || !!pad.turretRot, BULLET_SPEED * stats.shell + this.carry(t, t.turret));
+      if (stats.zap && !held && !housed && !t.sinking && t.alive && this.running()) autoZap(this, t, dt);
+      if (stats.mend && t.alive && !t.sinking) autoMend(this, t, dt);
       if (!held && !housed && this.battleOn() && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
         if (t.ammo > 0) this.fire(t, boost);
         else if (!t.clicked) sound.wall();   // empty

@@ -50,13 +50,13 @@ const HELP = {
   castleOnly: 'samo v načinu Grad',
   sections: [
     ['Hiter začetek', [
-      ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev. Igralci se pridružijo, izstopijo in zamenjajo (X, F ali /) samo pred začetkom, ne med igro.'],
+      ['1. Pridruži se', 'A na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev. Igralci se pridružijo, izstopijo in zamenjajo (X, F ali /; na gradu R3, C ali End) samo pred začetkom, ne med igro.'],
       ['2. Izberi način', 'Y na kontrolerju, Tab ali klik na ime načina levo zgoraj.'],
       ['3. Začni', 'Start ali Enter začne igro in jo ustavi. Pred začetkom bitke se lahko vozite, streljati pa še ne.'],
     ]],
     ['Načini igre', [
       ['⚔️ Bitka', 'Vsak proti vsakemu. Tank uničijo 3 zadetki; po 3 sekundah se vrne. Uničen nasprotnik prinese točko.'],
-      ['🔧 Mehanik', 'V bitki v Ljubljani, tudi pred začetkom, zapelji s Prešernovega trga v cerkev (pred vrati je na tleh narisan ključ) in ustavi na dvigalu: ob robu zaslona se odpre tvoj meni. Za cekine kupiš kolesa, široke gosenice, močnejši motor, dolge prestave, hitrostrelni top, anteno z avatarjem, mešalec barv (rdeča, zelena, modra: zmešaj katerokoli barvo) ali kamuflažni vzorec. Vsak del ima prednost in slabost, ostane tvoj za vedno in deluje v vseh načinih; dele, ki jih imaš, menjaš brezplačno. V cerkvi te nihče ne more zadeti. D-križ gor / dol: kaj, levo / desno: kateri del, A: kupi. Na tipkovnici 1–7 (še enkrat: naslednji del) in Enter. Zadnja vrstica je vprašanje za 3 cekine.'],
+      ['🔧 Mehanik', 'V bitki v Ljubljani, tudi pred začetkom, zapelji s Prešernovega trga v cerkev (pred vrati je na tleh narisan ključ) in ustavi na dvigalu: ob robu zaslona se odpre tvoj meni. Za cekine kupiš kolesa, široke gosenice, močnejši motor, dolge prestave, hitrostrelni top, samodejno merjenje ali tesla stolp (oboje hkrati ne gre), samopopravilo, anteno z avatarjem, mešalec barv (rdeča, zelena, modra: zmešaj katerokoli barvo) ali kamuflažni vzorec. Vsak del ima prednost in slabost, ostane tvoj za vedno in deluje v vseh načinih; dele, ki jih imaš, menjaš brezplačno. V cerkvi te nihče ne more zadeti. D-križ gor / dol: kaj, levo / desno: kateri del, A: kupi. Na tipkovnici 1–9 (še enkrat: naslednji del) in Enter. Zadnja vrstica (0) je vprašanje za 3 cekine.'],
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo. Kdor zgreši vrata, se mora vrniti skoznje: kdor se od njih odpelje več kot 30 m naprej, eksplodira in začne pred njimi. Na nekaterih progah so turbo polja (⚡), skakalnice in goreči obroči: zapelji naravnost čez turbo in skoči skozi sredino. Več turbo polj zapored se sešteva: 1,5×, 2×, 3×, 4× in 5× hitrosti, če naslednje ujameš, preden prejšnje poneha. Najbližji sredini dobi 3 dodatke, tisti vmes po enega, najslabši ali kdor zgreši pa zagori in dobi popravilo (X, F ali /).'],
       ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Po poti so raztresene škatle ? z dodatki, cekini, raketami in minami. Kdor izpade, čaka do konca igre.'],
       ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top in stolpe pa postaviš kar na obzidje. V trgovini (Back) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica, pa stolpi, ki sami ves čas branijo grad: tesla, ognjeni, minometni in ledeni. Ostanejo od vala do vala, dokler se ne porabijo, pošasti pa top in stolpe napadajo in jih lahko porušijo. Napadeni del obzidja zažari rdeče, pošast za obzidjem pa se vidi kot rdeč obris. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
@@ -68,7 +68,7 @@ const HELP = {
       ['Desna palica', 'obračanje cevi'],
       ['RT, RB ali A', 'strel'],
       ['X ali LT', 'kupljeno orožje'],
-      ['X ali R3 (pritisk desne palice)', 'v čakalnici: zamenjaj igralca (ime in barvo)'],
+      ['X ali R3 (pritisk desne palice)', 'v čakalnici: zamenjaj igralca (ime in barvo); na gradu samo R3'],
       ['LB', 'naslednje orožje'],
       ['LB / RB', 'v čakalnici: druga proga ali pot'],
       ['Y', 'drug način igre'],
@@ -83,7 +83,7 @@ const HELP = {
       ['Orožje', 'levi F · desni /'],
       ['Naslednje orožje', 'levi R · desni desni Shift'],
       ['Izstop', 'levi X · desni Delete'],
-      ['Zamenjaj igralca (v čakalnici)', 'levi F ali C · desni / ali End'],
+      ['Zamenjaj igralca (v čakalnici)', 'levi F ali C · desni / ali End (na gradu samo C in End)'],
       ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · trgovina med bitko in v Gradu: M levi, L desni igralec · N sneg · H navodila'],
     ]],
     ['Pošasti (Zombiji in Grad)', [
@@ -117,13 +117,13 @@ const HELP = {
   castleOnly: 'Castle mode only',
   sections: [
     ['Quick start', [
-      ['1. Join', 'A on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players. Players join, leave and change (X, F or /) before the start only, not during a game.'],
+      ['1. Join', 'A on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players. Players join, leave and change (X, F or /; at the castle R3, C or End) before the start only, not during a game.'],
       ['2. Pick a mode', 'Y on a controller, Tab, or click the mode\'s name at the top left.'],
       ['3. Start', 'Start or Enter starts a game and stops it. Before a battle starts you can drive around, but not fire yet.'],
     ]],
     ['Game modes', [
       ['⚔️ Battle', 'Everyone for themselves. 3 hits destroy a tank; it is back after 3 seconds. A destroyed opponent is a point.'],
-      ['🔧 Mechanic', 'In battle mode in Ljubljana, before the start too, drive from Prešernov trg into the church (a spanner is painted on the ground at its door) and stop on a lift: your menu opens at the edge of the screen. Coins buy wheels, wide tracks, a stronger engine, long gears, a quick-firing gun, an aerial with an avatar, a colour mixer (red, green, blue: mix any colour) or a camouflage pattern. Every part has a good and a bad side, stays yours for good and works in every mode; parts you own are swapped for free. Nobody can hit you in the church. D-pad up / down: what, left / right: which part, A: buy. On a keyboard 1–7 (again: the next part) and Enter. The last line is a question for 3 coins.'],
+      ['🔧 Mechanic', 'In battle mode in Ljubljana, before the start too, drive from Prešernov trg into the church (a spanner is painted on the ground at its door) and stop on a lift: your menu opens at the edge of the screen. Coins buy wheels, wide tracks, a stronger engine, long gears, a quick-firing gun, automatic aim or a tesla tower (not both at once), automatic repair, an aerial with an avatar, a colour mixer (red, green, blue: mix any colour) or a camouflage pattern. Every part has a good and a bad side, stays yours for good and works in every mode; parts you own are swapped for free. Nobody can hit you in the church. D-pad up / down: what, left / right: which part, A: buy. On a keyboard 1–9 (again: the next part) and Enter. The last line (0) is a question for 3 coins.'],
       ['🏁 Race', 'Three laps through the marked gates. Whoever is behind is faster. A destroyed or sunk tank comes back on the track. Whoever misses a gate must go back through it: a tank more than 30 m on past it blows up and starts again before it. Some tracks have turbo pads (⚡), ramps and burning rings: drive straight over the pad and jump through the middle. Turbo pads in a row add up: 1.5x, 2x, 3x, 4x and 5x the speed, if you reach the next before the last one wears off. Whoever is nearest the middle gets 3 power-ups, those between one each, and the worst, or whoever misses, burns and gets a repair (X, F or /).'],
       ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city; the screen edge can crush whoever falls behind against a wall. ? boxes with extras, coins, rockets and mines are strewn along the way. Whoever is out waits until the game ends.'],
       ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun or tower is set down right on the walls. The shop (Back) also has an automatic gun, ice mine, bear trap, pit and barbed wire, and towers that defend the castle by themselves all the time: tesla, fire, mortar and frost. They stay from wave to wave until used up, but monsters attack the gun and the towers and can wreck them. A stretch of wall under attack glows red, and a monster behind the walls shows as a red outline. The game ends when all the walls have fallen or every tank is destroyed.'],
@@ -135,7 +135,7 @@ const HELP = {
       ['Right stick', 'turn the turret'],
       ['RT, RB or A', 'fire'],
       ['X or LT', 'bought weapon'],
-      ['X or R3 (right stick pressed in)', 'in a lobby: another player (name and colour)'],
+      ['X or R3 (right stick pressed in)', 'in a lobby: another player (name and colour); at the castle only R3'],
       ['LB', 'next weapon'],
       ['LB / RB', 'in a lobby: another track or route'],
       ['Y', 'another game mode'],
@@ -150,7 +150,7 @@ const HELP = {
       ['Weapon', 'left F · right /'],
       ['Next weapon', 'left R · right Right Shift'],
       ['Leave', 'left X · right Delete'],
-      ['Another player (in a lobby)', 'left F or C · right / or End'],
+      ['Another player (in a lobby)', 'left F or C · right / or End (at the castle only C and End)'],
       ['Shared', 'Tab mode · Enter start or stop · 1–0 track · shop during a battle and in Castle: M left, L right player · N snow · H instructions'],
     ]],
     ['Monsters (Zombies and Castle)', [
