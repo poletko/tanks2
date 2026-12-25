@@ -48,10 +48,6 @@
   #editbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 52px);
              width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
              font-size: 20px; cursor: pointer; }
-  #shopbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 104px);
-             width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
-             font-size: 20px; cursor: pointer; }
-  body.editing #shopbtn { display: none; }
   #soundhint { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 96px);
                padding: 6px 14px; border-radius: 10px; background: var(--shade); font-size: 13px; color: #ffd27a; pointer-events: none; }
   #soundhint[hidden] { display: none; }
@@ -133,6 +129,7 @@
   #modes button.on { font-size: 19px; font-weight: 800; letter-spacing: 1px; padding: 7px 14px; color: #14150f;
                      background: var(--m); opacity: 1; cursor: default; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
   #modes.running button:not(.on) { display: none; }
+  #modes button.map { opacity: 0.85; margin-top: 4px; }
   body.editing #modes { display: none; }
   #modebanner { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
                 padding: 16px 38px; border-radius: 18px; background: rgba(14, 15, 12, 0.86); border: 4px solid var(--m);
@@ -197,7 +194,6 @@
 <canvas id="editlayer"></canvas>
 <div id="editbar"></div>
 <button id="editbtn" hidden title="Urejevalnik (F2)" aria-label="Urejevalnik">✎</button>
-<button id="shopbtn" title="Matematični odmor in trgovina (M)" aria-label="Trgovina">🛒</button>
 <div id="soundhint" hidden>🔇 Zvok se vklopi ob kliku, dotiku ali pritisku tipke.</div>
 <button id="fullscreen" title="Celozaslonski način" aria-label="Celozaslonski način">⛶</button>
 <button id="helpbtn" title="Navodila (H)" aria-label="Navodila">?</button>

@@ -22,7 +22,7 @@ const VERTEX = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAGMENT = `
-  uniform float flash, scroll, dim; uniform vec3 sun;
+  uniform float flash, scroll, dim, snow; uniform vec3 sun;
   varying vec3 vN; varying vec3 vP; varying vec3 vC; varying vec3 vL;
   float hash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 4375.85); }
   void main() {
@@ -34,6 +34,8 @@ const FRAGMENT = `
     light *= 1.0 + vL.x * (hash(floor(vP * 14.0)) - 0.5);
     if (vL.z > 0.5) light *= fract(vP.x * 2.5 + scroll * 2.5) < 0.4 ? 2.6 : 0.8;
     vec3 c = (vC * light + vL.y * pow(lit, 24.0)) * dim;
+    // snow on what faces up, thinner here and there (the wall-walk, castle.js)
+    c = mix(c, vec3(0.74, 0.79, 0.86) * (0.55 + 0.4 * light), snow * smoothstep(0.7, 0.95, n.z) * (0.72 + 0.2 * hash(floor(vP * 5.0))));
     gl_FragColor = vec4(mix(c, vec3(1.0), flash), 1.0);
     #include <colorspace_fragment>
   }`;
@@ -85,7 +87,7 @@ export class Rig {
     this.scene = scene;
     this.root = new THREE.Group();
     this.material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT,
-      uniforms: { flash: { value: 0 }, scroll: { value: 0 }, dim: { value: 1 }, sun: { value: SUN3 } } });
+      uniforms: { flash: { value: 0 }, scroll: { value: 0 }, dim: { value: 1 }, snow: { value: 0 }, sun: { value: SUN3 } } });
     scene.add(this.root);
   }
 

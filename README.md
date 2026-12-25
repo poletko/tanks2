@@ -10,6 +10,14 @@ top left shows which one is on (click, Y or Tab to change it). In every mode, bu
 takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
 after 2 minutes, and switching modes brings the whole city back; the castle only falls in its own mode. On-screen text is in Slovenian.
 
+There is a second map, **Piran**: the button under the mode switcher, P or L3 (left stick pressed in) in a lobby changes
+the map. Battle there has ? boxes strewn around town (extras, coins, rockets, mines; a taken one turns up elsewhere) and a
+jump from the end of the pier over the harbour mouth: too slow and the tank lands in the water. Races run on six loops, and castle
+defence holds the town walls instead.
+
+**Snow** falls in winter (December to February), or whenever it is turned on with N or the button under the map's. It settles on
+roofs and ground but not on water; tanks, monsters and blasts clear it, and new snow fills their tracks in. `?snow=1` or `0` sets it too.
+
 The **?** button, H or F1 opens instructions for players and for whoever runs the game (in Slovenian; the English
 texts are commented out next to them in `src/help.js`). The game pauses meanwhile.
 
@@ -28,7 +36,10 @@ on GitHub Pages. "Share → Add to Home Screen" runs it full screen. Sound start
 
 Up to 5 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple) and
 Filip (blue). Any mix of controllers and the two keyboard halves. A controller or keyboard half joins as the name it
-played as last time; in the race lobby X (F, /) switches to the next free name.
+played as last time. Players join, leave and change before a game starts only, in every mode: X (F, /) switches to the
+next free name. Before a battle starts tanks can drive around, but not fire.
+
+A Shanwan controller in its Android mode numbers its buttons its own way; the game knows it (`LAYOUTS` in `src/input.js`).
 
 | Controller | Action |
 |---|---|
@@ -36,17 +47,17 @@ played as last time; in the race lobby X (F, /) switches to the next free name.
 | Left stick / D-pad | drive (the tank turns toward the stick and drives) |
 | Right stick | aim turret |
 | RT / RB / A | fire |
-| X / LT | use the selected special weapon (hold for the mortar's range); in the race lobby: next name |
+| X / LT | use the selected special weapon (hold for the mortar's range); before the start: change player |
 | LB | next special weapon |
-| B | leave |
+| B | leave (before the start) |
 | Y | switch battle / race / co-op / castle |
 | LB / RB | previous / next track (race) or route (co-op) |
-| Start | start the race, co-op or castle game; during one, abort it (the only way to stop it); in the castle's prepare phase, start the wave |
-| Back | the math break and shop (between games) |
+| Start | start the game; during one, stop it (the only way to stop it); in the castle's prepare phase, start the wave |
+| Back | your own questions and shop, during a battle or castle defence only |
 
 - **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
-- **Both:** Tab battle / race / co-op / castle (not during a race or co-op game), 1–0 or Page Up/Down track, Enter start / abort, M shop
+- **Both:** Tab battle / race / co-op / castle (not during a game), 1–0 or Page Up/Down track, Enter start / abort, N snow; M / L own shop of the left / right player (battle and castle only)
 
 Shells bounce once off walls and fly over water. A tank carries 5 shells and gets one back every 3 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds, somewhere on screen.
@@ -60,11 +71,19 @@ order. Every checkpoint is a faint gate across the road; each player's next gate
 gate flashes (with a ping) as it is driven through. Shells still fly; a tank that is destroyed (1.5 s) or falls in the river comes back
 on the track where it was lost, or just behind the last of the others if they are further on.
 
-- **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to twice as
-  fast 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
+- **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to 40 %
+  faster 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
 - **? boxes** across the track every ~190 m give a random power-up (more often turbo the further behind):
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
+- Tanks drive and turn 50 % faster in a race than in the other modes.
+- **Turbo pads**, on tracks that were given some in the editor: 1.5x speed for 1.3 s. Taken in a row, each before the last wears off,
+  they add up: 1.5x, 2x, 3x, 4x, 5x. A jump's own pad counts too, but a jump is never longer than at 1.5x.
+- **Jumps**, on tracks that were given some in the editor: a turbo pad, a ramp and a burning ring. With turbo and driving
+  straight a tank flies through the middle of the ring, without turbo under it. Once everyone is past (or 15 s after the
+  first) the ring compares them: the nearest to its middle gets 3 random power-ups, those between one each, and the
+  worst burns for 3 s (never the last health) and gets a POPRAVILO to heal with. Missing the ring counts as worst; alone,
+  within 1 m of the middle wins.
 
 **Castle defence (GRAD):** the tanks hold the walls of Ljubljana Castle against waves of monsters. A 7 m wide
 wall-walk runs all the way round the top, wide enough to overtake; the elevator (yellow platform on the east side)
@@ -88,10 +107,10 @@ to the walls and bursts up at their foot), 3 a hermit (lasers the tanks, up on t
 spider, 5 a bad Santa (pounds the walls with his fists), 6 an alien (floats over the walls and squeezes them), 7 a
 dinosaur, and then round again. A boss has its usual hit points.
 
-**Co-op (ZOMBIJI):** everyone together against zombies. The camera leads slowly along a route through the city
+**Co-op (ZOMBIJI):** everyone together against zombies. ? boxes (extras, coins, rockets, mines) are strewn along the way. The camera leads slowly along a route through the city
 (one of the race tracks, round and round, a little faster as time goes on), close enough that there is room to
-take a side street. Zombies trickle in one at a time, ahead of the camera and behind it, and go for the nearest
-tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 2 hits (each hit slows it), and
+take a side street. Zombies trickle in one at a time, ahead of the camera and behind it, few at first, then more and more, and more of
+them the more players are still in the game. They go for the nearest tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 2 hits (each hit slows it), and
 there's no friendly fire. The screen edge holds tanks in: a tank it pushes into a wall, left behind in a dead
 end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out.
 Start or Enter plays again.
@@ -112,6 +131,10 @@ at 80 s, a bad Santa at 95 s, a dinosaur at 110 s, an alien at 140 s):
 | Alien | an octopus from space, floating over roofs and the river straight at the nearest tank. Within 10 m it grabs one with a tentacle, reels it in and squeezes (1 hit point every 1.3 s, up to 5 s); 3 hits make it let go. Takes 12 hits, 5 points |
 
 
+**Piran's town walls (GRAD on the Piran map):** the same waves, traps and shop, but monsters come only from outside the
+walls. Where a stretch falls they run through to Tartinijev trg, and each one that gets there costs the town one of its
+10 lives (a boss three); with none left the game is over. Fallen stretches are built up again, weaker, between waves.
+
 ## Math break and shop
 
 Every 8 minutes of play (in a race, once it is over) each player answers math questions of their own (2nd grade, as in Tank Arena: adding and
@@ -125,8 +148,9 @@ answers. Up/down picks one, A submits; keyboard players can press 1, 2, 3 and En
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
   and a new question asked.
-- After 3 right answers the **shop** under the question opens: buy weapons and power-ups, answer another
-  question for more coins (B leaves it for the shop), or NAPREJ to finish.
+- After 3 right answers the break is over. The **shop** is not part of it: each player opens their own (Back, M, L) at the edge
+  of the screen, during a battle or castle defence only, while the game goes on. There 3 right answers open it: buy weapons
+  and power-ups, answer another question for more coins, or NAPREJ to close it.
 - Coins and bought items belong to the player's name and are kept in the browser (localStorage), so they last
   between visits. An item lasts until it is used, in any mode
   (in co-op the weapons hurt only zombies).
@@ -165,7 +189,7 @@ to `data/corrections.json` and applies on top of the OpenStreetMap data, so down
 | 1 Zaprto | draw an area tanks can't drive on (stairs, bollards, market stalls) |
 | 2 Odprto | draw an area tanks can drive on (a passage OSM doesn't have) |
 | 3 Višina | click a building, then + / − (Shift: 0.5 m) to change its height, 0 to go back to automatic |
-| 4 Proge | fix a race track: drag its control points (the white square is the start), click the line to add one, right-click a point to remove it; Page Up / Page Down for the other tracks, H hides a track from the game, R goes back to the automatic line. Red on the line: too narrow for a tank |
+| 4 Proge | fix a race track: drag its control points (the white square is the start), click the line to add one, right-click a point to remove it; Page Up / Page Down for the other tracks, H hides a track from the game, R goes back to the automatic line. Red on the line: too narrow for a tank. **J** puts a jump on the track at the mouse: ramp, turbo pad and burning ring in the right places. Drag any of them (the ramp takes the others along), + / − moves the ring up and down, right-click removes a part (the ramp: the whole jump). Dots show the flight with turbo (green: through the ring, red: past it or no room), grey ones without. **T** puts a turbo pad at the mouse; the number by each pad is the speed after it when all are taken flat out |
 
 Click to add points, double-click or Enter to finish, Backspace removes the last point, Esc cancels.
 Right-click an area to delete it. Drag with the right mouse button or use the arrow keys to pan; the wheel zooms.
@@ -179,19 +203,27 @@ The editor only appears with the local server, not on a static host.
     python3 tools/build_collision.py   # data/map.json -> data/collision.png (distance fields), widens narrow streets
     python3 tools/build_tracks.py      # data/streets.json + collision.png -> data/tracks.json (~3 min)
 
+All three take `--map piran` for Piran (`data/piran/`; settings of both maps in `tools/maps.py` and `src/maps.js`).
+`python3 tools/street_test.py --map piran` then checks that a tank fits through every street.
+
 `build_collision.py --debug` writes `data/narrow_debug.png` (widened spots in red) and `build_tracks.py --debug`
 writes `data/tracks_debug.png`. Widening only changes collision: the buildings still look the same, and a tank
-in a widened spot shows as a silhouette through the wall.
+in a widened spot shows as a silhouette with a red outline through the wall.
 
-Building walls get generated facades (no real facade photos exist as open data): old-town plaster with
+Some houses look like the real ones: `data/facades.json` and `data/piran/facades.json` give their colours, storeys,
+windows and ground floors by OSM id, read by eye from photos on Wikimedia Commons (each house names its photo; authors
+and licences are in the files). The fields are described in `src/facades.js`; add a house there and reload.
+
+All other building walls get generated facades: old-town plaster with
 windows and shop fronts, or one of eight concrete and glass styles for buildings at least 15 m tall whose roof
 on the orthophoto isn't clay tiles (`fetch_map.py` measures that with `tools/roof_colors.py`), varied so
 neighbouring high-rises differ. Ljubljana Castle gets pale stone walls, a few arched windows and battlements.
 
-Change `CENTER_LAT`, `CENTER_LON` and `SIZE_M` in `fetch_map.py` for another place in Slovenia
-(then `SPAWN_CENTER` in `src/game.js`). Delete `data/tiles/` first: existing tiles are not downloaded again.
+For another place in Slovenia add a map to `tools/maps.py` and `src/maps.js`. When moving the centre of an existing one,
+delete its `tiles/` first: existing tiles are not downloaded again.
 
-Sources: orthophoto © GURS, DOF025 (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL).
+Sources: orthophoto © GURS, DOF025 (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL);
+looks of real houses after photos on Wikimedia Commons, listed in the two `facades.json`.
 
 ## Test
 

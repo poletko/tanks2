@@ -2,8 +2,15 @@
 data/osm_raw.json
 data/osm_streets_raw.json
 data/tiles/
+data/piran/osm_raw.json
+data/piran/osm_streets_raw.json
+data/piran/tiles/
 # debug output
 data/tracks_debug.png
+data/piran/tracks_debug.png
+narrow_debug.png
 __pycache__/
 .claude/
 .superpowers/
+# screenshots of real houses, to read facades from
+foto/

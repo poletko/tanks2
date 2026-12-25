@@ -174,6 +174,8 @@ export const sound = {
   flame() { burst(0.45, 1100, 0.22, 0.7); burst(0.3, 260, 0.25, 0.6); },   // repeated while it burns
   laser() { tone(0.35, 1800, 250, 0.15, 'sawtooth'); },
   hoho() { for (let k = 0; k < 3; k++) { tone(0.22, 130, 95, 0.12, 'sawtooth', k * 0.28); tone(0.22, 195, 140, 0.05, 'square', k * 0.28); } },   // a bad Santa
+  laugh() { for (let k = 0; k < 5; k++) tone(0.11, 330 - k * 22, 235 - k * 18, 0.11, 'sawtooth', k * 0.13); },   // a monster gloating
+  cheer() { [659, 784, 1047, 784, 1047].forEach((f, i) => tone(0.14, f, f, 0.1, 'square', i * 0.1)); },   // a tank that got another
   whoosh() { tone(0.45, 300, 70, 0.08, 'triangle'); },
   charge() { tone(0.55, 140, 620, 0.05, 'sawtooth'); tone(0.55, 143, 630, 0.04, 'square'); },   // a hermit's eyes
   groan() { tone(0.7, 150, 80, 0.12, 'sawtooth'); burst(0.5, 400, 0.08, 2); },

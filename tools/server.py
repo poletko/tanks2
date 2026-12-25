@@ -6,6 +6,8 @@ Serves the project folder and adds:
     POST /api/corrections   -> writes the JSON body to data/corrections.json (atomically)
     POST /api/tracks        -> writes the JSON body to data/custom_tracks.json (the track editor's changes)
 
+Both take ?map=NAME (default ljubljana): another map's files are in its folder, data/piran/.
+
 It listens on 127.0.0.1 only, since it writes files.
 
     python3 tools/server.py [--port 8000] [--corrections PATH] [--tracks PATH]
@@ -15,9 +17,11 @@ import functools
 import http.server
 import json
 import os
+import urllib.parse
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 MAX_BODY = 5 * 2 ** 20
+MAPS = {'ljubljana': '', 'piran': 'piran'}   # ?map=: the folder under data/ (src/maps.js)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -47,7 +51,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        if self.path not in ('/api/corrections', '/api/tracks'):
+        path, _, query = self.path.partition('?')
+        folder = MAPS.get(urllib.parse.parse_qs(query).get('map', ['ljubljana'])[0])
+        if path not in ('/api/corrections', '/api/tracks') or folder is None:
             return self.reply(404, {'error': 'not found'})
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0 or length > MAX_BODY:
@@ -55,13 +61,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             data = json.loads(self.rfile.read(length))
             assert isinstance(data, dict)
-            if self.path == '/api/tracks':
+            if path == '/api/tracks':
                 assert isinstance(data.get('tracks', {}), dict)
             else:
                 assert isinstance(data.get('areas', []), list) and isinstance(data.get('heights', {}), dict)
         except (ValueError, AssertionError):
             return self.reply(400, {'error': 'bad json'})
-        target = self.tracks if self.path == '/api/tracks' else self.corrections
+        target = self.tracks if path == '/api/tracks' else self.corrections
+        if folder:   # another map's file of the same name, in its own folder next to Ljubljana's
+            target = os.path.join(os.path.dirname(target), folder, os.path.basename(target))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
         tmp = target + '.tmp'
         with open(tmp, 'w') as f:
             json.dump(data, f, indent=1, ensure_ascii=False)

@@ -11,22 +11,25 @@ import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { Coop, COOP_HP } from './coop.js';
 import { Field, pointInPolygon } from './map.js';
-import { Quiz, CASTLE_SHOP } from './quiz.js';
 import { Traps } from './traps.js';
 import { Rig, part, pivot, BOX, CLOD, DRUM } from './rig.js';
 import { Z, setBuildingHeight, setBuildingDamage, buildingHeight } from './world.js';
+import { SNOW_LEVEL } from './snow.js';
 
-export const CASTLE_VIEW = 168;     // shorter screen side, metres: the castle and some 35 m around it
+const CASTLE_VIEW = 168;     // shorter screen side, metres: the castle and some 35 m around it
 const CENTRE = [671, 283];
-const CASTLE_H = 7;                 // the buildings are lowered to this here, so walls don't hide what is at their foot
+export const CASTLE_H = 7;                 // the buildings are lowered to this here, so walls don't hide what is at their foot
 export const DECK_Z = 8.4;          // the wall-walk, just over their battlements
-const WALK = 7, HALF = WALK / 2;    // a tank is 2.1 m across
+export const WALK = 7, HALF = WALK / 2;    // a tank is 2.1 m across
 const RING = [[625, 256], [628, 266], [632, 278], [634, 290], [637, 303], [648, 313], [658, 320.5], [672, 323.5], [684, 325],
               [696, 315], [707, 305], [716, 296], [709, 286], [701, 274], [696, 262], [690, 251], [678, 250], [664, 250],
               [652, 243.5], [640, 240], [629, 242.5], [623.5, 249]];   // the wall-walk's centreline, clockwise from the west
 const LIFT_AT = [705, 280];         // the elevator is on the outer side of the wall-walk nearest this
+// what the wall-walk and elevator are built from; townwall.js has Piran's. open: the walk has two ends; liftSide: 1 on
+// its outer side, -1 inner; body: [thickness, colour(i)] of a wall drawn under it (the castle has its buildings)
+const PLAN = { ring: RING, open: false, liftAt: LIFT_AT, liftSide: 1, body: null };
 const LIFT_HALF = 3.2, LIFT_SPEED = 4, LIFT_WAIT = 0.6;
-const SEGMENTS = 12, SEGMENT_HP = 25;
+export const SEGMENTS = 12, SEGMENT_HP = 25;
 const PREPARE_FIRST = 75, PREPARE = 50, PREPARE_HEAL = 6;   // seconds to lay mines and traps before each wave
 const FREE_MINES = 6, FREE_TRAPS = 1;   // each player gets these mines and bear traps for every prepare phase
 const WAVE_COINS = 2;
@@ -40,6 +43,11 @@ const BOSS_AT = 0.35;               // share of the wave arrived before the boss
 const SHEEP_WALK = 4.5;               // m/s: a sheep here trots to the walls and goes off at their foot
 const HERMIT_REACH = 70;            // a hermit here fires right across the castle, at tanks up on the walls
 const ALIEN_SQUEEZE_WALL = 1.2, SANTA_SLAM = 1.4, WORM_WALL = 4;
+const ALARM_TIME = 1.5;             // seconds a stretch of wall glows red after a hit
+const GHOST_Z = 6.8;                // a hidden monster's outline: just under the walls' top, so they alone cover it
+const TOWER_LURE = 16;              // monsters go for a tower (traps.js) this close rather than for the walls
+// a monster at a tower: seconds between its blows, and what each takes off
+const TOWER_BLOW = { zombie: [1, 1], bunny: [1, 1], hermit: [1.2, 1], spider: [1.3, 2], alien: [1.2, 1], santa: [1.4, 3], dino: [1.4, 3] };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -59,19 +67,21 @@ class Shape extends Field {
 // ------------------------------------------------------------------ the wall-walk
 
 export class Deck {
-  constructor(scene) {
-    // the centreline smoothed (closed Catmull-Rom) and sampled about every 1.25 m
-    const curve = new THREE.CatmullRomCurve3(RING.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal');
+  constructor(scene, plan = PLAN) {
+    this.plan = plan;
+    // the centreline smoothed (Catmull-Rom) and sampled about every 1.25 m
+    const curve = new THREE.CatmullRomCurve3(plan.ring.map(([x, y]) => new THREE.Vector3(x, y, 0)), !plan.open, 'centripetal');
     const n = this.n = Math.round(curve.getLength() / 1.25);
     this.length = curve.getLength();
     this.pts = curve.getSpacedPoints(n).slice(0, n).map(p => [p.x, p.y]);
     this.dir = this.pts.map((p, i) => {
-      const a = this.pts[(i + n - 1) % n], b = this.pts[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const a = this.pts[plan.open ? Math.max(0, i - 1) : (i + n - 1) % n];
+      const b = this.pts[plan.open ? Math.min(n - 1, i + 1) : (i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     });
     // outward is to the left of a clockwise loop
     this.out = this.dir.map(([dx, dy]) => [-dy, dx]);
-    this.lift = this.nearest(...LIFT_AT);
+    this.lift = this.nearest(...plan.liftAt);
     this.scene = scene;
     this.rigs = [];
   }
@@ -90,7 +100,7 @@ export class Deck {
   // metres to the walk's edge, positive on it
   at(x, y) {
     let d = Infinity;
-    for (let i = 0; i < this.n; i++) {
+    for (let i = 0; i < (this.plan.open ? this.n - 1 : this.n); i++) {
       const p = this.pts[i];
       if (Math.abs(p[0] - x) > 16 || Math.abs(p[1] - y) > 16) continue;
       d = Math.min(d, segDist(x, y, p, this.pts[(i + 1) % this.n]));
@@ -102,6 +112,7 @@ export class Deck {
   build() {
     for (let s = 0; s < SEGMENTS; s++) {
       const rig = new Rig(this.scene), floor = pivot(rig.root, 0, 0, DECK_Z), wall = pivot(rig.root, 0, 0, DECK_Z);
+      rig.material.uniforms.snow = SNOW_LEVEL;
       const heap = pivot(rig.root, 0, 0, 0);
       const planks = ['#dcd7cc', '#d2ccbf', '#e3dfd6'].map(c => rig.look(c, { grain: 0.25 }));   // pale stone paving
       const stone = rig.look('#eeebe4', { grain: 0.2 }), dark = rig.look('#d6d1c6', { grain: 0.2 }), broken = rig.look('#a9a296', { grain: 0.5 });
@@ -110,10 +121,14 @@ export class Deck {
         const [x, y] = this.pts[i], [ox, oy] = this.out[i], turn = Math.atan2(this.dir[i][1], this.dir[i][0]);
         part(floor, BOX, planks[i % 3], [x, y, -0.35 + (i % 2) * 0.02], [1.6, WALK, 0.7]).rotation.z = turn;
         for (const side of [1, -1]) {
-          if (side > 0 && Math.abs(((i - this.lift + this.n * 1.5) % this.n) - this.n / 2) * 1.25 < LIFT_HALF) continue;   // gate
+          if (side === this.plan.liftSide && Math.abs(((i - this.lift + this.n * 1.5) % this.n) - this.n / 2) * 1.25 < LIFT_HALF) continue;   // gate
           const ex = x + ox * side * (HALF + 0.25), ey = y + oy * side * (HALF + 0.25);
           part(wall, BOX, dark, [ex, ey, 0.1], [1.7, 0.6, 0.9]).rotation.z = turn;
           if (i % 2) part(wall, BOX, stone, [ex, ey, 0.75], [1.15, 0.62, 0.7]).rotation.z = turn;
+        }
+        if (this.plan.body) {
+          const [thick, color] = this.plan.body;
+          part(wall, BOX, rig.look(color(x, y, i), { grain: 0.35 }), [x, y, -DECK_Z / 2 - 0.3], [1.7, thick, DECK_Z - 0.6]).rotation.z = turn;
         }
         for (let k = 0; k < 3; k++) {
           const far = HALF + rand(-1, 4.5), r = rand(0.5, 1.3);
@@ -145,7 +160,7 @@ export class Deck {
 // next to it calls it. A tank just carried has to drive off before it carries it again.
 class Lift {
   constructor(scene, deck) {
-    const i = deck.lift, [ox, oy] = this.out = deck.out[i];
+    const i = deck.lift, [ox, oy] = this.out = deck.out[i].map(v => v * deck.plan.liftSide);
     this.gate = deck.pts[i];
     this.x = this.gate[0] + ox * (HALF + LIFT_HALF + 0.1);
     this.y = this.gate[1] + oy * (HALF + LIFT_HALF + 0.1);
@@ -247,24 +262,51 @@ export class Castle extends Coop {
     this.main = this.parts.reduce((m, i) => (m == null || B[i].o[0].length > B[m].o[0].length ? i : m), null);
     this.ok = this.main != null;
     if (!this.ok) return;
-    this.deck = new Deck(game.scene);
+    this.deck = new Deck(game.scene, this.plan);
     this.lift = new Lift(game.scene, this.deck);
     // where tanks can go: on the walk (and the platform while it is up), or on the ground but not in the shaft
     this.walkField = new Shape((x, y) => (this.lift.up ? Math.max(this.deck.at(x, y), this.lift.gateway(x, y)) : this.deck.at(x, y)));
     this.groundField = new Shape((x, y) => (this.lift.z > 0 ? Math.min(game.map.tank.at(x, y), -this.lift.inside(x, y)) : game.map.tank.at(x, y)));
     // the foot of the walls, every 2 m: what the monsters attack
-    this.foot = [];
-    const ring = B[this.main].o[0];
+    this.foot = this.buildFoot(B[this.main].o[0]);
+    this.rocks = [];
+    this.traps = new Traps(game, this);
+    this.deck.build();
+    // a red glow along the top of each stretch of wall, lit while it is under attack
+    this.alarm = Array.from({ length: SEGMENTS }, () => ({ t: 0, glows: [] }));
+    this.foot.forEach((f, k) => {
+      if (k % 2) return;
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: game.glow, transparent: true,
+        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 0.12, 0.05) }));
+      s.position.set(f.x, f.y, CASTLE_H);
+      s.renderOrder = 9;
+      s.visible = false;
+      game.scene.add(s);
+      this.alarm[f.segment].glows.push(s);
+    });
+    // what a hidden monster's outline is drawn with
+    this.ghostRing = new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.85, depthWrite: false,
+                                                   depthFunc: THREE.GreaterDepth });
+    this.ghostFill = new THREE.MeshBasicMaterial({ map: game.glow, color: 0xff3020, transparent: true, opacity: 0.5, depthWrite: false,
+                                                   depthFunc: THREE.GreaterDepth, blending: THREE.AdditiveBlending });
+    this.ghostGeo = [new THREE.RingGeometry(0.82, 1, 32), new THREE.PlaneGeometry(2.6, 2.6)];
+  }
+
+  get plan() { return PLAN; }
+
+  // the shorter screen side, metres
+  get view() { return CASTLE_VIEW; }
+
+  buildFoot(ring) {
+    const foot = [];
     for (let k = 0; k < ring.length - 1; k++) {
       const [a, b] = [ring[k], ring[k + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(len / 2));
       for (let j = 0; j < m; j++) {
         const x = a[0] + (b[0] - a[0]) * (j + 0.5) / m, y = a[1] + (b[1] - a[1]) * (j + 0.5) / m;
-        this.foot.push({ x, y, r: 0.9, wall: true, segment: this.deck.segment(this.deck.nearest(x, y)) });
+        foot.push({ x, y, r: 0.9, wall: true, segment: this.deck.segment(this.deck.nearest(x, y)) });
       }
     }
-    this.rocks = [];
-    this.traps = new Traps(game, this);
-    this.deck.build();
+    return foot;
   }
 
   reset() {
@@ -272,6 +314,10 @@ export class Castle extends Coop {
     for (const r of this.rocks || []) this.dropRock(r);
     this.rocks = [];
     this.traps?.clear();
+    for (const a of this.alarm || []) {
+      a.t = 0;
+      for (const s of a.glows) s.visible = false;
+    }
     this.wave = 0;
     this.timer = 0;
     this.queue = [];
@@ -288,10 +334,14 @@ export class Castle extends Coop {
   get strength() { return this.walls.reduce((a, b) => a + b, 0) / (SEGMENTS * SEGMENT_HP); }
   centre() { return CENTRE; }
 
-  // the screen (the camera stands still here), in metres
+  // where the camera looks and how much it shows: it stands still here (townwall.js follows the tanks)
+  look() { return [...this.centre(), this.view]; }
+  get still() { return true; }
+
+  // the ground the game is played on, in metres: the whole screen, where the camera stands still
   bounds() {
-    const [hw, hh] = this.game.halfView(CASTLE_VIEW);
-    return [CENTRE[0] - hw, CENTRE[1] - hh, CENTRE[0] + hw, CENTRE[1] + hh];
+    const [hw, hh] = this.game.halfView(this.view), [cx, cy] = this.centre();
+    return [cx - hw, cy - hh, cx + hw, cy + hh];
   }
 
   // areas the castle takes up, open to shells in this mode (refreshArea)
@@ -299,6 +349,12 @@ export class Castle extends Coop {
     if (this.state === 'off' || !this.active) return [];
     return this.parts.map(i => ({ kind: 'open', pts: this.game.map.buildings[i].o[0] }));
   }
+
+  // areas opened or closed for tanks and monsters on the ground (refreshArea): townwall.js's gate and breaches
+  ground() { return []; }
+
+  // the fields around the castle again, after it changed
+  refresh() { this.game.refreshArea(this.game.destruction.footprint(this.main), { reach: false }); }
 
   // ---------------------------------------------------------------- entering and leaving
 
@@ -314,8 +370,7 @@ export class Castle extends Coop {
       setBuildingDamage(g.world.city, i, 0);
     }
     if (first) {
-      const [x0, y0, x1, y1] = g.destruction.footprint(this.main);
-      g.refreshArea([x0, y0, x1, y1], { reach: false });
+      this.refresh();
       g.drawOver(true);
     }
     this.deck.show(true);
@@ -337,7 +392,7 @@ export class Castle extends Coop {
     this.state = 'lobby';
     this.active = false;
     for (const i of this.parts) setBuildingHeight(g.world.city, i, buildingHeight(g.map.buildings[i], i, g.corrections.heights));
-    g.refreshArea(g.destruction.footprint(this.main), { reach: false });
+    this.refresh();
     g.drawOver(false);
     this.deck.show(false);
     this.lift.rig.root.visible = false;
@@ -412,12 +467,14 @@ export class Castle extends Coop {
       p.tank.hp = p.tank.maxHp;
     });
     if (this.wave > 1) {   // standing walls are patched up; fallen ones stay down
-      this.walls = this.walls.map(h => (h > 0 ? Math.min(SEGMENT_HP, h + PREPARE_HEAL) : 0));
+      this.walls = this.walls.map(h => this.mend(h));
       this.walls.forEach((_, s) => this.worn(s));
       for (const p of g.players) if (!p.padId.startsWith('demo')) g.bank.earn(p.name, WAVE_COINS);
       sound.good();
     }
   }
+
+  mend(h) { return h > 0 ? Math.min(SEGMENT_HP, h + PREPARE_HEAL) : 0; }
 
   // Start: from preparing straight to the wave
   startWave() {
@@ -429,6 +486,8 @@ export class Castle extends Coop {
     if (n >= 2) add('bunny', n + more);
     if (n >= 3) add('spider', (n - 1) / 2 + more * 0.3);
     if (n >= 4) add('dino', (n - 2) / 2);
+    if (n >= 3) add('hermit', n / 2 + more * 0.5);   // more of the big ones as the waves go on
+    if (n >= 5) add('santa', (n - 3) / 2 + more * 0.4);
     for (let i = q.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [q[i], q[j]] = [q[j], q[i]];
@@ -466,6 +525,7 @@ export class Castle extends Coop {
     this.updateZombies(dt);
     this.traps.update(dt);
     this.updateRocks(dt);
+    this.updateAlarm(dt);
     if (g.players.length && g.players.every(p => p.out)) this.finish();
     else if (this.state === 'wave' && !this.queue.length && !this.zombies.length) this.prepare();
   }
@@ -477,11 +537,10 @@ export class Castle extends Coop {
 
   // ---------------------------------------------------------------- monsters
 
-  // as far out as there is a clear way to the walls, off screen if possible, in a random direction
-  arrive(kind) {
-    const boss = kind.startsWith('boss:');
-    if (boss) kind = kind.slice(5);
-    const g = this.game, [x0, y0, x1, y1] = this.bounds(), room = kind === 'dino' || kind === 'santa' ? 2.4 : 1.2;
+  // where one with `room` metres to spare all round can come from: as far out as there is a clear way to the walls, off
+  // screen if possible, in a random direction
+  wayIn(room) {
+    const g = this.game, [x0, y0, x1, y1] = this.bounds();
     let best = null, bestD = 0;
     for (let tries = 0; tries < 14; tries++) {
       const a = rand(0, Math.PI * 2), c = Math.cos(a), s = Math.sin(a);
@@ -499,7 +558,14 @@ export class Castle extends Coop {
       if (end - r > bestD) { bestD = end - r; best = [CENTRE[0] + c * end, CENTRE[1] + s * end]; }
       if (bestD > 24 && tries > 2) break;
     }
-    const [x, y] = best, z = this.addMonster(kind === 'thrower' ? 'zombie' : kind, x, y);
+    return best;
+  }
+
+  arrive(kind) {
+    const boss = kind.startsWith('boss:');
+    if (boss) kind = kind.slice(5);
+    const g = this.game, [x0, y0, x1, y1] = this.bounds(), CENTRE = this.centre();
+    const [x, y] = this.wayIn(kind === 'dino' || kind === 'santa' ? 2.4 : 1.2), z = this.addMonster(kind === 'thrower' ? 'zombie' : kind, x, y);
     if (kind === 'thrower') {
       z.thrower = true;
       z.throw = rand(1, THROW_EVERY);
@@ -532,6 +598,10 @@ export class Castle extends Coop {
       const d = Math.hypot(t.x - z.x, t.y - z.y);
       if (d < best && (z.kind === 'spider' || d < 16)) { best = d; target = t; }
     }
+    // a tower near it (one up on the walls only for a spider), unless a tank is nearer
+    const tower = this.traps.towerNear(z.x, z.y, z.kind === 'spider' ? Math.min(best, TOWER_LURE * 2) : Math.min(best, TOWER_LURE),
+                                       t => z.kind === 'spider' || z.kind === 'alien' || !(t.z > 0));
+    if (tower) return [tower, Math.hypot(tower.x - z.x, tower.y - z.y)];
     if (target) return [target, best];
     const waits = z.kind === 'hermit' || z.kind === 'alien';   // shoots from where it stands, squeezes from above
     if (!z.aim || this.walls[z.aim.segment] <= 0 || this.clock > z.aimed) {
@@ -559,8 +629,9 @@ export class Castle extends Coop {
     return [z.aim, there ? 0 : d];
   }
 
-  biteTarget(z, target) {
-    if (!target.wall) return super.biteTarget(z, target);
+  biteTarget(z, target, n = 1) {
+    if (target.tower) return this.traps.hurt(target, n);
+    if (!target.wall) return super.biteTarget(z, target, n);
     this.hitWall(target.segment, 1);
     this.game.burst(target.x, target.y, 4, [190, 175, 150], 5, 0.4, 1.2);
   }
@@ -573,8 +644,20 @@ export class Castle extends Coop {
       if (z.crown) z.crown.position.set(z.x, z.y, Z.shadow + 0.02 + (z.kind === 'spider' ? z.ground || 0 : 0));
     }
     const tanks = g.targets().filter(o => o.player);
+    this.updateGhosts();
+    for (const z of this.zombies) {   // whoever is right at a tower hits it (zombies bite it in Coop.updateZombies)
+      if (z.dead || z.stop > 0 || z.taunt > 0 || z.under || z.bite > 0 || z.kind === 'sheep' || z.kind === 'worm') continue;
+      const reach = z.kind === 'alien' ? 9 : z.r + 0.8, high = z.kind === 'spider' || z.kind === 'alien';
+      const t = this.traps.towerNear(z.x, z.y, reach, t => high || !(t.z > 0));
+      if (!t) continue;
+      const [every, n] = TOWER_BLOW[z.kind] || [1, 1];
+      z.bite = every;
+      if (z.kind === 'santa') z.arms = 1;
+      this.traps.hurt(t, n);
+      (n > 1 ? sound.thud : sound.splatSmall)();
+    }
     for (const z of this.zombies) {
-      if (z.dead || z.stop > 0) continue;
+      if (z.dead || z.stop > 0 || z.taunt > 0 || this.state === 'over') continue;
       if (z.thrower) {
         z.throw -= dt;
         if (z.throw > 0) continue;
@@ -615,6 +698,7 @@ export class Castle extends Coop {
 
   blast(z, reach, damage, by) {
     super.blast(z, reach, damage, by);
+    this.traps.blast(z.x, z.y, reach, damage * 2);
     const f = this.nearFoot(z.x, z.y, reach);
     if (f) this.hitWall(f.segment, damage * 2);
   }
@@ -648,6 +732,7 @@ export class Castle extends Coop {
     super.erupt(z);
     const f = this.nearFoot(z.x, z.y, 6);
     if (f) this.hitWall(f.segment, WORM_WALL);
+    this.traps.blast(z.x, z.y, 4, WORM_WALL);
   }
 
   get hermitRange() { return HERMIT_REACH; }
@@ -689,12 +774,65 @@ export class Castle extends Coop {
     if (this.state !== 'wave' || this.walls[s] <= 0) return;
     const g = this.game;
     this.walls[s] = Math.max(0, this.walls[s] - n);
+    this.alarm[s].t = ALARM_TIME;
     this.worn(s);
     if (this.walls[s] > 0) return;
     sound.collapse();
     g.cam.shake = Math.max(g.cam.shake || 0, 0.5);
     for (const f of this.foot) if (f.segment === s) g.burst(f.x, f.y, 5, [170, 160, 140], 9, 0.9, 3);
+    this.fallen(s);
+  }
+
+  // stretch s has just come down
+  fallen() {
     if (this.walls.every(h => h <= 0)) this.ruin();
+  }
+
+  // the stretches of wall under attack glow red, pulsing, fading out ALARM_TIME after the last hit
+  updateAlarm(dt) {
+    for (const a of this.alarm) {
+      a.t = Math.max(0, a.t - dt);
+      const on = a.t > 0;
+      for (const s of a.glows) {
+        s.visible = on;
+        if (on) s.material.opacity = Math.min(1, a.t) * (0.6 + 0.4 * Math.sin(this.clock * 14));
+      }
+    }
+  }
+
+  // an outline of each monster where something taller hides it (the castle, the walls): drawn only where it is
+  // behind what is already there (GreaterDepth), at GHOST_Z, so the monster's own body never covers it. A zombie's
+  // is its own picture in red; a bigger monster's a red ring with a glow, its size
+  updateGhosts() {
+    for (const z of this.zombies) {
+      if (z.dead || z.falling) continue;
+      if (!z.ghost) {
+        if (z.kind === 'zombie') {
+          z.ghost = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 3.3), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75,
+            depthWrite: false, depthFunc: THREE.GreaterDepth, color: new THREE.Color(1, 0.2, 0.12) }));
+        } else {
+          z.ghost = new THREE.Group();
+          for (const [geo, mat] of [[this.ghostGeo[0], this.ghostRing], [this.ghostGeo[1], this.ghostFill]]) {
+            const m = new THREE.Mesh(geo, mat);
+            m.renderOrder = 8;
+            z.ghost.add(m);
+          }
+        }
+        z.ghost.renderOrder = 8;
+        this.game.scene.add(z.ghost);
+      }
+      const up = z.ground > 1 || z.under;   // on the walls or a roof, seen anyway; under the ground, not at all
+      z.ghost.visible = !up && !(z.taunt > 0) && !!(z.mesh || z.rig);
+      if (z.kind === 'zombie') {
+        z.ghost.position.set(z.x, z.y, Z.body + 0.1);
+        z.ghost.rotation.z = z.angle;
+        if (z.mesh) z.ghost.material.map = z.mesh.material.map;
+      } else {
+        z.ghost.position.set(z.x, z.y, GHOST_Z);
+        z.ghost.scale.setScalar(z.r * 1.5 + 0.8);
+      }
+    }
+    this.ghostFill.opacity = 0.4 + 0.2 * Math.sin(this.clock * 8);
   }
 
   worn(s) {
@@ -726,7 +864,7 @@ export class Castle extends Coop {
     mark.position.set(t.x, t.y, t.z + 0.2);
     mark.renderOrder = 5;
     g.scene.add(mark);
-    this.rocks.push({ x0: z.x, y0: z.y, x: t.x, y: t.y, z: t.z, t: 0, rig, rock, mark });
+    this.rocks.push({ x0: z.x, y0: z.y, x: t.x, y: t.y, z: t.z, t: 0, rig, rock, mark, by: z });
   }
 
   updateRocks(dt) {
@@ -741,7 +879,7 @@ export class Castle extends Coop {
       g.burst(r.x, r.y, 10, [170, 165, 155], 7, 0.4, 1.5);
       sound.thud();
       for (const t of g.targets()) {
-        if (t.player && Math.abs(t.z - r.z) < 3 && Math.hypot(t.x - r.x, t.y - r.y) < THROW_HIT) g.hitTank(t, null, 1);
+        if (t.player && Math.abs(t.z - r.z) < 3 && Math.hypot(t.x - r.x, t.y - r.y) < THROW_HIT) g.hitTank(t, r.by, 1);
       }
       this.dropRock(r);
     }
@@ -753,43 +891,5 @@ export class Castle extends Coop {
     this.game.scene.remove(r.mark);
     r.mark.geometry.dispose();
     r.mark.material.dispose();
-  }
-
-  // ---------------------------------------------------------------- a player's own questions and shop
-
-  // open or close player p's panel at the edge of the screen (main.js draws it). Nobody stops for it, its owner neither:
-  // a controller works it with the D-pad, A and B while the sticks and triggers drive and fire; a keyboard player with
-  // digits, Enter, Backspace and Esc (Game.castleKey) while driving as usual
-  toggleDesk(p) {
-    if (!this.playing || p.padId.startsWith('demo')) return;
-    if (p.desk) {
-      p.desk = null;
-      return;
-    }
-    if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
-      p.ownQuiz = new Quiz([p], this.game.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, CASTLE_SHOP);
-    }
-    p.desk = p.ownQuiz;
-    sound.tick();
-  }
-
-  updateDesks(dt) {
-    const g = this.game;
-    for (const p of g.players) {
-      if (!p.desk) continue;
-      const pad = g.livePad(p), slot = p.desk.slots[0];
-      if (!pad || !this.playing) { p.desk = null; continue; }
-      p.deskTime = g.time;   // its buttons are used up for this frame (Game.handleJoins)
-      if (pad.pressed.has('b')) { p.desk = null; continue; }
-      // what of the controller is the panel's: the D-pad and A (a keyboard's go through Game.castleKey)
-      const pr = new Set(), map = { dup: 'up', ddown: 'down', dleft: 'left', dright: 'right', a: 'a' };
-      if (pad.kind === 'pad') for (const [k, v] of Object.entries(map)) if (pad.pressed.has(k)) pr.add(v);
-      p.desk.update(dt, () => ({ kind: pad.kind, pressed: pr }));
-      if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
-        slot.mode = 'shop';
-        slot.tile = 0;
-        p.desk = null;
-      }
-    }
   }
 }

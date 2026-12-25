@@ -11,9 +11,9 @@ export const DEADZONE = 0.25;
 
 const KB_MAPS = {
   kb1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', ccw: 'KeyQ', cw: 'KeyE', fire: 'Space', leave: 'KeyX',
-         special: 'KeyF', cycle: 'KeyR' },
+         special: 'KeyF', cycle: 'KeyR', rename: 'KeyC' },
   kb2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', ccw: 'Comma', cw: 'Period',
-         fire: 'ControlRight', leave: 'Delete', special: 'Slash', cycle: 'ShiftRight' },
+         fire: 'ControlRight', leave: 'Delete', special: 'Slash', cycle: 'ShiftRight', rename: 'End' },
 };
 const KB_LABELS = { kb1: 'Tipkovnica WASD', kb2: 'Tipkovnica puščice' };
 const SONY = /playstation|dualshock|dualsense|054c|wireless controller/i;
@@ -21,10 +21,29 @@ const SONY = /playstation|dualshock|dualsense|054c|wireless controller/i;
 const keys = new Set();
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash' || e.code === 'End') e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+
+// A controller without the standard layout (g.mapping !== 'standard', e.g. a Shanwan PS3 clone) may report its D-pad
+// as axes instead of buttons 12-15: either one hat axis (-1 up, then clockwise in steps of 2/7, 9/7 at rest), or the
+// last two axes giving -1, 0 or 1 each. Each pad learns which from what it sees: a hat at rest, or a pair that only
+// ever reads whole numbers (a trigger read part way rules its axis out).
+const HAT_REST = 9 / 7;
+function hatDirs(v) {
+  if (Math.abs(v) > 1.05) return [0, 0];
+  const k = Math.round((v + 1) * 3.5) % 8;   // 0 up, 1 up-right, 2 right ... 7 up-left
+  return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][k];
+}
+
+// Controllers that number their buttons their own way: for each standard button (by number, see above) the one to read.
+// A Shanwan in its Android mode (USB 2563:0526) counts two buttons it doesn't have (C, Z) in between, so without this its
+// Start would be R3 and its RT Start. Its triggers are also axes 5 and 4, its D-pad the last two axes (axisDpad).
+const LAYOUTS = [
+  { match: /2563.*0526|shanwan android/i, label: 'Shanwan', lt: 5, rt: 4,
+    buttons: { 0: 0, 1: 1, 2: 3, 3: 4, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14 } },
+];
 
 function deadzone(x, y) {
   const m = Math.hypot(x, y);
@@ -39,7 +58,8 @@ export class Pad {
     this.kind = kind;     // 'kb1' | 'kb2' | 'pad'
     this.index = index;   // gamepad index
     this.ps = SONY.test(name);
-    this.label = kind === 'pad' ? (this.ps ? 'PlayStation' : 'Kontroler') : KB_LABELS[kind];
+    this.layout = LAYOUTS.find(l => l.match.test(name)) || null;   // only for a browser that doesn't know the controller either
+    this.label = kind === 'pad' ? (this.layout?.label || (this.ps ? 'PlayStation' : 'Kontroler')) : KB_LABELS[kind];
     this.move = [0, 0];   // y down, as in Tank Arena; the game flips it
     this.stick = [0, 0];  // the left stick alone (a controller)
     this.aim = null;      // turret target angle from the right stick (screen space, y down)
@@ -47,6 +67,24 @@ export class Pad {
     this.held = new Set();
     this.pressed = new Set();
     this.connected = true;
+    this.hat = -1;        // a non-standard controller's hat axis, once seen at rest
+    this.pairBad = false; // its last two axes aren't a D-pad after all
+    this.pairSeen = false;
+  }
+
+  // a non-standard controller's D-pad from its axes: [x, y], each -1, 0 or 1
+  axisDpad(g) {
+    const n = g.axes.length;
+    for (let i = 4; i < n && this.hat < 0; i++) if (Math.abs(g.axes[i] - HAT_REST) < 0.01) this.hat = i;
+    if (this.hat >= 0) return hatDirs(g.axes[this.hat]);
+    if (n < 6 || this.pairBad) return [0, 0];
+    const x = g.axes[n - 2], y = g.axes[n - 1], whole = v => Math.abs(v - Math.round(v)) < 0.01;
+    if (!whole(x) || !whole(y)) {
+      this.pairBad = true;
+      return [0, 0];
+    }
+    if (x === 0 && y === 0) this.pairSeen = true;   // at rest at some point: not a trigger held down
+    return this.pairSeen ? [Math.round(x), Math.round(y)] : [0, 0];
   }
 
   poll(gamepads) {
@@ -62,15 +100,18 @@ export class Pad {
         return;
       }
       this.connected = true;
-      const b = i => (g.buttons[i] ? g.buttons[i].value > 0.35 || g.buttons[i].pressed : false);
+      const own = g.mapping !== 'standard' ? this.layout : null;
       const ax = i => g.axes[i] || 0;
+      const raw = i => (g.buttons[i] ? g.buttons[i].value > 0.35 || g.buttons[i].pressed : false);
+      const b = i => (own ? raw(own.buttons[i]) || (i === 6 && ax(own.lt) > 0.35) || (i === 7 && ax(own.rt) > 0.35) : raw(i));
       mx = ax(0); my = ax(1);
       this.stick = deadzone(mx, my);
-      const dx = b(15) - b(14), dy = b(13) - b(12);
-      if (b(12)) held.add('dup');
-      if (b(13)) held.add('ddown');
-      if (b(14)) held.add('dleft');
-      if (b(15)) held.add('dright');
+      let dx = b(15) - b(14), dy = b(13) - b(12);
+      if (g.mapping !== 'standard' && !dx && !dy) [dx, dy] = this.axisDpad(g);
+      if (dy < 0) held.add('dup');
+      if (dy > 0) held.add('ddown');
+      if (dx < 0) held.add('dleft');
+      if (dx > 0) held.add('dright');
       if (b(7) || b(5)) held.add('shoot');
       if (dx || dy) { mx = dx; my = dy; }
       const rx = ax(2), ry = ax(3);
@@ -84,6 +125,8 @@ export class Pad {
       if (b(4)) { held.add('lb'); held.add('cycle'); }
       if (b(2) || b(6)) held.add('special');
       if (b(5)) held.add('rb');
+      if (b(10)) held.add('map');      // L3: the left stick pressed in
+      if (b(11)) held.add('rename');   // R3: the right stick pressed in
     } else {
       const k = KB_MAPS[this.kind], on = c => (keys.has(c) ? 1 : 0);
       mx = on(k.right) - on(k.left);
@@ -93,6 +136,7 @@ export class Pad {
       if (on(k.leave)) held.add('b');
       if (on(k.special)) held.add('special');
       if (on(k.cycle)) held.add('cycle');
+      if (on(k.rename)) held.add('rename');
       if (on('Enter')) held.add('start');
     }
     if (my < -0.5) held.add('up');

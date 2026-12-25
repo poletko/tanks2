@@ -1,14 +1,17 @@
 // The static world: orthophoto ground, a subtle drivable-area overlay, and buildings extruded to 3D
 // with the orthophoto on their roofs.
 import * as THREE from '../vendor/three.module.js';
-import { facadeTexture, facadeMaterial, BAY, MODERN_FROM, MODERN_STYLES, CASTLE_STYLE } from './facades.js';
+import { facadeTextures, facadeMaterial, facadeColours, BAY, MODERN_FROM, MODERN_STYLES, CASTLE_STYLE, OLD_KINDS, useReal } from './facades.js';
 import { loadImage } from './load.js';
+import { MAP } from './maps.js';
+import { snowy } from './snow.js';
 
 export const SUN = new THREE.Vector2(0.45, -0.89);   // toward the sun: south-south-east, as in the orthophoto
 const RUN_TURN = 0.45;   // radians: edges meeting at less than this form one wall, windows spaced along all of it
 const MODERN_H = 15;     // metres: at least this tall and without a tiled roof (rt, tools/roof_colors.py) is modern
 const TOWER_H = 30;      // and from this tall, one of the high-rise styles
 const PARAPET = 1.2;     // metres the castle's walls rise above its roof, cut into battlements by the shader
+const NEAR_HOUSES = 45;  // metres: Piran's houses this close to each other get different facades if they can
 const NEIGHBOURS = 90;   // metres: modern buildings this close to each other get different styles if they can
 
 // overlay layer heights (metres above ground); everything is depth-tested against the buildings
@@ -32,7 +35,8 @@ function ringArea(ring) {
 export function heightSource(b, i, heights = {}) {
   if (heights[b.id] != null) return [heights[b.id], 'popravek'];
   if (b.hl != null) return [Math.max(2.5, b.hl), 'LiDAR'];
-  if (b.h != null && b.h > 0) return [Math.max(2.5, b.h), 'OSM'];
+  // OSM's levels are sometimes too few for the storeys a real house (facades.js) shows on its photo
+  if (b.h != null && b.h > 0) return [Math.max(2.5, b.h, b.real?.floors ? 3.4 + b.real.floors * 2.5 : 0), 'OSM'];
   return [guessHeight(b, i), 'ocena'];
 }
 
@@ -42,26 +46,28 @@ export function buildingHeight(b, i, heights) {
 
 function guessHeight(b, i) {
   const area = Math.abs(ringArea(b.o[0]));
-  if (b.k === 'castle') return 18;   // Ljubljana Castle: OSM has no height for the main ring
+  if (b.k === 'castle') return MAP.castleHeight;
+  if (b.real?.floors != null) return 4.6 + b.real.floors * 3.1;   // as many storeys as the real one has
   if (area < 40) return 3.5 + hash(i) * 1.5;   // sheds and kiosks
+  if (b.d) return 6.6 + hash(i) * 1.6;   // a house on its own (Piran's hillside): two storeys
   return 12 + hash(i) * 2;   // neighbours at random heights showed steps all over the roofs
 }
 
 // heights: the editor's {building id: metres}. Returns what the editor needs to change the world later.
 export async function buildWorld(scene, map, renderer, heights) {
   const S = map.size;
-  const ortho = new THREE.Texture(await loadImage('data/ortho.jpg'));
+  const ortho = new THREE.Texture(await loadImage(MAP.data + 'ortho.jpg'));
   ortho.needsUpdate = true;
   ortho.colorSpace = THREE.SRGBColorSpace;
   ortho.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshBasicMaterial({ map: ortho }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(S, S), snowy(new THREE.MeshBasicMaterial({ map: ortho })));
   ground.position.set(S / 2, S / 2, 0);
   scene.add(ground);
 
   const fieldTex = fieldTexture(map);
   scene.add(drivableOverlay(map, fieldTex));
-  const city = buildings(map, ortho, heights, facadeMaterial(facadeTexture(renderer)));
+  const city = buildings(map, ortho, heights, () => facadeMaterial(facadeTextures(renderer)));
   scene.add(city.roofs, city.walls);
   return { fieldTex, city };
 }
@@ -129,10 +135,24 @@ function facadeStyles(map, heights) {
     const r = b.o[0];
     return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
   });
-  const styles = [], modern = [];
+  const styles = [], modern = [], real = useReal(map.buildings);
   map.buildings.forEach((b, i) => {
     const h = buildingHeight(b, i, heights);
     if (b.k === 'castle') styles.push(CASTLE_STYLE);
+    else if (real[i] >= 0) styles.push(real[i]);
+    else if (OLD_KINDS && (h < MODERN_H || b.u || (b.rt ?? 1) >= 0.3)) {   // Piran
+      // what suits the building, and among that what no house close by has, or is furthest from one that has
+      const area = Math.abs(ringArea(b.o[0])), kind = b.u || (b.d ? 'villa' : area > 330 ? 'palace' : 'house');
+      const fit = OLD_KINDS.map((k, s) => (k === kind ? s : -1)).filter(s => s >= 0);
+      let best = 0, bestD = -1;
+      fit.forEach((s, k) => {
+        let d = NEAR_HOUSES;
+        for (let j = 0; j < i; j++) if (styles[j] === s) d = Math.min(d, Math.hypot(centre[i][0] - centre[j][0], centre[i][1] - centre[j][1]));
+        d += hash(i * 31 + k) * 12;   // no regular pattern
+        if (d > bestD) { bestD = d; best = s; }
+      });
+      styles.push(best);
+    }
     else if (h < MODERN_H || (b.rt ?? 1) >= 0.3) styles.push(Math.floor(hash(i + 7) * MODERN_FROM));
     else {
       styles.push(-1);
@@ -154,7 +174,7 @@ function facadeStyles(map, heights) {
 function buildings(map, ortho, heights, wallMaterial) {
   const S = map.size;
   const roof = { pos: [], uv: [] };
-  const wall = { pos: [], uv: [], wall: [], shade: [] };
+  const wall = { pos: [], uv: [], wall: [], shade: [], paint: [], base: [], trim: [] };
   const ranges = [];
   const styles = facadeStyles(map, heights);
   map.buildings.forEach((b, i) => {
@@ -175,18 +195,19 @@ function buildings(map, ortho, heights, wallMaterial) {
     g.dispose();
     // walls: one quad per edge with a generated facade (facades.js), shaded by how much it faces the sun
     // and darker toward the ground
-    const style = styles[i];
+    const style = styles[i], bayW = b.real?.bay || BAY, storeys = b.real?.floors ? -b.real.floors : 0;
+    const colours = facadeColours(style, b.real);
     range.parapet = style === CASTLE_STYLE ? PARAPET : 0;
     const top = h + range.parapet;
-    const tint = 0.9 + hash(i + 11) * 0.18;   // no two neighbours quite the same brightness
+    const tint = b.real ? 1.06 : 0.9 + hash(i + 11) * 0.18;   // no two neighbours quite the same brightness
     for (const [rings, outer] of [[b.o, true], [b.i, false]]) {
       for (const ring of rings) {
         const ccw = ringArea(ring) > 0;
         const flip = ccw === outer ? 1 : -1;   // outward normal is (dy, -dx) for a CCW outer ring
         for (const run of wallRuns(ring)) {
           // whole bays along the run; too short for one: plain wall
-          const total = run.reduce((sum, e) => sum + e.len, 0), bays = Math.round(total / BAY);
-          const plain = bays < 1 ? 1 : 0, scale = plain ? 1 / BAY : bays / total;
+          const total = run.reduce((sum, e) => sum + e.len, 0), bays = Math.round(total / bayW);
+          const plain = bays < 1 ? 1 : storeys, scale = bays < 1 ? 1 / BAY : bays / total;
           let u = 0;
           for (const { x0, y0, x1, y1, len } of run) {
             const nx = (y1 - y0) / len * flip, ny = -(x1 - x0) / len * flip;
@@ -196,7 +217,12 @@ function buildings(map, ortho, heights, wallMaterial) {
             u = u1;
             wall.pos.push(x0, y0, 0, x1, y1, 0, x1, y1, top, x0, y0, 0, x1, y1, top, x0, y0, top);
             wall.uv.push(u0, 0, u1, 0, u1, top, u0, 0, u1, top, u0, top);
-            for (let v = 0; v < 6; v++) wall.wall.push(style, top, plain);
+            for (let v = 0; v < 6; v++) {
+              wall.wall.push(style, top, plain);
+              wall.paint.push(...colours.wall, 255);   // four bytes each, as graphics cards like them
+              wall.base.push(...colours.base, 255);
+              wall.trim.push(...colours.trim, 255);
+            }
             wall.shade.push(...bot, ...bot, ...lit, ...bot, ...lit, ...lit);
           }
         }
@@ -218,10 +244,13 @@ function buildings(map, ortho, heights, wallMaterial) {
   wg.setAttribute('uv', new THREE.Float32BufferAttribute(wall.uv, 2));
   wg.setAttribute('wall', new THREE.Float32BufferAttribute(wall.wall, 3));
   wg.setAttribute('shade', new THREE.Float32BufferAttribute(wall.shade, 3));
+  wg.setAttribute('paint', new THREE.Uint8BufferAttribute(wall.paint, 4, true));
+  wg.setAttribute('paintBase', new THREE.Uint8BufferAttribute(wall.base, 4, true));
+  wg.setAttribute('paintTrim', new THREE.Uint8BufferAttribute(wall.trim, 4, true));
   wg.setAttribute('damage', new THREE.Float32BufferAttribute(new Float32Array(wall.pos.length / 3), 1));   // destruction.js
   return {
-    roofs: new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: ortho, side: THREE.DoubleSide, vertexColors: true })),
-    walls: new THREE.Mesh(wg, wallMaterial),
+    roofs: new THREE.Mesh(rg, snowy(new THREE.MeshBasicMaterial({ map: ortho, side: THREE.DoubleSide, vertexColors: true }), false)),
+    walls: new THREE.Mesh(wg, wallMaterial()),   // after facadeStyles: that says which styles there are
     ranges,
     faceBuilding,
   };

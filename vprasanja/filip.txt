@@ -1,0 +1,21 @@
+# Vprašanja za igralca Filip. Datoteko lahko poljubno urejaš; spremembe veljajo, ko znova naložiš igro.
+#
+# Vrstice, ki se začnejo z #, so opombe in jih igra ne bere.
+#
+# Celoten sklop iz mape sklopi vključiš z vrstico "vključi:". Lahko jih vključiš več ali nobenega:
+#   vključi: sklopi/anglescina-5.txt
+#   vključi: sklopi/druzba-5.txt
+#   vključi: sklopi/matematika-2.txt
+#
+# Svoja vprašanja pišeš spodaj. Vsako vprašanje je ločeno s prazno vrstico:
+#   vprašanje
+#   + pravilen odgovor
+#   - napačen odgovor   (enega do tri)
+#
+# Namesto odgovorov za izbiro je lahko tudi število (od 0 do 99), ki ga igralec vpiše:
+#   Koliko nog ima pajek?
+#   = 8
+#
+# Ime predmeta na kartici: vrstica "naslov:" (sicer velja naslov prvega vključenega sklopa).
+
+vključi: sklopi/anglescina-5.txt

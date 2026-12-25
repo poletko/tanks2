@@ -11,6 +11,17 @@ function path(g, pts, close = true) {
   if (close) g.closePath();
 }
 
+// a round stone tower with battlements, its top at y = 30
+function tower(g) {
+  g.fillStyle = '#cfc8ba';
+  g.fillRect(18, 30, 28, 28);
+  g.fillStyle = '#8f887b';
+  g.fillRect(14, 54, 36, 6);
+  for (const x of [18, 28, 38]) g.fillRect(x, 26, 8, 6);
+  g.fillStyle = '#b3ab9c';
+  for (const [x, y] of [[21, 36], [33, 42], [23, 48]]) g.fillRect(x, y, 9, 3);
+}
+
 const DRAW = {
   raketa(g) {   // pointing up-right, flame behind
     g.translate(32, 32);
@@ -166,6 +177,69 @@ const DRAW = {
     g.beginPath();
     g.arc(59, 28, 3.5, 0, Math.PI * 2);
     g.fill();
+  },
+  // the towers: a stone tower, and what it fights with on top
+  strelovod(g) {
+    tower(g);
+    g.fillStyle = '#c87533';
+    for (let i = 0; i < 4; i++) g.fillRect(27, 24 - i * 5, 10, 3);
+    g.fillStyle = '#dfe4ea';
+    g.beginPath();
+    g.arc(32, 8, 5, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#9fdcff';
+    g.lineWidth = 2.5;
+    path(g, [[37, 8], [46, 4], [42, 12], [54, 10]], false);
+    g.stroke();
+    path(g, [[27, 8], [18, 3], [22, 12], [10, 11]], false);
+    g.stroke();
+  },
+  ogenj(g) {
+    tower(g);
+    g.fillStyle = '#3d3b38';
+    path(g, [[20, 26], [44, 26], [38, 34], [26, 34]]);
+    g.fill();
+    g.fillStyle = '#ff8a2a';
+    path(g, [[21, 26], [24, 12], [28, 20], [32, 4], [36, 20], [40, 12], [43, 26]]);
+    g.fill();
+    g.fillStyle = '#ffe36a';
+    path(g, [[27, 26], [30, 16], [32, 20], [34, 14], [37, 26]]);
+    g.fill();
+  },
+  mozar(g) {
+    tower(g);
+    g.save();
+    g.translate(32, 30);
+    g.rotate(-0.6);
+    g.fillStyle = '#5f6b3a';
+    g.fillRect(-6, -22, 12, 24);
+    g.fillStyle = '#3d3b38';
+    g.fillRect(-7.5, -24, 15, 4);
+    g.restore();
+    g.fillStyle = '#222';
+    g.beginPath();
+    g.arc(52, 8, 4.5, 0, Math.PI * 2);
+    g.fill();
+  },
+  led(g) {
+    tower(g);
+    g.fillStyle = '#bfe8fb';
+    path(g, [[32, 2], [40, 20], [32, 30], [24, 20]]);
+    g.fill();
+    g.fillStyle = '#7cc3e8';
+    path(g, [[32, 2], [32, 30], [24, 20]]);
+    g.fill();
+    g.strokeStyle = '#e8f7ff';
+    g.lineWidth = 2;
+    for (const [x, y] of [[12, 14], [52, 14]]) {
+      for (let i = 0; i < 3; i++) {
+        const a = i * Math.PI / 3;
+        g.beginPath();
+        g.moveTo(x - Math.cos(a) * 6, y - Math.sin(a) * 6);
+        g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+        g.stroke();
+      }
+    }
   },
   ledmina(g) {   // a pale blue mine with a snowflake
     for (let i = 0; i < 8; i++) {

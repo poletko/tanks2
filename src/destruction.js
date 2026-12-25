@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.js';
 import { buildingHeight, setBuildingDamage, setBuildingHeight, Z } from './world.js';
 import { pointInPolygon, GRID_RES } from './map.js';
 import { sound } from './audio.js';
+import { snowy } from './snow.js';
 
 const HP_PER = 600;          // m3 of building per hit point
 const HP_MIN = 2, HP_MAX = 30;
@@ -153,7 +154,7 @@ export class Destruction {
     const geo = new THREE.ShapeGeometry(rings.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y)))));
     const uv = geo.attributes.uv;
     for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) / RUBBLE_TILE, uv.getY(v) / RUBBLE_TILE);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.texture, depthWrite: false }));
+    const mesh = new THREE.Mesh(geo, snowy(new THREE.MeshBasicMaterial({ map: this.texture, depthWrite: false })));
     mesh.position.z = Z.overlay - 0.01;
     mesh.renderOrder = 0.5;
     this.game.scene.add(mesh);

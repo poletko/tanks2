@@ -8,6 +8,12 @@
 //   jama   a pit: monsters up to a zombie's size fall in and are gone; bigger ones and bosses stumble and get stuck.
 //          Fills up after PIT_FILL.
 //   zica   barbed wire across the way: monsters crossing it are slowed and torn, until it is worn through.
+// Towers (TOWER_KEYS, the gun among them) are laid the same way, up on the walls too, and work for as long as they
+// stand: monsters nearby go for them (Castle.quarry) and wreck them (`hurt`; a bar over each shows what is left).
+//   strelovod  a tesla tower: lightning jumps from it through up to TESLA_JUMPS monsters in reach.
+//   ogenj      a fire tower: burns every monster close round it.
+//   mozar      a mortar tower: lobs a shell at the thickest crowd further out; it hurts all of them where it lands.
+//   led        a frost tower: monsters in reach go at half speed, and a cold wave hurts them now and then.
 // A monster held by a trap or frozen has `z.stop` (seconds) set: Coop.updateZombies skips it while it lasts.
 import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
@@ -15,7 +21,13 @@ import { POINTS } from './coop.js';
 import { Rig, part, pivot, BOX, DRUM, CONE, BALL } from './rig.js';
 import { Z } from './world.js';
 
-export const TRAP_KEYS = ['top', 'ledmina', 'past', 'jama', 'zica'];
+export const TRAP_KEYS = ['top', 'ledmina', 'past', 'jama', 'zica', 'strelovod', 'ogenj', 'mozar', 'led'];
+export const TOWER_KEYS = ['top', 'strelovod', 'ogenj', 'mozar', 'led'];
+const TOWER_R = 1.4, TOWER_HP = 15, TOWER_FLASH = 0.15;
+const TESLA_RANGE = 20, TESLA_EVERY = 1.3, TESLA_CHAIN = 9, TESLA_JUMPS = 4, TESLA_DAMAGE = 2;
+const FIRE_RANGE = 10, FIRE_TICK = 0.6, FIRE_DAMAGE = 1;
+const SHELL_MIN = 10, SHELL_RANGE = 50, SHELL_EVERY = 2.8, SHELL_FLIGHT = 1.3, SHELL_R = 5, SHELL_DAMAGE = 3;
+const FROST_RANGE = 14, FROST_EVERY = 3, FROST_DAMAGE = 1;
 const TURRET_RANGE = 34, TURRET_EVERY = 0.55, TURRET_AMMO = 70, TURRET_DAMAGE = 1, TURRET_TURN = 6;   // rad/s
 const TRACER_FADE = 0.1;
 const ICE_TOUCH = 2.2, ICE_R = 10, ICE_TIME = 5, ICE_BOSS = 2.5, ICE_ARM = 0.8;
@@ -118,7 +130,9 @@ export class Traps {
     this.pitTex = pitTexture();
     this.fillTex = fillTexture();
     this.iceTex = iceTexture();
-    this.stats = { shots: 0, frozen: 0, snapped: 0, fell: 0, stuck: 0, torn: 0 };   // for the browser test
+    this.shells = [];      // mortar towers' shells in the air
+    this.stats = { shots: 0, frozen: 0, snapped: 0, fell: 0, stuck: 0, torn: 0,   // for the browser test
+                   zaps: 0, burns: 0, lobs: 0, chilled: 0, towerHits: 0, wrecked: 0 };
   }
 
   flat(size, map, z, opts = {}) {
@@ -137,7 +151,7 @@ export class Traps {
   spot(t, key) {
     const g = this.game, c = Math.cos(t.angle), s = Math.sin(t.angle), back = key === 'jama' ? 4.5 : key === 'zica' ? 3.5 : 3;
     if (t.z > 0) {
-      if (key === 'top') {
+      if (TOWER_KEYS.includes(key)) {
         for (const d of [back, -back, 0]) {
           const x = t.x - c * d, y = t.y - s * d;
           if (this.castle.deck.at(x, y) > 0.8) return [x, y, t.z];
@@ -161,6 +175,7 @@ export class Traps {
     const [x, y, z] = at, a = key === 'zica' ? t.angle + Math.PI / 2 : t.angle;
     const trap = { key, x, y, z, angle: a, owner: t, age: 0 };
     if (key === 'top') this.makeTurret(trap);
+    else if (TOWER_KEYS.includes(key)) this.makeTower(trap);
     else if (key === 'ledmina') this.makeIce(trap);
     else if (key === 'past') this.makeBearTrap(trap);
     else if (key === 'jama') this.makePit(trap);
@@ -200,6 +215,77 @@ export class Traps {
     trap.cool = 0.5;
     trap.ammo = TURRET_AMMO;
     trap.recoil = 0;
+    this.sturdy(trap);
+  }
+
+  // what makes a trap a tower monsters attack: hit points and a bar over it showing them
+  sturdy(trap) {
+    Object.assign(trap, { tower: true, r: TOWER_R, hp: TOWER_HP, maxHp: TOWER_HP, flash: 0 });
+    const bar = (w, color, order) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.45), new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true }));
+      m.renderOrder = order;
+      m.visible = false;
+      this.game.scene.add(m);
+      return m;
+    };
+    trap.barBack = bar(3.2, 0x1a1a1a, 11);
+    trap.bar = bar(3, 0x5cd65c, 12);
+    for (const m of [trap.barBack, trap.bar]) m.position.set(trap.x, trap.y + 2.6, trap.z + Z.fx + 2);
+  }
+
+  // a stone tower with what it fights with on top
+  makeTower(trap) {
+    const k = trap.key, rig = trap.rig = new Rig(this.game.scene);
+    const stone = rig.look('#cfc8ba', { grain: 0.35 }), dark = rig.look('#8f887b', { grain: 0.35 });
+    const iron = rig.look('#3d3b38', { gloss: 0.4 });
+    part(rig.root, DRUM, dark, [0, 0, 0.3], [1.35, 1.35, 0.6]);
+    part(rig.root, DRUM, stone, [0, 0, 1.3], [1.05, 1.05, 1.6]);
+    for (let i = 0; i < 6; i++) {   // battlements
+      const a = i / 6 * Math.PI * 2;
+      part(rig.root, BOX, stone, [Math.cos(a) * 0.9, Math.sin(a) * 0.9, 2.3], [0.42, 0.42, 0.45]).rotation.z = a;
+    }
+    const head = trap.head = pivot(rig.root, 0, 0, 2.2);
+    if (k === 'strelovod') {   // a copper coil with a silver ball
+      const copper = rig.look('#c87533', { gloss: 0.7 }), silver = rig.look('#dfe4ea', { gloss: 1 });
+      for (let i = 0; i < 5; i++) part(head, DRUM, i % 2 ? copper : iron, [0, 0, 0.2 + i * 0.3], [0.45 - i * 0.04, 0.45 - i * 0.04, 0.3]);
+      part(head, BALL, silver, [0, 0, 2.0], [0.6, 0.6, 0.6]);
+      trap.light = this.flat(5, this.game.glow, 0, { blending: THREE.AdditiveBlending });
+      trap.light.material.color.setRGB(0.5, 0.8, 1);
+    } else if (k === 'ogenj') {   // an iron fire basket
+      const ember = rig.look('#ff8a2a', { gloss: 0.2 });
+      part(head, CONE, iron, [0, 0, 0.9], [0.9, 0.9, -0.8]);
+      part(head, BALL, ember, [0, 0, 0.9], [0.7, 0.7, 0.25]);
+      trap.light = this.flat(6, this.game.glow, 0, { blending: THREE.AdditiveBlending });
+      trap.light.material.color.setRGB(1, 0.5, 0.12);
+    } else if (k === 'mozar') {   // a short fat barrel, turning to its target
+      const olive = rig.look('#5f6b3a', { grain: 0.2 });
+      part(head, DRUM, iron, [0, 0, 0.2], [0.8, 0.8, 0.35]);
+      const tube = part(head, DRUM, olive, [0.35, 0, 0.8], [0.38, 0.38, 1.4]);
+      tube.rotation.y = 0.6;
+      part(head, DRUM, iron, [0.72, 0, 1.38], [0.45, 0.45, 0.15]).rotation.y = 0.6;
+    } else {   // an ice crystal
+      const ice = rig.look('#bfe8fb', { gloss: 1 }), deep = rig.look('#7cc3e8', { gloss: 0.8 });
+      part(head, CONE, deep, [0, 0, 0.9], [0.55, 0.55, -0.7]);
+      part(head, CONE, ice, [0, 0, 0.9], [0.55, 0.55, 1.4]);
+      for (const a of [0, 2.1, 4.2]) part(head, CONE, ice, [Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.6], [0.22, 0.22, 0.8]).rotation.set(Math.sin(a) * 0.4, -Math.cos(a) * 0.4, 0);
+      trap.light = this.flat(5, this.game.glow, 0, { blending: THREE.AdditiveBlending });
+      trap.light.material.color.setRGB(0.4, 0.8, 1);
+      trap.ring = new THREE.Mesh(new THREE.RingGeometry(FROST_RANGE - 0.3, FROST_RANGE, 64),
+        new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.35, depthWrite: false }));
+      trap.ring.renderOrder = LAYER;
+      trap.ring.position.set(trap.x, trap.y, trap.z + Z.scorch + 0.05);
+      this.game.scene.add(trap.ring);
+    }
+    rig.bake(`tower-${k}`);
+    rig.root.position.set(trap.x, trap.y, trap.z);
+    if (trap.light) {
+      trap.light.renderOrder = 10;
+      trap.light.material.depthTest = false;
+      trap.light.position.set(trap.x, trap.y, trap.z + 4.2);
+    }
+    trap.cool = rand(0.3, 1);
+    trap.ticks = new Map();
+    this.sturdy(trap);
   }
 
   makeIce(trap) {
@@ -269,7 +355,7 @@ export class Traps {
   remove(trap) {
     const scene = this.game.scene;
     if (trap.rig) trap.rig.remove();
-    for (const k of ['mesh', 'light', 'fill']) {
+    for (const k of ['mesh', 'light', 'fill', 'ring', 'bar', 'barBack']) {
       if (!trap[k]) continue;
       scene.remove(trap[k]);
       trap[k].geometry.dispose();
@@ -289,7 +375,13 @@ export class Traps {
     const walkers = this.walkers();
     for (const trap of this.list) {
       trap.age += dt;
+      if (trap.tower) this.updateSturdy(trap, dt);
+      if (trap.dead) continue;
       if (trap.key === 'top') this.updateTurret(trap, dt);
+      else if (trap.key === 'strelovod') this.updateTesla(trap, dt);
+      else if (trap.key === 'ogenj') this.updateFire(trap, dt);
+      else if (trap.key === 'mozar') this.updateMortar(trap, dt);
+      else if (trap.key === 'led') this.updateFrost(trap, dt);
       else if (trap.key === 'ledmina') this.updateIce(trap, walkers);
       else if (trap.key === 'past') this.updateBearTrap(trap, dt, walkers);
       else if (trap.key === 'jama') this.updatePit(trap, walkers);
@@ -298,6 +390,7 @@ export class Traps {
     for (const trap of this.list.filter(t => t.dead)) this.remove(trap);
     this.list = this.list.filter(t => !t.dead);
     this.updateTracers(dt);
+    this.updateShells(dt);
     this.updateFalling(dt);
     this.updateIced(dt);
   }
@@ -337,6 +430,178 @@ export class Traps {
     if (trap.ammo <= 0) {   // empty: it packs up
       trap.dead = true;
       g.burst(trap.x, trap.y, 10, [170, 160, 140], 6, 0.5, 1.4);
+    }
+  }
+
+  // ---------------------------------------------------------------- towers
+
+  towers() { return this.list.filter(t => t.tower && !t.dead); }
+
+  // the nearest tower within reach of (x, y) that ok(tower) allows
+  towerNear(x, y, reach, ok = () => true) {
+    let best = null;
+    for (const t of this.towers()) {
+      const d = Math.hypot(t.x - x, t.y - y) - t.r;
+      if (d < reach && ok(t)) { reach = d; best = t; }
+    }
+    return best;
+  }
+
+  // a monster's bite, a blast...: a tower loses n hit points, and falls at none
+  hurt(trap, n) {
+    if (trap.dead || !trap.tower) return;
+    trap.hp -= n;
+    trap.flash = TOWER_FLASH;
+    this.stats.towerHits++;
+    this.game.burst(trap.x, trap.y, 5, [200, 190, 170], 5, 0.4, 1.2);
+    if (trap.hp > 0) return;
+    trap.dead = true;
+    this.stats.wrecked++;
+    this.game.burst(trap.x, trap.y, 26, [170, 160, 140], 10, 0.8, 2.6);
+    sound.collapse();
+  }
+
+  // every tower in reach of a blast at (x, y)
+  blast(x, y, reach, n) {
+    for (const t of this.towers()) if (Math.hypot(t.x - x, t.y - y) < reach + t.r) this.hurt(t, n);
+  }
+
+  updateSturdy(trap, dt) {
+    trap.flash -= dt;
+    trap.rig.flash(trap.flash > 0);
+    const k = Math.max(0, trap.hp / trap.maxHp);
+    trap.bar.visible = trap.barBack.visible = k < 1;
+    trap.bar.scale.x = Math.max(0.01, k);
+    trap.bar.position.x = trap.x - 1.5 * (1 - k);
+    trap.bar.material.color.setRGB(k < 0.5 ? 1 : 2 * (1 - k), k < 0.5 ? 2 * k : 1, 0.25);
+  }
+
+  // where a tower sees and fires from: on the walls, the ground point under it on screen (Castle.below)
+  eye(trap) {
+    return trap.z > 0 ? this.castle.below(trap.x, trap.y, trap.z + 3) : [trap.x, trap.y];
+  }
+
+  // monsters a tower can reach from (ox, oy): within `range`, not under the ground, in sight if `sight`
+  inReach(ox, oy, range, sight = true) {
+    return this.castle.zombies.filter(z => !z.dead && !z.falling && !z.under && Math.hypot(z.x - ox, z.y - oy) < range + z.r
+      && (!sight || this.seen(ox, oy, z.x, z.y, z.r)));
+  }
+
+  updateTesla(trap, dt) {
+    const [ox, oy] = this.eye(trap);
+    trap.cool -= dt;
+    trap.light.material.opacity = 0.35 + 0.25 * Math.sin(trap.age * 9) + (trap.cool > TESLA_EVERY - 0.25 ? 0.6 : 0);
+    if (trap.cool > 0) return;
+    const foes = this.inReach(ox, oy, TESLA_RANGE);
+    if (!foes.length) return;
+    trap.cool = TESLA_EVERY;
+    let from = { x: ox, y: oy }, best = foes.reduce((a, b) => (Math.hypot(a.x - ox, a.y - oy) < Math.hypot(b.x - ox, b.y - oy) ? a : b));
+    const hit = new Set(), all = this.castle.zombies.filter(z => !z.dead && !z.under);
+    while (best && hit.size < TESLA_JUMPS) {
+      hit.add(best);
+      this.game.weapons.bolt(from.x, from.y, best.x, best.y);
+      this.game.damage(best, TESLA_DAMAGE, trap.owner);
+      this.stats.zaps++;
+      from = best;
+      best = null;
+      let near = TESLA_CHAIN;
+      for (const o of all) {
+        if (hit.has(o) || o.dead) continue;
+        const d = Math.hypot(o.x - from.x, o.y - from.y);
+        if (d < near) { near = d; best = o; }
+      }
+    }
+    sound.zap();
+  }
+
+  updateFire(trap, dt) {
+    const g = this.game, [ox, oy] = this.eye(trap), foes = this.inReach(ox, oy, FIRE_RANGE);
+    trap.light.material.opacity = 0.55 + 0.2 * Math.sin(trap.age * 23) * Math.sin(trap.age * 7) + (foes.length ? 0.25 : 0);
+    if (Math.random() < dt * 8) g.burst(ox + rand(-0.4, 0.4), oy + rand(-0.4, 0.4), 1, [255, 150, 40], 2, 0.4, 1.2);
+    trap.cool -= dt;
+    if (foes.length && trap.cool <= 0) {
+      trap.cool = 0.8;
+      sound.flame();
+    }
+    for (const z of foes) {   // a tongue of fire to each, and a bite of it every FIRE_TICK
+      if (Math.random() < dt * 14) {
+        const k = rand(0.3, 1);
+        g.burst(ox + (z.x - ox) * k, oy + (z.y - oy) * k, 1, [255, rand(90, 200), 30], 3, 0.3, 1.6);
+      }
+      const next = trap.ticks.get(z) ?? trap.age;
+      if (trap.age < next) continue;
+      trap.ticks.set(z, trap.age + FIRE_TICK);
+      g.damage(z, FIRE_DAMAGE, trap.owner);
+      this.stats.burns++;
+    }
+  }
+
+  updateMortar(trap, dt) {
+    const [ox, oy] = this.eye(trap);
+    trap.cool -= dt;
+    // the thickest crowd in reach (no need to see it: the shell goes over)
+    const foes = this.inReach(ox, oy, SHELL_RANGE, false).filter(z => Math.hypot(z.x - ox, z.y - oy) > SHELL_MIN);
+    let best = null, most = 0;
+    for (const z of foes) {
+      const n = foes.filter(o => Math.hypot(o.x - z.x, o.y - z.y) < SHELL_R).length + (z.boss ? 2 : 0);
+      if (n > most) { most = n; best = z; }
+    }
+    if (best) {
+      const want = Math.atan2(best.y - oy, best.x - ox), d = Math.atan2(Math.sin(want - trap.head.rotation.z), Math.cos(want - trap.head.rotation.z));
+      trap.head.rotation.z += Math.max(-4 * dt, Math.min(4 * dt, d));
+    }
+    if (!best || trap.cool > 0) return;
+    trap.cool = SHELL_EVERY;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0x222222 }));
+    const mark = new THREE.Mesh(new THREE.RingGeometry(SHELL_R - 0.4, SHELL_R, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false }));
+    mark.renderOrder = 10;
+    mark.position.set(best.x, best.y, Z.bullet);
+    this.game.scene.add(ball, mark);
+    this.shells.push({ x0: trap.x, y0: trap.y, z0: trap.z + 3.4, x: best.x, y: best.y, t: 0, ball, mark, owner: trap.owner });
+    this.game.burst(ox, oy, 8, [200, 200, 200], 5, 0.5, 1.6);
+    sound.mortar();
+    this.stats.lobs++;
+  }
+
+  updateShells(dt) {
+    const g = this.game;
+    for (const s of this.shells) {
+      s.t += dt / SHELL_FLIGHT;
+      const k = Math.min(1, s.t);
+      s.ball.position.set(s.x0 + (s.x - s.x0) * k, s.y0 + (s.y - s.y0) * k, s.z0 * (1 - k) + 22 * Math.sin(Math.PI * k));
+      s.mark.material.opacity = 0.3 + 0.4 * k;
+      if (s.t < 1) continue;
+      s.dead = true;
+      g.burst(s.x, s.y, 30, [255, 170, 60], 14, 0.5, 2.2);
+      g.burst(s.x, s.y, 14, [120, 110, 100], 8, 0.8, 2.4);
+      g.scorches.add(s.x, s.y, rand(0, 6.3), SHELL_R * 1.4, SHELL_R * 1.4);
+      sound.boom();
+      for (const z of this.castle.zombies) {
+        if (!z.dead && !z.under && Math.hypot(z.x - s.x, z.y - s.y) < SHELL_R + z.r) g.damage(z, SHELL_DAMAGE, s.owner);
+      }
+      this.dropMesh(s.ball);
+      this.dropMesh(s.mark);
+    }
+    this.shells = this.shells.filter(s => !s.dead);
+  }
+
+  updateFrost(trap, dt) {
+    const g = this.game, [ox, oy] = this.eye(trap), foes = this.inReach(ox, oy, FROST_RANGE, false);
+    trap.ring.position.set(ox, oy, Z.scorch + 0.05);
+    trap.light.material.opacity = 0.45 + 0.2 * Math.sin(trap.age * 3);
+    for (const z of foes) {
+      z.slow = Math.max(z.slow, 0.3);   // half speed while in reach (Coop.walk)
+      if (Math.random() < dt * 3) g.burst(z.x + rand(-z.r, z.r), z.y + rand(-z.r, z.r), 1, [210, 240, 255], 2, 0.4, 1);
+    }
+    trap.cool -= dt;
+    if (trap.cool > 0 || !foes.length) return;
+    trap.cool = FROST_EVERY;
+    g.burst(ox, oy, 40, [190, 235, 255], FROST_RANGE * 1.6, 0.6, 2);
+    sound.freeze();
+    for (const z of foes) {
+      g.damage(z, FROST_DAMAGE, trap.owner);
+      this.stats.chilled++;
     }
   }
 
@@ -528,6 +793,8 @@ export class Traps {
   clear() {
     for (const trap of this.list) this.remove(trap);
     for (const b of this.tracers) this.dropMesh(b.mesh);
+    for (const s of this.shells) { this.dropMesh(s.ball); this.dropMesh(s.mark); }
+    this.shells = [];
     for (const f of this.falling) for (const p of f.parts) (p.root ? p.remove() : this.dropMesh(p));
     for (const glow of this.iced.values()) this.dropMesh(glow);
     this.list = [];

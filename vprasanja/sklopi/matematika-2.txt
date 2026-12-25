@@ -1,0 +1,4 @@
+# Matematika za 2. razred: računi se sestavijo sami (seštevanje in odštevanje, tudi besedilne naloge).
+# Številka za "računi do" je največje število v računih (od 20 do 99).
+naslov: Matematika
+računi do 30

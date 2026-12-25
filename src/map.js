@@ -7,10 +7,13 @@ import { fetchRetry, loadImage } from './load.js';
 export const GRID_RES = 0.5;   // metres per collision cell
 
 export async function loadMap(base) {
-  const [data, img] = await Promise.all([
+  const [data, img, real] = await Promise.all([
     fetchRetry(base + 'map.json').then(r => r.json()),
     loadImage(base + 'collision.png'),
+    fetchRetry(base + 'facades.json').then(r => (r.ok ? r.json() : {}), () => ({})),
   ]);
+  // what is known of how a house really looks (facades.js)
+  for (const b of data.buildings) if (real.houses?.[b.id]) b.real = real.houses[b.id];
   const n = img.width;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;

@@ -9,6 +9,7 @@ import { Z, buildingHeight } from './world.js';
 import { BunnyRig, SheepRig, DinoRig, WormRig, AlienRig, HermitRig, SantaRig, moundTexture, Trail, TRAIL_STEP, spiderTexture, SPIDER_SIZE, SpiderRig, BODY_UP,
          Gore } from './monsters.js';
 import { Remains } from './remains.js';
+import { startTaunt, updateTaunt, poseTaunt, endTaunt } from './taunts.js';
 
 export const COOP_VIEW = 105;     // shorter screen side in metres: close enough to see tanks, far enough for side streets
 export const COOP_HP = 5;
@@ -16,11 +17,11 @@ const SPEED_START = 5.5;          // camera speed along the route, m/s (tanks dr
 const SPEED_MAX = 10;
 const SPEED_GROW = 0.015;         // m/s gained per second
 const SMOOTH = 40;                // metres of route averaged (weighted) for the camera, so it glides round corners
-const SPAWN_START = 2.4;          // seconds between zombies at the start ...
-const SPAWN_MIN = 0.7;            // ... down to this
-const SPAWN_RAMP = 240;           // seconds to get there
+const SPAWN_RATE = 1 / 6;         // monsters a second for one player at the start ...
+const SPAWN_GROW = 1 / 1300;      // ... and how much that grows every second, without end
+const CREW = 0.55;                // each further player still in the game brings this much more of them
 const SPAWN_AHEAD = 0.6;          // share of zombies coming from the front
-const MAX_ZOMBIES = 40;
+const CROWD = 8, CROWD_GROW = 1 / 11, CROWD_MAX = 60;   // at most this many at once for one player, more every second; and ever
 const ZOMBIE_R = 0.9;
 const ZOMBIE_SIZE = 3.3;
 const ZOMBIE_SPEED = 6;           // m/s; some are faster
@@ -44,12 +45,12 @@ const WORM_SOFT = 2;              // out of the ground, hits hurt it this many t
 const SPIDER_R = 2.6, SPIDER_HP = 14, SPIDER_SPEED = 7, SPIDER_BITE = 1.3, SPIDER_DAMAGE = 2;
 const ALIEN_R = 2.8, ALIEN_HP = 12, ALIEN_SPEED = 6.5, ALIEN_HOVER = 4.2;   // it floats this high over whatever is under it
 const ALIEN_REACH = 10, ALIEN_HOLD = 6, ALIEN_PULL = 3;   // grabs a tank this close, reels it in to HOLD at PULL m/s
-const HERMIT_R = 1.0, HERMIT_HP = 6, HERMIT_SPEED = 3.8, HERMIT_KEEP = 16;   // it stops this far from a tank it can see
+const HERMIT_R = 1.4, HERMIT_HP = 6, HERMIT_SPEED = 3.8, HERMIT_KEEP = 16;   // it stops this far from a tank it can see
 const HERMIT_RANGE = 38, HERMIT_EVERY = 2.8, HERMIT_CHARGE = 0.6, HERMIT_DAMAGE = 1;
 const HERMIT_LAG = 2;             // seconds: it fires at where the tank was this long ago
 const BEAM_FADE = 0.35;
 const BEAM = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);   // along y, centred
-const SANTA_R = 1.5, SANTA_HP = 10, SANTA_SPEED = 7.5, SANTA_LIFT = 0.9, SANTA_WIND = 0.45;   // seconds lifting, winding up
+const SANTA_R = 2.1, SANTA_HP = 10, SANTA_SPEED = 7.5, SANTA_LIFT = 0.9, SANTA_WIND = 0.45;   // seconds lifting, winding up
 const SANTA_REACH = 32, SANTA_FLY = 24, SANTA_DAMAGE = 2, SANTA_WALL = 3, SANTA_LET = 3, SANTA_COOL = 3;   // WALL: hits to the house
 const ALIEN_GRAB = 5, ALIEN_SQUEEZE = 1.3, ALIEN_DAMAGE = 1, ALIEN_LET = 3, ALIEN_COOL = 3;   // LET: hits that free the tank
 
@@ -267,6 +268,7 @@ export class Coop {
     this.reset();
     this.state = 'lobby';
     const g = this.game;
+    g.strewLoot();
     g.players.forEach((p, k) => {
       if (p.tank) p.tank.remove(g.scene);
       p.out = false;
@@ -314,9 +316,9 @@ export class Coop {
     this.d += this.speed * dt;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const k = Math.min(1, this.clock / SPAWN_RAMP);
-      this.spawnTimer = SPAWN_START + (SPAWN_MIN - SPAWN_START) * k;
-      if (this.zombies.filter(z => z.kind === 'zombie').length < MAX_ZOMBIES) this.spawn();
+      const { every, crowd } = this.pace();
+      this.spawnTimer = every;
+      if (this.zombies.filter(z => !z.dead).length < crowd) this.spawn();
     }
     if (g.players.length && g.players.every(p => p.out)) {
       this.state = 'over';
@@ -345,6 +347,13 @@ export class Coop {
         if (g.map.water.at(nx, ny) < -0.2) g.fallIn(t);   // pushed off the bank
       }
     }
+  }
+
+  // seconds from one monster to the next, and how many there may be at once: more and more as the game goes on, and
+  // the more players are still in it
+  pace(t = this.clock, players = this.game.players.filter(p => !p.out).length) {
+    const crew = 1 + CREW * (Math.max(1, players) - 1);
+    return { every: 1 / ((SPAWN_RATE + SPAWN_GROW * t) * crew), crowd: Math.min(CROWD_MAX, Math.round((CROWD + CROWD_GROW * t) * crew)) };
   }
 
   // what comes next: zombies, then kamikaze bunnies from 15 s, a sheep from 25 s, a worm from 40 s,
@@ -492,7 +501,8 @@ export class Coop {
   // a monster's meshes off the scene
   drop(z) {
     const scene = this.game.scene;
-    for (const k of ['mesh', 'shadow', 'glow', 'mark', 'crown']) if (z[k]) scene.remove(z[k]);
+    endTaunt(this.game, z);
+    for (const k of ['mesh', 'shadow', 'glow', 'mark', 'crown', 'ghost']) if (z[k]) scene.remove(z[k]);
     if (z.kind === 'santa') this.dropTank(z);   // gone (shot, left behind): what he held falls
     if (z.rig) z.rig.remove();
   }
@@ -541,6 +551,7 @@ export class Coop {
         z.stop -= dt;
         continue;
       }
+      if (this.celebrate(z, dt)) continue;
       if (z.kind === 'worm') { this.updateWorm(z, dt, tanks); continue; }
       if (z.kind === 'sheep') { this.updateSheep(z, dt, tanks); continue; }
       const [target, best] = this.quarry(z, tanks);
@@ -593,6 +604,36 @@ export class Coop {
     });
   }
 
+  // showing off (taunts.js): after destroying a tank, and with the game over all of them, again and again. Returns true
+  // while z does nothing else
+  celebrate(z, dt) {
+    if (z.taunt > 0) {
+      updateTaunt(this.game, z, dt, (x, y) => this.groundAt(x, y));
+      return true;
+    }
+    if (this.state !== 'over' || z.under) return false;
+    if (z.prey || z.fuse) this.release(z);
+    z.pause = (z.pause ?? rand(0, 1.5)) - dt;
+    if (z.pause <= 0) {
+      z.pause = rand(0.2, 1.2);
+      startTaunt(this.game, z, Math.random() < 0.2);   // not all shouting at once
+    }
+    return true;
+  }
+
+  // monster z has destroyed a tank (Game.killTank)
+  taunt(z) {
+    if (z.dead || z.taunt > 0) return;
+    this.release(z);
+    startTaunt(this.game, z);
+  }
+
+  release(z) {
+    if (z.kind === 'santa') this.dropTank(z);
+    if (z.kind === 'alien') this.letGo(z);
+    z.fuse = 0;
+  }
+
   tooFar(z) {
     const [cx, cy] = this.centre(), [hw, hh] = this.game.halfView(COOP_VIEW);
     return Math.hypot(z.x - cx, z.y - cy) > Math.hypot(hw, hh) * 2.2;
@@ -608,8 +649,8 @@ export class Coop {
     return [target, best];
   }
 
-  biteTarget(z, target) {
-    this.game.hitTank(target, null, 1);
+  biteTarget(z, target, n = 1) {
+    this.game.hitTank(target, z, n);
   }
 
   // a dinosaur ran into a wall at (x, y)
@@ -738,7 +779,7 @@ export class Coop {
       for (const t of g.targets()) {
         if (!t.player || (Math.hypot(t.x - hx, t.y - hy) > DINO_JAWS + t.r && Math.hypot(t.x - z.x, t.y - z.y) > z.r + t.r + 0.7)) continue;
         z.bite = DINO_BITE;
-        g.hitTank(t, null, DINO_DAMAGE);
+        g.hitTank(t, z, DINO_DAMAGE);
         sound.splat();
         break;
       }
@@ -825,7 +866,7 @@ export class Coop {
     z.upTime = WORM_UP;
     z.room = Math.max(0.5, g.map.tank.at(z.x, z.y) - 1);   // so it doesn't lean into a wall
     for (const t of g.targets()) {
-      if (t.player && Math.hypot(t.x - z.x, t.y - z.y) < WORM_HIT + t.r) g.hitTank(t, null, WORM_DAMAGE);
+      if (t.player && Math.hypot(t.x - z.x, t.y - z.y) < WORM_HIT + t.r) g.hitTank(t, z, WORM_DAMAGE);
     }
     g.burst(z.x, z.y, 40, [110, 84, 56], 14, 0.8, 2.4);
     g.burst(z.x, z.y, 14, [70, 52, 34], 8, 1.0, 3.2);
@@ -849,7 +890,8 @@ export class Coop {
       z.y = ny;
     } else if (z.bite <= 0) {
       z.bite = SPIDER_BITE;
-      g.hitTank(target, null, SPIDER_DAMAGE);
+      if (target.tower) this.biteTarget(z, target, SPIDER_DAMAGE);   // castle defence's towers (traps.js)
+      else g.hitTank(target, z, SPIDER_DAMAGE);
       sound.splat();
     }
     z.vx = (z.x - ox) / Math.max(dt, 1e-3);
@@ -886,7 +928,7 @@ export class Coop {
         z.squeeze -= dt;
         if (z.squeeze <= 0) {
           z.squeeze = ALIEN_SQUEEZE;
-          g.hitTank(t, null, ALIEN_DAMAGE);
+          g.hitTank(t, z, ALIEN_DAMAGE);
           sound.splatSmall();
         }
         face = t;
@@ -983,7 +1025,7 @@ export class Coop {
     for (const t of g.targets()) {
       if (!t.player || !t.alive || Math.abs((t.z || 0) - az) > 2) continue;
       const dx = t.x - z.x, dy = t.y - z.y, along = dx * c + dy * s;
-      if (along > 1 && along < len + t.r && Math.abs(dx * s - dy * c) < t.r + 0.3) g.hitTank(t, null, HERMIT_DAMAGE);
+      if (along > 1 && along < len + t.r && Math.abs(dx * s - dy * c) < t.r + 0.3) g.hitTank(t, z, HERMIT_DAMAGE);
     }
     if (len < d - 0.01) g.destruction.hit(ex, ey);
     g.burst(ex, ey, 14, [255, 70, 50], 9, 0.35, 1.3);
@@ -1062,7 +1104,7 @@ export class Coop {
       if (z.timer <= 0) {
         const [hx, hy, hz] = z.hands, d = Math.hypot(z.goal.x - hx, z.goal.y - hy);
         this.flights.push({ t, from: [hx, hy, hz + 0.3], to: [z.goal.x, z.goal.y], wall: z.goal.wall, u: 0,
-                            dur: Math.max(0.3, d / SANTA_FLY), arc: 2 + d * 0.12, damage: SANTA_DAMAGE });
+                            dur: Math.max(0.3, d / SANTA_FLY), arc: 2 + d * 0.12, damage: SANTA_DAMAGE, by: z });
         t.carried = 'flying';
         z.prey = null;
         z.state = 'chase';
@@ -1142,7 +1184,7 @@ export class Coop {
         g.burst(t.x, t.y, 16, [150, 130, 100], 8, 0.5, 1.8);
         sound.boom();
       }
-      if (f.damage) g.hitTank(t, null, f.wall ? f.damage : f.damage - 1);
+      if (f.damage) g.hitTank(t, f.by || null, f.wall ? f.damage : f.damage - 1);
       if (g.map.water.at(t.x, t.y) < -0.2) g.fallIn(t);
     }
     this.flights = this.flights.filter(f => f.u < 1);
@@ -1155,6 +1197,11 @@ export class Coop {
   }
 
   draw(z) {
+    this.drawPlain(z);
+    if (z.taunt > 0) poseTaunt(this.game, z);
+  }
+
+  drawPlain(z) {
     const white = z.flash > 0 ? 3 : 1;
     if (z.mesh) z.mesh.material.color.setRGB(white, white, white);
     if (z.kind === 'zombie') {
@@ -1183,9 +1230,9 @@ export class Coop {
       const c = Math.cos(z.angle), s = Math.sin(z.angle);   // just ahead of the face, small until it charges
       z.glow.position.set(z.eye[0] + c * 0.15, z.eye[1] + s * 0.15, z.eye[2] + 0.4);
       z.glow.scale.setScalar(0.28 + 0.04 * Math.sin(this.clock * 5) + 1.4 * k);
-      z.shadow.position.set(z.x - 0.9, z.y + 1.7, Z.shadow);
-      z.shadow.rotation.z = Math.atan2(1.7, -0.9);
-      z.shadow.scale.set(5, 1.8, 1);
+      z.shadow.position.set(z.x - 1.3, z.y + 2.5, Z.shadow);
+      z.shadow.rotation.z = Math.atan2(2.5, -1.3);
+      z.shadow.scale.set(7.2, 2.6, 1);
       z.mark.visible = !!z.spot;
       if (z.spot) {
         z.mark.position.set(z.spot[0], z.spot[1], z.spot[2] + Z.scorch + 0.02);
@@ -1193,9 +1240,9 @@ export class Coop {
       }
     } else if (z.kind === 'santa') {
       z.hands = z.rig.update(z.x, z.y, z.angle, z.walk * 1.2, this.clock, z.arms, z.flash > 0);
-      z.shadow.position.set(z.x - 1.2, z.y + 2.4, Z.shadow);
-      z.shadow.rotation.z = Math.atan2(2.4, -1.2);
-      z.shadow.scale.set(7.5, 3.6, 1);
+      z.shadow.position.set(z.x - 1.75, z.y + 3.5, Z.shadow);
+      z.shadow.rotation.z = Math.atan2(3.5, -1.75);
+      z.shadow.scale.set(11, 5.3, 1);
     } else if (z.kind === 'alien') {
       z.rig.update(z.x, z.y, z.z, z.angle, this.clock, z.pulse, z.prey ? [z.prey.x, z.prey.y] : null, z.flash > 0);
       const lift = z.z - (z.ground || 0);   // its shadow, away from the sun and softer the higher it floats

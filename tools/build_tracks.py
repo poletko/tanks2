@@ -13,11 +13,12 @@ model, a bot steering along the line) lands in LAP_TIME are scored (corners firs
 roads before footpaths, width, crossing the river) and the best ten that overlap little are kept. The
 start line goes on a straight away from any crossing.
 
-    python3 tools/build_tracks.py [--debug]     # --debug also writes data/tracks_debug.png
+    python3 tools/build_tracks.py [--map piran] [--debug]     # --debug also writes data/tracks_debug.png
 """
 import heapq
 import json
 import math
+import multiprocessing
 import os
 import random
 import sys
@@ -25,23 +26,27 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 
+import maps   # tools/maps.py
+
 GRID_RES = 0.5
 TANK_R = 1.05            # src/game.js
 TANK_SPEED = 24.375      # Tank Arena's 15, +25%, +30%
 TURN_SPEED = 7.0
 CLEAR_NODE = 2.2         # nodes are nudged off walls until this far, if they can be
 CLEAR_MIN = TANK_R + 0.45   # least clearance anywhere on a track
-LAP_TIME = (58, 80)      # simulated bot lap in seconds; people drive a little slower: ~60-90 s
+LAP_TIME = maps.pick().get('lap_time', (58, 80))      # simulated bot lap in seconds; people drive a little slower: ~60-90 s
+LAP_LENGTH = maps.pick().get('lap_length', (1200, 2400))   # metres
 TRACKS = 10
-TROMOSTOVJE = (490, 555)
+MIDDLE = maps.pick()['middle']   # Tromostovje, or the other map's main square
 STEP = 2.0               # metres between track points
-SIDE_DIST = 20           # two parts of a track this close and nearly parallel run side by side ...
+SIDE_DIST = maps.pick().get('side_dist', 20)           # two parts of a track this close and nearly parallel run side by side ...
+SPAN = maps.pick().get('ring_span', 1)
 SIDE_MAX = 30            # ... for at most this many metres: longer confuses players (crossings are fine)
 ROADS = {"primary", "secondary", "tertiary", "residential", "living_street", "pedestrian", "service",
          "unclassified"}
 SKIP_SUB = {"sidewalk", "crossing"}   # sidewalks run beside the road they belong to
 
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+root = maps.pick()['dir']
 
 
 class Field:
@@ -328,7 +333,7 @@ def candidates(pos, edges, eadj, rng, trials):
     (a figure eight: the track crosses itself there)."""
     nodes = list(eadj)
     xy = np.array([pos[u] for u in nodes])
-    hub = nodes[int(np.argmin((xy[:, 0] - TROMOSTOVJE[0]) ** 2 + (xy[:, 1] - TROMOSTOVJE[1]) ** 2))]
+    hub = nodes[int(np.argmin((xy[:, 0] - MIDDLE[0]) ** 2 + (xy[:, 1] - MIDDLE[1]) ** 2))]
 
     def ring(start, k, span):
         """k-1 more anchors around a jittered polygon with start as one corner, or None"""
@@ -352,7 +357,7 @@ def candidates(pos, edges, eadj, rng, trials):
             px, py = rng.uniform(120, 900), rng.uniform(120, 900)
             first = nodes[int(np.argmin((xy[:, 0] - px) ** 2 + (xy[:, 1] - py) ** 2))]
         if rng.random() < 0.4:   # figure eight
-            a, b = ring(first, rng.choice((3, 4)), rng.uniform(110, 200)), ring(first, rng.choice((3, 4)), rng.uniform(110, 200))
+            a, b = ring(first, rng.choice((3, 4)), rng.uniform(110, 200) * SPAN), ring(first, rng.choice((3, 4)), rng.uniform(110, 200) * SPAN)
             if not a or not b:
                 continue
             anchors = [first] + a + [first] + b
@@ -360,7 +365,7 @@ def candidates(pos, edges, eadj, rng, trials):
                 continue
         else:
             k = rng.choice((4, 5, 5, 6, 7))
-            rest = ring(first, k, rng.uniform(140, 300))
+            rest = ring(first, k, rng.uniform(140, 300) * SPAN)
             if not rest:
                 continue
             anchors = [first] + rest
@@ -371,7 +376,7 @@ def candidates(pos, edges, eadj, rng, trials):
             continue
         pts = walk_route(route, anchors[0], edges, pos)
         length = sum(edges[eid]['length'] for eid in route)
-        if pts and 1200 < length < 2400:
+        if pts and LAP_LENGTH[0] < length < LAP_LENGTH[1]:
             out.append(dict(route=route, pts=pts, length=length))
     return out
 
@@ -406,6 +411,15 @@ def side_by_side(pts):
     return best * STEP
 
 
+def doubles_back(pts, close):
+    """does the line come within `close` metres of where it was 30 to 130 metres before"""
+    P = np.array(pts)
+    for k in range(int(30 / STEP), int(130 / STEP)):
+        if (np.hypot(*(P - np.roll(P, k, 0)).T) < close).any():
+            return True
+    return False
+
+
 def pick_start(pts, cross):
     """rotate the loop so it starts on the straightest stretch (grid behind, 40 m ahead) away from crossings"""
     P = np.array(pts)
@@ -433,6 +447,8 @@ def finish(c, edges, field):
         return None
     if side_by_side(pts) > SIDE_MAX:
         return None
+    if doubles_back(pts, maps.pick().get('hairpin', 0)):
+        return None
     cross = crossings(pts)
     c['crosses'] = bool(cross.any())
     pts = pick_start(pts, cross)
@@ -453,6 +469,17 @@ def finish(c, edges, field):
     return c
 
 
+SHARED = SEARCH = None
+
+
+def search(seed):
+    return candidates(*SEARCH, random.Random(seed), 7000)
+
+
+def finish_shared(c):
+    return finish(c, *SHARED)
+
+
 def main():
     size = json.load(open(os.path.join(root, 'map.json')))['size']
     streets = json.load(open(os.path.join(root, 'streets.json')))
@@ -460,19 +487,30 @@ def main():
     pos, adj, seg_info = build_graph(streets, field, size)
     edges, eadj = contract(pos, adj, seg_info)
     print('graph:', len(adj), 'nodes,', len(edges), 'edges,', round(sum(e['length'] for e in edges.values())), 'm')
-    rng = random.Random(7)
-    cands = candidates(pos, edges, eadj, rng, 40000)
+    searches = maps.pick().get('searches')
+    if searches:   # side by side, each with its own seed
+        global SEARCH
+        SEARCH = (pos, edges, eadj)
+        with multiprocessing.get_context('fork').Pool(searches) as pool:
+            cands = [c for found in pool.map(search, range(searches)) for c in found]
+        cands = list({frozenset(c['route']): c for c in cands}.values())
+    else:
+        cands = candidates(pos, edges, eadj, random.Random(7), 40000)
     print('loops:', len(cands))
     done = []
-    for c in cands:
-        c = finish(c, edges, field)
+    # one process per core but two, sharing edges and field by fork; the order, and so the result, stays the same
+    global SHARED
+    SHARED = (edges, field)
+    with multiprocessing.get_context('fork').Pool(max(1, (os.cpu_count() or 2) - 2)) as pool:
+        finished = pool.map(finish_shared, cands, chunksize=16)
+    for c in finished:
         if c and LAP_TIME[0] <= c['time'] <= LAP_TIME[1]:
             done.append(c)
     print('in lap time:', len(done))
     done.sort(key=lambda c: -c['score'])
 
-    def near_tromostovje(c):
-        return min(math.dist(p, TROMOSTOVJE) for p in c['pts']) < 15
+    def near_middle(c):
+        return min(math.dist(p, MIDDLE) for p in c['pts']) < 15
 
     for c in done:
         P = np.array(c['pts'])
@@ -484,7 +522,9 @@ def main():
         return sum(edges[e]['length'] for e in set(c['route']) & set(o['route'])) / min(c['length'], o['length'])
 
     # greedy: the best score, less for sharing streets with or sitting close to tracks already chosen
-    chosen = [max(done, key=lambda c: (near_tromostovje(c), c['score']))]
+    if not done:
+        sys.exit('no loops: are the streets wide enough? (tools/street_test.py)')
+    chosen = [max(done, key=lambda c: (near_middle(c), c['score']))]
     while len(chosen) < TRACKS:
         best, best_v = None, -1e9
         for c in done:
