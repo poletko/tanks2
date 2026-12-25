@@ -1735,9 +1735,9 @@ async def tracks(args, base, cdp_port):
     r = await page.eval("""(() => { const g = window.game; g.setMode('race'); g.selectTrack(g.race.tracks.findIndex(t => t.jumps.length));
       g.addDemoPlayer(); g.startRace(); let top = 0;
       for (let i = 0; i < 60 * 40 && !g.stunts.judged.length; i++) { g.update(1 / 60); top = Math.max(top, g.players[0].tank?.lift || 0); }
-      return { top, judged: g.stunts.judged[0], rings: g.stunts.list.length }; })()""")
+      return { top, judged: g.stunts.judged[0], rings: g.stunts.list.length, flared: g.stunts.flared }; })()""")
     print('jump in a race:', r)
-    assert r['rings'] == 1 and r['top'] > 3 and r['judged'] and r['judged'][1][0][2] == 3, r
+    assert r['rings'] == 1 and r['flared'] >= 1 and r['top'] > 3 and r['judged'] and r['judged'][1][0][2] == 3, r
     if args.shots:
         await page.eval("""(() => { const g = window.game, r = g.stunts.list[0].ring; g.cam.x = r.x; g.cam.y = r.y; g.cam.view = 45; g.applyCamera(); return 1; })()""")
         await page.shot(os.path.join(args.shots, 'ring.png'))

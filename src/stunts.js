@@ -34,6 +34,8 @@ const PRIZE = 3;                    // power-ups for the best
 const SOLO = 1;                     // metres from the middle that win when racing alone
 const BURN = 3, BURN_HP = 2;        // seconds, and health it takes; never the last of it
 const FLAMES = 40;
+const FLARE = 1.6;                  // seconds a ring and the tank that got through it blaze (`flare`)
+const WAVE = 20;                    // metres the waves of light from it spread
 
 const round = v => +v.toFixed(2);
 
@@ -185,10 +187,14 @@ export class Stunts {
     this.pads = [];            // turbo pads, a jump's and those on their own: { x, y, c, s, w, mesh }
     this.rounds = new Map();   // 'jump:lap' -> { off: Map(player -> metres from the middle), wait, done }
     this.judged = [];          // for the browser test
+    this.flares = [];          // rings just flown through: { o, t, age, waves, flash, halo }
+    this.flared = 0;           // how many so far, for the browser test
   }
 
   show(track) {
     const scene = this.game.scene;
+    for (const f of this.flares) this.douse(f);
+    this.flares = [];
     for (const o of this.list) {
       for (const r of o.rigs) r.remove();
       for (const m of o.meshes) {
@@ -241,7 +247,8 @@ export class Stunts {
       part(rig.root, new THREE.TorusGeometry(RING_R, 0.3, 10, 72), red, [0, 0, h]).rotation.y = Math.PI / 2 - RING_LEAN;
       rig.bake('hoop' + h);
       o.rigs.push(rig);
-      o.meshes.push(this.flat(RING_R * 3.4, RING_R * 3.4, j.ring, { map: this.game.glow, color: 0xff6a1a, opacity: 0.5, blending: THREE.AdditiveBlending }));
+      const glow = this.flat(RING_R * 3.4, RING_R * 3.4, j.ring, { map: this.game.glow, color: 0xff6a1a, opacity: 0.5, blending: THREE.AdditiveBlending });
+      o.meshes.push(glow);
       const mat = new THREE.MeshBasicMaterial({ map: this.game.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
       const fire = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, FLAMES);
       fire.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES * 3), 3);
@@ -249,7 +256,7 @@ export class Stunts {
       fire.frustumCulled = false;
       scene.add(fire);
       o.meshes.push(fire);
-      o.ring = { x: rx, y: ry, h, fire, i: trackIndex(track, rx, ry, j.a) };
+      o.ring = { x: rx, y: ry, h, fire, glow, hot: 0, i: trackIndex(track, rx, ry, j.a) };
       this.flicker(o, 0);
     }
     return o;
@@ -257,16 +264,72 @@ export class Stunts {
 
   // the flames round a ring
   flicker(o, time) {
-    const { x, y, h, fire } = o.ring, m = new THREE.Matrix4(), low = Math.sin(RING_LEAN), high = Math.cos(RING_LEAN);
+    const { x, y, h, fire, glow, hot } = o.ring, m = new THREE.Matrix4(), low = Math.sin(RING_LEAN), high = Math.cos(RING_LEAN);
     for (let k = 0; k < FLAMES; k++) {
       const a = k / FLAMES * Math.PI * 2, wave = Math.sin(time * 11 + k * 2.4) * 0.5 + Math.sin(time * 17 + k * 5.1) * 0.5;
-      const r = RING_R + 0.15 + wave * 0.25, across = Math.cos(a) * r, up = Math.sin(a) * r, size = 1.6 + wave * 0.55;
+      const r = RING_R + 0.15 + wave * 0.25, across = Math.cos(a) * r, up = Math.sin(a) * r, size = (1.6 + wave * 0.55) * (1 + hot * 1.3);
       m.makeScale(size, size, 1).setPosition(x + o.ux * up * low - o.uy * across, y + o.uy * up * low + o.ux * across, h + up * high + 0.2);
       fire.setMatrixAt(k, m);
-      fire.instanceColor.setXYZ(k, 1, 0.42 + wave * 0.2, 0.08);
+      fire.instanceColor.setXYZ(k, 1, 0.42 + wave * 0.2 + hot * 0.5, 0.08 + hot * 0.6);
     }
+    glow.material.opacity = 0.5 + hot * 0.5;
+    glow.scale.setScalar(1 + hot);
     fire.instanceMatrix.needsUpdate = true;
     fire.instanceColor.needsUpdate = true;
+  }
+
+  // tank t got through ring o: both blaze, and waves of light run out from the ring (seen from far above, over the roofs)
+  flare(t, o) {
+    const scene = this.game.scene, { x, y, h } = o.ring;
+    const light = (geo, color, order) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: geo.type === 'RingGeometry' ? null : this.game.glow, color, transparent: true,
+        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+      m.position.set(x, y, h);
+      m.renderOrder = order;
+      scene.add(m);
+      return m;
+    };
+    const own = new THREE.Color(...t.player.color.map(v => v / 255));
+    this.flares.push({ o, t, age: 0,
+      waves: [light(new THREE.RingGeometry(0.86, 1, 64), 0xfff0b0, 11), light(new THREE.RingGeometry(0.9, 1, 64), own, 11)],
+      flash: light(new THREE.PlaneGeometry(1, 1), 0xffd070, 11), halo: light(new THREE.PlaneGeometry(1, 1), 0xffb020, 9) });
+    this.flared++;
+    this.game.burst(x, y, 50, [255, 215, 90], 24, 0.9, 3);
+    this.game.burst(x, y, 24, t.player.color, 18, 0.9, 3);
+    sound.good();
+    this.game.pad(t.player)?.rumble(0.8, 0.8, 250);
+  }
+
+  blaze(dt) {
+    for (const o of this.list) if (o.ring) o.ring.hot = 0;
+    for (const f of this.flares) {
+      f.age += dt;
+      const k = Math.min(1, f.age / FLARE), left = 1 - k;
+      f.o.ring.hot = Math.max(f.o.ring.hot, left);
+      f.waves.forEach((w, i) => {   // the second a little behind the first
+        const q = Math.min(1, Math.max(0, (f.age - i * 0.18) / 0.9));
+        w.scale.setScalar(RING_R + (WAVE - RING_R) * (1 - (1 - q) ** 2));
+        w.material.opacity = q > 0 ? 1 - q : 0;
+      });
+      f.flash.scale.setScalar(RING_R * (4 + 5 * k));
+      f.flash.material.opacity = Math.max(0, 1 - f.age / 0.45);
+      const t = f.t;
+      f.halo.visible = t.alive && !t.sinking;
+      f.halo.position.set(t.x, t.y, (t.lift || 0) + 0.5);
+      f.halo.scale.setScalar(11 + Math.sin(f.age * 22) * 1.2);
+      f.halo.material.opacity = Math.min(1, left * 1.6);
+      if (f.halo.visible && Math.random() < dt * 60) this.game.burst(t.x, t.y, 1, [255, 215, 90], 4, 0.6, 2.2);   // a golden trail
+      if (k >= 1) this.douse(f);
+    }
+    this.flares = this.flares.filter(f => f.age < FLARE);
+  }
+
+  douse(f) {
+    for (const m of [...f.waves, f.flash, f.halo]) {
+      this.game.scene.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
   }
 
   reset() {
@@ -302,6 +365,7 @@ export class Stunts {
   update(dt) {
     const g = this.game;
     this.tex.offset.x = -(g.time * 1.5 % 1);
+    this.blaze(dt);
     for (const o of this.list) if (o.ring) this.flicker(o, g.time);
     for (const p of g.players) {
       const t = p.tank;
@@ -398,7 +462,7 @@ export class Stunts {
     if (round.off.has(p)) return;
     round.off.set(p, hit ? off : Infinity);
     if (hit) {
-      g.burst(t.x, t.y, 26, [255, 150, 40], 12, 0.5, 2.2);
+      this.flare(t, o);
       sound.flame();
     }
     if (round.done) {   // too late to be compared

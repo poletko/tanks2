@@ -80,7 +80,7 @@ on the track where it was lost, or just behind the last of the others if they ar
 - **Turbo pads**, on tracks that were given some in the editor: 1.5x speed for 1.3 s. Taken in a row, each before the last wears off,
   they add up: 1.5x, 2x, 3x, 4x, 5x. A jump's own pad counts too, but a jump is never longer than at 1.5x.
 - **Jumps**, on tracks that were given some in the editor: a turbo pad, a ramp and a burning ring some 9 m up; a tank looks larger the higher it flies. With turbo and driving
-  straight a tank flies through the middle of the ring, without turbo under it. Once everyone is past (or 15 s after the
+  straight a tank flies through the middle of the ring, without turbo under it. A hit makes the ring and the tank blaze, with waves of light round them. Once everyone is past (or 15 s after the
   first) the ring compares them: the nearest to its middle gets 3 random power-ups, those between one each, and the
   worst burns for 3 s (never the last health) and gets a POPRAVILO to heal with. Missing the ring counts as worst; alone,
   within 1 m of the middle wins.
