@@ -15,6 +15,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `custom_tracks.json` (`jumps`), placed in the track editor (J: `newJump` finds a straight, wide spot). `arc(u, s)` is the flight by speed;
   `t.fly.stunt` marks a tank in it (jumps.js skips those). `pass` notes who went by a ring and how far off, `judge` gives
   the prizes once everyone has (3 / 1 / burning and a repair: agreed with the user).
+  Turbo pads on their own are a track's `boosts` (T in the editor); pads in a row chain (`roll`, `t.chain`, `rush`) up to `CHAIN`'s 5 times
+  the speed, over `MAX_SPEED`; `chains(track)` predicts it for the editor. A tank then covers metres per step: check things along its way.
 - `src/townwall.js`: Piran's castle defence (`TownWall extends Castle`, as `game.castle`): an open wall-walk (`PLAN`, see `Deck`) over a
   breakable wall in place of the real one and its gate. A fallen stretch opens the tank field (`ground()`), monsters follow
   `Flow` (Dijkstra on a 1 m grid, recomputed when a stretch falls) through it to Tartinijev trg and take the town's

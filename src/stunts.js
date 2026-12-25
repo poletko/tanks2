@@ -5,6 +5,8 @@
 // `newJump` puts it, without it under it. It flies the way it was heading and can't steer, only aim and fire.
 // Each ring compares, once per lap, how near its middle everyone flew (`judge`): the best gets PRIZE random power-ups, those
 // between one each, the worst burns for a while and gets a repair; missing the ring counts as worst. The user asked for these.
+// Turbo pads can also lie on their own (`boosts` of a track, [[x, y], ...]; editor: T). Pads taken one after another, each before
+// the last one's PAD_TIME is up, make a chain (`tank.chain`), each worth more speed (CHAIN; up to 5 times: the user's wish).
 import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { Rig, part, BOX, DRUM } from './rig.js';
@@ -23,6 +25,8 @@ const RING_LEAN = 0.65;             // radians it leans, so it shows as an ellip
 export const RING_H = [1.6, 7];     // how low and high a ring may be
 const TURBO_BEFORE = 14;            // metres from a pad to the lip
 const PAD_LEN = 5, PAD_TIME = 1.3;  // of a turbo pad: metres, seconds it lasts
+export const CHAIN = [1.5, 2, 3, 4, 5];   // times normal speed after the 1st, 2nd ... pad of a chain
+const EASE = 6;                     // how fast that goes again once the chain is over, times normal speed per second
 const PAD_REACH = 45;               // metres from a pad to the lip at which a tank still has it
 const PASS = 12;                    // metres off the middle within which driving past a ring counts as missing it
 const WAIT = 15;                    // seconds after the first one that a ring waits for the rest
@@ -118,11 +122,33 @@ export function flight(j, map, turbo = true) {
   return { pad, path, off, through: off != null && off <= RING_HIT, room };
 }
 
-// jumps as saved, without anything unusable
+const ok = (p, n) => Array.isArray(p) && p.length === n && p.every(Number.isFinite);
+
+// jumps, and turbo pads on their own, as saved, without anything unusable
+export const cleanBoosts = list => (Array.isArray(list) ? list : []).filter(p => ok(p, 2));
 export function cleanJumps(list) {
-  const ok = (p, n) => Array.isArray(p) && p.length === n && p.every(Number.isFinite);
   return (Array.isArray(list) ? list : []).filter(j => j && ok(j.ramp, 2) && Number.isFinite(j.a))
     .map(j => ({ ramp: j.ramp, a: j.a, turbo: ok(j.turbo, 2) ? j.turbo : null, ring: ok(j.ring, 3) ? j.ring : null }));
+}
+
+// the speed each turbo pad of the track gives someone who takes them all, flat out: Map(pad's [x, y] -> times normal speed);
+// top: normal full speed, m/s
+export function chains(track, top) {
+  const pads = [...(track.jumps || []).filter(j => j.turbo).map(j => ({ p: j.turbo, i: trackIndex(track, ...j.turbo, j.a), jump: !!j.ramp })),
+                ...(track.boosts || []).map(p => ({ p, i: trackIndex(track, ...p) }))].sort((a, b) => a.i - b.i);
+  const out = new Map(), air = reach(1);
+  let n = 0;
+  for (let k = 0; k < pads.length * 2; k++) {   // twice round, so a chain over the start line counts too
+    const q = pads[k % pads.length], was = pads[(k + pads.length - 1) % pads.length];
+    if (k) {
+      const gap = ((q.i - was.i + track.n) % track.n || (pads.length > 1 ? 0 : track.n)) * track.step, v = top * CHAIN[n - 1];
+      const time = (gap - PAD_LEN) / v + (was.jump && gap > air ? air / (top * TURBO_SPEED * FLOAT) - air / v : 0);
+      if (time > PAD_TIME) n = 0;
+    }
+    n = Math.min(CHAIN.length, n + 1);
+    out.set(q.p, CHAIN[n - 1]);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ in the game
@@ -151,10 +177,12 @@ export class Stunts {
   // top: a tank's normal full speed in a race, m/s
   constructor(game, top, layer) {
     this.game = game;
+    this.top = top;
     this.fast = top * TURBO_SPEED;
     this.layer = layer;
     this.tex = padTexture();
     this.list = [];
+    this.pads = [];            // turbo pads, a jump's and those on their own: { x, y, c, s, w, mesh }
     this.rounds = new Map();   // 'jump:lap' -> { off: Map(player -> metres from the middle), wait, done }
     this.judged = [];          // for the browser test
   }
@@ -169,28 +197,39 @@ export class Stunts {
         m.material.dispose();
       }
     }
+    for (const { mesh } of this.pads) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     this.track = track;
+    this.pads = [...(track?.jumps || []).filter(j => j.turbo).map(j => this.buildPad(j.turbo, track, j.a)),
+                 ...(track?.boosts || []).map(p => this.buildPad(p, track))];
     this.list = (track?.jumps || []).map(j => this.build(j, track));
     this.reset();
+  }
+
+  flat(w, h, p, opts) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...opts }));
+    m.position.set(p[0], p[1], Z.marks + 0.01);
+    m.renderOrder = this.layer + 0.2;
+    this.game.scene.add(m);
+    return m;
+  }
+
+  // a turbo pad across the road, along the track
+  buildPad(p, track, near = null) {
+    const i = trackIndex(track, ...p, near), a = Math.atan2(track.dir[i][1], track.dir[i][0]);
+    const w = Math.min(WIDTH, Math.max(3, this.game.map.tank.at(...p) * 2));
+    const mesh = this.flat(PAD_LEN, w, p, { map: this.tex, opacity: 0.92 });
+    mesh.rotation.z = a;
+    return { x: p[0], y: p[1], c: Math.cos(a), s: Math.sin(a), w, mesh };
   }
 
   build(j, track) {
     const scene = this.game.scene, ux = Math.cos(j.a), uy = Math.sin(j.a), [x, y] = j.ramp, map = this.game.map;
     const width = p => Math.min(WIDTH, Math.max(3, map.tank.at(p[0], p[1]) * 2));
-    const o = { x, y, ux, uy, w: width(j.ramp), rigs: [rampRig(scene, x, y, ux, uy, width(j.ramp))], meshes: [], ring: null, pad: null };
-    const flat = (w, h, p, opts) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...opts }));
-      m.position.set(p[0], p[1], Z.marks + 0.01);
-      m.renderOrder = this.layer + 0.2;
-      scene.add(m);
-      o.meshes.push(m);
-      return m;
-    };
-    if (j.turbo) {
-      const i = trackIndex(track, ...j.turbo, j.a), a = Math.atan2(track.dir[i][1], track.dir[i][0]), w = width(j.turbo);
-      flat(PAD_LEN, w, j.turbo, { map: this.tex, opacity: 0.92 }).rotation.z = a;
-      o.pad = { x: j.turbo[0], y: j.turbo[1], c: Math.cos(a), s: Math.sin(a), w };
-    }
+    const o = { x, y, ux, uy, w: width(j.ramp), rigs: [rampRig(scene, x, y, ux, uy, width(j.ramp))], meshes: [], ring: null };
     if (j.ring) {
       const [rx, ry, h] = j.ring, rig = new Rig(scene), iron = rig.look('#5a4636', { gloss: 0.3 }), red = rig.look('#d8431f');
       rig.root.position.set(rx, ry, 0);
@@ -202,7 +241,7 @@ export class Stunts {
       part(rig.root, new THREE.TorusGeometry(RING_R, 0.2, 8, 40), red, [0, 0, h]).rotation.y = Math.PI / 2 - RING_LEAN;
       rig.bake('hoop' + h);
       o.rigs.push(rig);
-      flat(RING_R * 3.4, RING_R * 3.4, j.ring, { map: this.game.glow, color: 0xff6a1a, opacity: 0.5, blending: THREE.AdditiveBlending });
+      o.meshes.push(this.flat(RING_R * 3.4, RING_R * 3.4, j.ring, { map: this.game.glow, color: 0xff6a1a, opacity: 0.5, blending: THREE.AdditiveBlending }));
       const mat = new THREE.MeshBasicMaterial({ map: this.game.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
       const fire = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, FLAMES);
       fire.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES * 3), 3);
@@ -281,17 +320,36 @@ export class Stunts {
     }
   }
 
-  // on the ground: over a pad, or up a ramp (drawn higher)
+  // tank t has just come to (t.x, t.y), called every 0.4 m so a fast one can't miss a pad: on a turbo pad?
+  roll(t) {
+    if (this.game.race.state !== 'racing' || t.fly) return;
+    for (const o of this.pads) {
+      const px = t.x - o.x, py = t.y - o.y;
+      if (Math.abs(px * o.c + py * o.s) > PAD_LEN / 2 || Math.abs(py * o.c - px * o.s) > o.w / 2) continue;
+      t.turbo = Math.max(t.turbo, PAD_TIME);
+      const c = t.chain || (t.chain = { n: 0, left: 0, pads: new Set() });
+      c.left = PAD_TIME;
+      if (c.pads.has(o)) continue;   // each counts once, so circling on one doesn't help
+      c.pads.add(o);
+      c.n = Math.min(CHAIN.length, c.n + 1);
+      sound.gate();
+      if (c.n > 1) t.player.label = { text: `TURBO ${CHAIN[c.n - 1]}×`.replace('.', ','), time: this.game.time };
+    }
+  }
+
+  // how many times normal speed tank t's chain of pads gives it now (1: none); once a step
+  rush(t, dt) {
+    if (t.chain && (t.chain.left -= dt) <= 0) t.chain = null;
+    const want = t.chain ? CHAIN[t.chain.n - 1] : 1;
+    return t.rush = Math.max(want, (t.rush || 1) - EASE * dt);
+  }
+
+  // on the ground: up a ramp (drawn higher)
   drive(t) {
     let lift = 0;
     for (const o of this.list) {
       const dx = t.x - o.x, dy = t.y - o.y, s = dx * o.ux + dy * o.uy;
       if (s > -LENGTH && s < 0.3 && Math.abs(dy * o.ux - dx * o.uy) < o.w / 2) lift = Math.min(HEIGHT, HEIGHT * (1 + s / LENGTH));
-      if (!o.pad || this.game.race.state !== 'racing') continue;
-      const px = t.x - o.pad.x, py = t.y - o.pad.y;
-      if (Math.abs(px * o.pad.c + py * o.pad.s) > PAD_LEN / 2 || Math.abs(py * o.pad.c - px * o.pad.s) > o.pad.w / 2) continue;
-      if (!(t.turbo > PAD_TIME - 0.4)) sound.gate();
-      t.turbo = Math.max(t.turbo, PAD_TIME);
     }
     if (lift || t.ramped) t.lift = lift;
     t.ramped = lift > 0;
@@ -326,7 +384,7 @@ export class Stunts {
     const g = this.game, r = o.ring, dx = t.x - r.x, dy = t.y - r.y, s = dx * o.ux + dy * o.uy;
     const at = t.rings || (t.rings = []), was = at[k];
     at[k] = s;
-    if (!(was < 0 && s >= 0 && s - was < 8) || g.race.state !== 'racing' || p.race.finished != null) return;
+    if (!(was < 0 && s >= 0 && s - was < 12) || g.race.state !== 'racing' || p.race.finished != null) return;
     const across = dy * o.ux - dx * o.uy;
     if (Math.abs(across) > PASS || Math.cos(t.angle) * o.ux + Math.sin(t.angle) * o.uy < 0.3) return;
     // which lap's ring; not when the track only crosses here on its way elsewhere

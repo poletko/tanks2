@@ -6,7 +6,7 @@ import { Z } from './world.js';
 import { fetchRetry } from './load.js';
 import { MAP } from './maps.js';
 import { buildTrack } from './tracks.js';
-import { cleanJumps } from './stunts.js';
+import { cleanJumps, cleanBoosts } from './stunts.js';
 
 export const LAPS = 3;
 export const COUNTDOWN = 3;
@@ -38,6 +38,7 @@ export async function loadTracks(map) {
     track.auto = auto;
     track.hidden = !!e.hidden;
     track.jumps = cleanJumps(e.jumps);
+    track.boosts = cleanBoosts(e.boosts);
     return track;
   });
 }

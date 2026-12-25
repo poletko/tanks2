@@ -51,7 +51,7 @@ const CATCHUP_FROM = 15;
 const CATCHUP_FULL = 200;
 const SPREAD = 0.1;
 const TURBO_TIME = 3.0;       // power-ups
-const MAX_SPEED = 2.2;        // speed multiplier never over this, catch-up and turbo together
+const MAX_SPEED = 2.2;        // speed multiplier never over this, catch-up and turbo together (a chain of turbo pads goes further, stunts.js)
 const SHIELD_TIME = 5.0;
 const TRIPLE_SHOTS = 3;
 const TRIPLE_ANGLE = 0.16;
@@ -826,7 +826,14 @@ export class Game {
       r.clock += dt;
       for (const p of this.players) {
         const before = p.race.next;
-        const done = p.tank && p.tank.alive && !p.tank.sinking && r.progress(p, p.tank.x, p.tank.y);
+        // every 2 m of the way since the last step: at the end of a chain of turbo pads a tank covers up to 9 m in one
+        const k = p.tank, [ox, oy] = k?.raceAt || [0, 0], far = k ? Math.hypot(k.x - ox, k.y - oy) : 0;
+        const parts = k?.raceAt && far < 12 ? Math.max(1, Math.ceil(far / 2)) : 1;
+        let done = false;
+        if (k && k.alive && !k.sinking) {
+          for (let i = parts - 1; i >= 0 && !done; i--) done = r.progress(p, k.x - (k.x - ox) * i / parts, k.y - (k.y - oy) * i / parts);
+          k.raceAt = [k.x, k.y];
+        }
         if (p.race.next !== before || done) this.gatePassed(p, r.track.checkpoints[before]);
         // a gate missed: back to it, or the tank blows up and comes back before it (Race.pastGate)
         const t = p.tank, past = t && t.alive && !t.sinking ? r.pastGate(p, t.x, t.y) : 0;
@@ -1044,6 +1051,7 @@ export class Game {
       t.kick = Math.max(0, t.kick - dt * 6);
       t.invuln -= dt;
       t.turbo -= dt;
+      const rush = this.stunts.rush(t, dt);
       t.shield -= dt;
       if (t.ammo < AMMO_MAX) {
         t.reload += dt * boost;
@@ -1060,7 +1068,7 @@ export class Game {
       if (mx || my) {
         const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
         t.angle = approachAngle(t.angle, target, TURN_SPEED * pace * boost * dt);
-        const speed = top * Math.min(MAX_SPEED, boost * (t.turbo > 0 ? TURBO_SPEED : 1));
+        const speed = top * Math.min(Math.max(MAX_SPEED, rush), boost * Math.max(rush, t.turbo > 0 ? TURBO_SPEED : 1));
         const fwd = speed * Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
         const ox = t.x, oy = t.y;
         // in steps of at most 0.4 m, so a fast tank can't pass through a corner or jump the river bank
@@ -1072,7 +1080,8 @@ export class Game {
             t.x = Math.min(Math.max(t.x, bounds[0]), bounds[2]);
             t.y = Math.min(Math.max(t.y, bounds[1]), bounds[3]);
           }
-          if (this.jumps.launch(t, fwd, TANK_SPEED) || this.stunts.launch(t, fwd)) break;
+          this.stunts.roll(t);
+          if (this.jumps.launch(t, Math.min(fwd, top * TURBO_SPEED), TANK_SPEED) || this.stunts.launch(t, fwd)) break;
           // the river: firmly on land remembers the spot, the centre over the water means falling in
           const wet = this.map.water.at(t.x, t.y);
           if (wet > TANK_R + 0.6) t.safe = [t.x, t.y];
@@ -1435,7 +1444,9 @@ export class Game {
       ty = SPAWN_CENTER[1] + Math.sin(this.cam.t * 1.3) * 40;
       view = VIEW_MIN * 1.8;
     }
-    const k = 1 - Math.exp(-dt * 4);
+    // a chain of turbo pads: follow that much quicker, so the tank isn't at the edge of the screen
+    const rush = this.mode === 'race' ? Math.max(1, ...this.players.map(p => (p.tank?.alive && p.tank.rush || 1) / TURBO_SPEED)) : 1;
+    const k = 1 - Math.exp(-dt * 4 * rush);
     // co-op: exactly on the route (already smoothed), since the screen edge there is a wall for the tanks
     const follow = this.mode === 'coop' ? 1 : k;
     if (this.mode === 'castle' && this.castle.still) this.cam.view = view;

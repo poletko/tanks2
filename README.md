@@ -77,6 +77,8 @@ on the track where it was lost, or just behind the last of the others if they ar
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
 - Tanks drive and turn 50 % faster in a race than in the other modes.
+- **Turbo pads**, on tracks that were given some in the editor: 1.5x speed for 1.3 s. Taken in a row, each before the last wears off,
+  they add up: 1.5x, 2x, 3x, 4x, 5x. A jump's own pad counts too, but a jump is never longer than at 1.5x.
 - **Jumps**, on tracks that were given some in the editor: a turbo pad, a ramp and a burning ring. With turbo and driving
   straight a tank flies through the middle of the ring, without turbo under it. Once everyone is past (or 15 s after the
   first) the ring compares them: the nearest to its middle gets 3 random power-ups, those between one each, and the
@@ -187,7 +189,7 @@ to `data/corrections.json` and applies on top of the OpenStreetMap data, so down
 | 1 Zaprto | draw an area tanks can't drive on (stairs, bollards, market stalls) |
 | 2 Odprto | draw an area tanks can drive on (a passage OSM doesn't have) |
 | 3 Višina | click a building, then + / − (Shift: 0.5 m) to change its height, 0 to go back to automatic |
-| 4 Proge | fix a race track: drag its control points (the white square is the start), click the line to add one, right-click a point to remove it; Page Up / Page Down for the other tracks, H hides a track from the game, R goes back to the automatic line. Red on the line: too narrow for a tank. **J** puts a jump on the track at the mouse: ramp, turbo pad and burning ring in the right places. Drag any of them (the ramp takes the others along), + / − moves the ring up and down, right-click removes a part (the ramp: the whole jump). Dots show the flight with turbo (green: through the ring, red: past it or no room), grey ones without |
+| 4 Proge | fix a race track: drag its control points (the white square is the start), click the line to add one, right-click a point to remove it; Page Up / Page Down for the other tracks, H hides a track from the game, R goes back to the automatic line. Red on the line: too narrow for a tank. **J** puts a jump on the track at the mouse: ramp, turbo pad and burning ring in the right places. Drag any of them (the ramp takes the others along), + / − moves the ring up and down, right-click removes a part (the ramp: the whole jump). Dots show the flight with turbo (green: through the ring, red: past it or no room), grey ones without. **T** puts a turbo pad at the mouse; the number by each pad is the speed after it when all are taken flat out |
 
 Click to add points, double-click or Enter to finish, Backspace removes the last point, Esc cancels.
 Right-click an area to delete it. Drag with the right mouse button or use the arrow keys to pan; the wheel zooms.
