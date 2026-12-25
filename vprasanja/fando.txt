@@ -1,0 +1,19 @@
+# Otázky pro hráče Fando. (Vprašanja za igralca Fando; igralec je zakomentiran v src/game.js, PLAYER_COLORS.)
+# Soubor můžeš libovolně upravovat; změny platí po novém načtení hry.
+#
+# Řádky, které začínají znakem #, jsou poznámky a hra je nečte.
+#
+# Celou sadu ze složky sklopi připojíš řádkem "vključi:" (slovinsky „připoj“).
+#
+# Vlastní otázky piš dole, oddělené prázdným řádkem:
+#   otázka
+#   + správná odpověď
+#   - špatná odpověď   (jedna až tři)
+# nebo s číslem od 0 do 99:
+#   Kolik nohou má pavouk?
+#   = 8
+#
+# jezik: cs   hra mluví s hráčem česky
+
+jezik: cs
+vključi: sklopi/slovenscina-cs.txt

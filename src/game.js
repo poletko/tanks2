@@ -12,8 +12,8 @@ import { buildWorld, buildingHeight, updateFieldTexture, Z } from './world.js';
 import { Editor } from './editor.js';
 import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN, MISS_WARN, MISS_LIMIT } from './race.js';
 import { PowerUps, POWERUPS, Loot, LOOT } from './powerups.js';
-import { Jumps } from './jumps.js';
-import { Stunts, TURBO_SPEED } from './stunts.js';
+import { Jumps, HEIGHT as RAMP_HEIGHT } from './jumps.js';
+import { Stunts, CHAIN, TURBO_SPEED } from './stunts.js';
 import { MAP, switchMap } from './maps.js';
 import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
@@ -25,18 +25,27 @@ import { iconTexture } from './icons.js';
 import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
 import { Castle } from './castle.js';
 import { TownWall } from './townwall.js';
+import { Garage } from './garage.js';
+import { Preview, Workshop } from './workshop.js';
+import { STANDARD, alike, mixOf, statsOf } from './parts.js';
+import { avatarTexture } from './avatars.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
-const TANK_SIZE = 4 * TANK_SCALE;   // body sprite side, metres
+const DRAW_SCALE = TANK_SCALE * 1.12;   // drawn this much larger than what bumps into walls and is hit (TANK_R): the user's wish
+const AIR_GROW = 0.07;         // a flying tank is drawn this much larger per metre above the ramp: the camera is too far up to show it (the user's wish)
+const DRAW_SIZE = 4 * DRAW_SCALE;   // body sprite side, metres
 const TANK_R = 1.5 * TANK_SCALE;
 const TANK_SPEED = 24.375;    // m/s (Tank Arena's 15, +25%, +30%)
 const TURN_SPEED = 7.0;       // rad/s
+const PICK_UP = 0.3;          // seconds a standard tank takes to full speed (parts.js: accel) ...
+const BRAKE = 0.1;            // ... and any tank from it
 const RACE_PACE = 1.5;        // in a race tanks drive (and turn, so corners stay as tight) this much faster; the user asked for it
 const SQUEAL_FROM = 0.3;      // tyres squeal above this share of top speed x share of top turn rate ...
 const SQUEAL_RANGE = 0.3;     // ... at full volume this much above it
 const TURRET_SPEED = 14.0;
 const KB_TURRET_SPEED = 3.5;
 const BULLET_SPEED = 48;
+const CARRY = 0.8;            // the share of its own speed a tank gives what it fires (`Game.carry`): in a race shells were slower than a tank with turbo
 const BULLET_R = 0.4;
 const BULLET_LIFE = 4.0;
 const BULLET_BOUNCES = 1;
@@ -67,9 +76,12 @@ const VIEW_MARGIN = 30;       // room kept around the tanks
 const SPAWN_CENTER = MAP.spawn;   // Tromostovje or Tartinijev trg, in map metres
 const SPAWN_RADIUS = MAP.spawnRadius;
 const SPAWN_EDGE = 12;        // metres a tank coming back keeps from the screen edge
+const AVATAR_REST = 4.9;      // metres from the tank to its avatar, which hangs on a rubber band: how hard that pulls, how soon it
+const BAND = { pull: 70, calm: 5, reach: 6 };   // stops swinging, and how far from its place it can be left behind
+const AVATAR_SIZE = 3.6;      // metres, the animal over a tank with an aerial (avatars.js)
 const ICON_SIZE = 2.6;        // metres, the selected special item's icon beside a tank (icons.js)
-const SHADOW_OFFSET = [-0.35 * TANK_SCALE, 0.7 * TANK_SCALE];   // away from the sun (world.js)
-const GHOST_Z = 2.2 * TANK_SCALE;   // above the tank, so only a building over it counts as in front
+const SHADOW_OFFSET = [-0.35 * DRAW_SCALE, 0.7 * DRAW_SCALE];   // away from the sun (world.js)
+const GHOST_Z = 2.2 * DRAW_SCALE;   // above the tank, so only a building over it counts as in front
 const WRECK_FLAT = 0.4;       // wrecks are squashed, so tanks can drive over them
 const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
@@ -83,6 +95,8 @@ export const PLAYER_COLORS = [
   [[80, 200, 80], 'Tilen'],     // green
   [[145, 80, 235], 'Eva'],      // purple, well apart from Klara's pink
   [[55, 135, 245], 'Filip'],    // blue
+  // Czech, learning Slovenian: the game talks to them in Czech (vprasanja/fando.txt, lang.js). Uncomment to add this player:
+  // [[245, 150, 35], 'Fando'],    // orange
 ];
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -159,30 +173,50 @@ class Tank {
     this.cheer = 0;       // seconds of celebrating left (taunts.js)
     this.tread = 0;
     this.treadPhase = 0;
+    this.go = 0;          // how fast it goes, as a share of its full speed
+    this.way = this.angle;   // where it is moving: on wheels a little behind where it points
+    this.grace = 0;       // seconds nobody can hurt it (garage.js)
+    this.stats = player.stats;   // what its parts do (parts.js)
     this.alive = true;
     this.r = TANK_R;      // for weapons.js, which treats tanks and zombies alike
     this.aim = null;      // mortar range while its button is held (weapons.js)
     this.game = game;
     const tex = player.tex;
-    this.shadow = quad(TANK_SIZE, TANK_SIZE, tex.shadow, { opacity: 0.35 });
-    this.model = new TankModel(game.scene, player.color, TANK_SCALE);
+    this.shadow = quad(DRAW_SIZE, DRAW_SIZE, tex.shadow, { opacity: 0.35 });
+    this.model = new TankModel(game.scene, player.color, DRAW_SCALE, false, player.fit);
     this.kick = 0;        // the barrel's recoil, 1 just after a shot
     // seen through buildings (passages, or walls leaning over it near the screen edge) as a faint silhouette
     // with a red line around it
-    this.ghost = quad(TANK_SIZE, TANK_SIZE, tex.bodyWhite, { depthFunc: THREE.GreaterDepth, opacity: 0.45 });
+    this.ghost = quad(DRAW_SIZE, DRAW_SIZE, tex.bodyWhite, { depthFunc: THREE.GreaterDepth, opacity: 0.45 });
     this.ghost.material.color.setRGB(...player.color.map(v => v / 255));
     this.ghost.renderOrder = L.ghost;
-    this.outline = quad(TANK_SIZE * OUTLINE_SIZE, TANK_SIZE * OUTLINE_SIZE, game.outline, { depthFunc: THREE.GreaterDepth });
+    this.outline = quad(DRAW_SIZE * OUTLINE_SIZE, DRAW_SIZE * OUTLINE_SIZE, game.outline, { depthFunc: THREE.GreaterDepth });
     this.outline.renderOrder = L.ghost;
     this.ghost.add(this.outline);
     // glow under a tank with a shield (cyan) or turbo (orange)
-    this.aura = quad(TANK_SIZE * 2.2, TANK_SIZE * 2.2, game.glow, { blending: THREE.AdditiveBlending });
+    this.aura = quad(DRAW_SIZE * 2.2, DRAW_SIZE * 2.2, game.glow, { blending: THREE.AdditiveBlending });
     this.aura.renderOrder = L.shadow;
     // the special item selected (weapons.js), beside the tank
     this.icon = quad(ICON_SIZE, ICON_SIZE, null);
     this.icon.renderOrder = L.fx;
+    // the owner's animal over a tank with an aerial, in front of everything
+    this.avatar = quad(AVATAR_SIZE, AVATAR_SIZE, avatarTexture(player.name, player.color), { depthTest: false });
+    this.avatar.renderOrder = L.fx + 1;
+    this.band = quad(1, 1, null, { depthTest: false, color: 0x1b1b1f, opacity: 0.8 });
+    this.band.renderOrder = L.fx + 0.9;
     this.shadow.renderOrder = L.shadow;
-    game.scene.add(this.shadow, this.ghost, this.aura, this.icon);
+    game.scene.add(this.shadow, this.ghost, this.aura, this.icon, this.avatar, this.band);
+    this.sync();
+  }
+
+  // the player's parts or colour have changed (Game.dress)
+  refit() {
+    const { player, game } = this;
+    this.stats = player.stats;
+    this.model.remove();
+    this.model = new TankModel(game.scene, player.color, DRAW_SCALE, false, player.fit);
+    this.ghost.material.color.setRGB(...player.color.map(v => v / 255));
+    this.avatar.material.map = avatarTexture(player.name, player.color);
     this.sync();
   }
 
@@ -194,21 +228,25 @@ class Tank {
     const z = this.z;
     const [spun, hop] = cheerPose(this.cheer);   // just destroyed another tank (taunts.js), drawn only
     this.model.pose(this.x, this.y, this.angle, this.turret + spun,
-                    { k, kick: this.kick, rolled: this.treadPhase / TANK_SCALE, flash: this.flash > 0 });
+                    { k, kick: this.kick, rolled: this.treadPhase / DRAW_SCALE, flash: this.flash > 0 });
     // lift: held up or thrown by a bad Santa (coop.js), drawn only; tumble: turning over through the air
     // (not `spin`: that is how fast the tank turns, for the tyre squeal)
     const lift = (this.lift || 0) + hop;
     this.model.root.position.z += z + lift;
+    const base = this.baseScale ||= this.model.root.scale.x;
+    this.model.root.scale.setScalar(base * (this.fly ? 1 + AIR_GROW * Math.max(0, lift - RAMP_HEIGHT) : 1));
     if (this.tumble) this.model.root.rotateX(this.tumble);
     this.shadow.visible = this.ghost.visible = k === 1;
     this.ghost.position.set(this.x, this.y, z + lift + GHOST_Z);
     this.ghost.rotation.z = this.angle;
     this.shadow.position.set(this.x + SHADOW_OFFSET[0] - lift * 0.3, this.y + SHADOW_OFFSET[1] + lift * 0.6, z + Z.shadow);
     this.shadow.rotation.z = this.angle;
-    const glow = this.shield > 0 ? [0.3, 0.8, 1] : this.turbo > 0 ? [1, 0.55, 0.15] : null;
-    this.aura.visible = !!glow && k === 1 && (this.shield > 1 || this.turbo > 0 || Math.floor(this.shield * 8) % 2 === 0);
+    const glow = this.shield > 0 ? [0.3, 0.8, 1] : this.turbo > 0 ? [1, 0.55, 0.15] : this.grace > 0 ? [0.8, 0.8, 0.8] : null;
+    this.aura.visible = !!glow && k === 1 && (this.shield > 1 || this.turbo > 0 || this.grace > 0 || Math.floor(this.shield * 8) % 2 === 0);
     if (glow) this.aura.material.color.setRGB(...glow.map(v => v * 0.8));
     this.aura.position.set(this.x, this.y, z + Z.shadow);
+    this.avatar.visible = this.band.visible = this.player.fit.aerial === 'avatar' && k === 1;
+    if (this.avatar.visible) this.swing(z + lift + Z.fx + 1);
     const item = this.game.weapons.selected(this.player);
     this.icon.visible = !!item && k === 1;
     if (item) {
@@ -217,8 +255,35 @@ class Tank {
         this.icon.material.map = map;
         this.icon.material.needsUpdate = true;
       }
-      this.icon.position.set(this.x + TANK_SIZE * 0.75, this.y + TANK_SIZE * 0.75, z + Z.fx);
+      this.icon.position.set(this.x + DRAW_SIZE * 0.75, this.y + DRAW_SIZE * 0.75, z + Z.fx);
     }
+  }
+
+  // the avatar on its rubber band: it lags behind, overshoots when the tank stops, and swings to rest above it
+  swing(z) {
+    const time = this.game.time, ay = this.y + AVATAR_REST + Math.sin(time * 3) * 0.2;
+    let s = this.bob;
+    if (!s || Math.hypot(this.x - s.tx, this.y - s.ty) > 12) s = this.bob = { x: this.x, y: ay, vx: 0, vy: 0, time };   // new, or put elsewhere
+    const dt = Math.min(0.1, Math.max(0, time - s.time)), n = Math.ceil(dt * 120);
+    for (let i = 0; i < n; i++) {   // small steps, so it swings the same at any frame rate
+      const h = dt / n;
+      s.vx += ((this.x - s.x) * BAND.pull - s.vx * BAND.calm) * h;
+      s.vy += ((ay - s.y) * BAND.pull - s.vy * BAND.calm) * h;
+      s.x += s.vx * h;
+      s.y += s.vy * h;
+    }
+    const ox = s.x - this.x, oy = s.y - ay, far = Math.hypot(ox, oy);
+    if (far > BAND.reach) {
+      s.x = this.x + ox / far * BAND.reach;
+      s.y = ay + oy / far * BAND.reach;
+    }
+    Object.assign(s, { time, tx: this.x, ty: this.y });
+    this.avatar.position.set(s.x, s.y, z);
+    this.avatar.rotation.z = Math.max(-0.5, Math.min(0.5, (s.x - this.x) * -0.12));   // leaning with the pull
+    const dx = s.x - this.x, dy = s.y - this.y, len = Math.hypot(dx, dy);
+    this.band.position.set(this.x + dx / 2, this.y + dy / 2, z);
+    this.band.rotation.z = Math.atan2(dy, dx);
+    this.band.scale.set(len, Math.max(0.12, Math.min(0.32, 1.3 / Math.max(1, len))), 1);   // thinner the further it is stretched
   }
 
   silence() {
@@ -229,7 +294,7 @@ class Tank {
   remove(scene) {
     this.silence();
     this.model.remove();
-    scene.remove(this.shadow, this.ghost, this.aura, this.icon);
+    scene.remove(this.shadow, this.ghost, this.aura, this.icon, this.avatar, this.band);
     if (this.aimMesh) scene.remove(this.aimMesh);
   }
 }
@@ -249,9 +314,11 @@ class Player {
   setSlot(slot) {
     this.slot = slot;
     const [color, name] = PLAYER_COLORS[slot];
-    this.color = color;
+    this.own = this.color = color;   // color: what is on the tank now, own or bought (Game.dress)
     this.name = name;
-    this.tex = makeTankTextures(color);
+    this.tex = makeTankTextures(color);   // silhouettes, the same whatever the colour
+    this.fit = STANDARD;    // the parts on it (parts.js)
+    this.stats = statsOf(STANDARD);
   }
 }
 
@@ -301,6 +368,7 @@ export class Game {
     this.coop = new Coop(this);
     this.castle = new (MAP.defence === 'wall' ? TownWall : Castle)(this, this.coop);
     this.jumps = new Jumps(this, MAP.jumps);
+    await this.bank.link();   // what the dev server keeps of the players' things
 
     this.outline = makeOutlineTexture();   // round a tank behind a building
     const glow = makeGlowTexture();
@@ -313,6 +381,8 @@ export class Game {
     this.fxFree = [...Array(500).keys()];
     this.glow = glow;
     this.snow = new Snow(this);
+    this.garage = new Garage(this);
+    this.preview = new Preview();
     this.stunts = new Stunts(this, TANK_SPEED * RACE_PACE, L.marks);
     this.scorches.onAdd = (x, y, size) => this.snow.clear(x, y, size * 0.45);   // a blast blows the snow away
 
@@ -382,6 +452,7 @@ export class Game {
     const slot = this.freeSlot(p.padId, p.slot);
     if (slot < 0) return;
     p.setSlot(slot);
+    this.dress(p);
     p.item = null;
     this.bank.setPadName(p.padId, p.name);
     const t = p.tank;
@@ -394,10 +465,28 @@ export class Game {
     sound.join();
   }
 
+  // too like a colour another player has on, or one of the five players' own, playing or not
+  clash(p, color) {
+    return [...PLAYER_COLORS.map(([c]) => c).filter(c => String(c) !== String(p.own)),
+            ...this.players.filter(q => q !== p).map(q => q.color)].some(c => alike(c, color));
+  }
+
+  // the player's parts and colour as the bank has them, on their tank too (bots drive the standard one). A mixed colour
+  // too like someone else's isn't worn: then it is their own
+  dress(p) {
+    const fit = p.padId.startsWith('demo') ? STANDARD : this.bank.fitOf(p.name), mix = mixOf(fit);
+    p.fit = fit;
+    p.stats = statsOf(fit);
+    p.color = mix && !this.clash(p, mix) ? mix : p.own;
+    if (p.tank?.alive && p.tank.player === p && this.players.includes(p)) p.tank.refit();
+  }
+
   join(padId) {
     const slot = this.freeSlot(padId);
     if (slot < 0) return;
     const p = new Player(padId, slot);
+    p.deskTime = this.time;   // the button that joined does nothing else
+    this.dress(p);
     if (!padId.startsWith('demo')) this.bank.setPadName(padId, p.name);
     this.players.push(p);
     this.race.reset(p);
@@ -468,6 +557,7 @@ export class Game {
         y = SPAWN_CENTER[1] + Math.sin(a) * r;
       }
       const cell = Math.floor(y / GRID_RES) * this.map.tank.n + Math.floor(x / GRID_RES);
+      if (this.garage?.inside({ x, y })) continue;
       if (!this.reach[cell] || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
       const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
       if (d > 30) return [x, y];
@@ -551,6 +641,14 @@ export class Game {
     }
     const open = kb.find(p => p.desk), padOf = p => this.livePad(p), digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
     if (!open) return false;
+    if (open.desk instanceof Workshop) {
+      const k = digit ? +digit[2] : { Enter: 'enter', NumpadEnter: 'enter', Backspace: 'backspace' }[e.code];
+      if (e.code === 'Escape') { if (open.desk.back()) open.desk = null; }
+      else if (k == null) return false;
+      else if (!e.repeat || (digit && open.desk.mixing)) open.desk.key(k, padOf);
+      e.preventDefault();
+      return true;
+    }
     const slot = open.desk.slots[0];
     if (digit) { if (!e.repeat && !open.desk.shopKey(slot, +digit[2])) open.desk.typeDigit(+digit[2], padOf); }
     else if (e.code === 'Backspace') open.desk.backspace(padOf);
@@ -620,11 +718,16 @@ export class Game {
   // its owner neither: a controller works it with the D-pad, A and B while the sticks and triggers drive and fire; a
   // keyboard player with digits, Enter, Backspace and Esc (deskKey) while driving as usual
   toggleDesk(p) {
-    if (!this.shopOpen() || p.padId.startsWith('demo')) return;
+    if (p.padId.startsWith('demo')) return;
     if (p.desk) {
       p.desk = null;
       return;
     }
+    if (this.garage?.ok && p.tank?.alive && this.garage.inside(p.tank) && p.tank.bay >= 0) {   // at the mechanic's: his menu again
+      this.garage.serve(p);
+      return;
+    }
+    if (!this.shopOpen()) return;
     const tiles = this.mode === 'castle' ? CASTLE_SHOP : SHOP;   // traps in castle defence only
     if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
       p.ownQuiz = new Quiz([p], this.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, tiles);
@@ -638,13 +741,20 @@ export class Game {
   updateDesks(dt) {
     for (const p of this.players) {
       if (!p.desk) continue;
-      const pad = this.livePad(p), slot = p.desk.slots[0];
-      if (!pad || !this.shopOpen()) { p.desk = null; continue; }
+      const pad = this.livePad(p), slot = p.desk.slots?.[0];   // none at the mechanic's (workshop.js)
+      if (!pad || !(p.desk instanceof Workshop || this.shopOpen())) { p.desk = null; continue; }   // the mechanic works in the lobby too
       p.deskTime = this.time;   // its buttons are used up for this frame (handleJoins)
-      if (pad.pressed.has('b')) { p.desk = null; continue; }
+      if (pad.pressed.has('b')) {
+        if (slot || p.desk.back()) p.desk = null;
+        continue;
+      }
       // what of the controller is the panel's: the D-pad and A (a keyboard's go through deskKey)
       const pr = new Set(), map = { dup: 'up', ddown: 'down', dleft: 'left', dright: 'right', a: 'a' };
       if (pad.kind === 'pad') for (const [k, v] of Object.entries(map)) if (pad.pressed.has(k)) pr.add(v);
+      if (!slot) {
+        p.desk.update(dt, pad, pr);
+        continue;
+      }
       p.desk.update(dt, () => ({ kind: pad.kind, pressed: pr }));
       if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
         slot.mode = 'shop';
@@ -671,14 +781,21 @@ export class Game {
     this.weapons.clear();
     this.destruction.restoreAll();
     this.strewLoot();
+    for (const p of this.players) p.score = 0;
+    this.toCentre();
+    sound.join();
+  }
+
+  // battle: everyone in new tanks around the middle of the map (Tromostovje, Tartinijev trg), wherever the camera was
+  // (up at the castle, along a race): spawnPoint looks for room on screen
+  toCentre() {
+    Object.assign(this.cam, { x: SPAWN_CENTER[0], y: SPAWN_CENTER[1], view: VIEW_MIN });
     for (const p of this.players) {
-      p.score = 0;
       p.respawnAt = null;
       if (p.tank) p.tank.remove(this.scene);
       p.tank = null;
     }
     for (const p of this.players) this.spawn(p);
-    sound.join();
   }
 
   // back to the lobby; the points stay up until the next start
@@ -701,6 +818,7 @@ export class Game {
     const was = this.mode;
     this.mode = mode;
     this.battle = 'lobby';
+    this.garage?.setOpen(false);
     this.weapons.clear();
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
@@ -717,10 +835,10 @@ export class Game {
         p.out = false;
         if (p.tank) p.tank.remove(this.scene);
         p.tank = null;
-        if (mode === 'battle') this.spawn(p);
       }
       if (mode === 'race') this.toGrid();
     }
+    if (mode === 'battle') this.toCentre();
     if (mode === 'coop') this.coop.enter();
     if (mode === 'castle') this.castle.enter();
     if (this.fakePads.length) this.startBattle();   // bots don't wait
@@ -934,7 +1052,10 @@ export class Game {
     // players come, go and change names in a lobby only
     for (const pad of this.input.pads.values()) {
       const p = this.players.find(q => q.padId === pad.id);
-      if (p && (p.desk || p.deskTime === this.time) && !pad.pressed.has('back')) continue;   // busy with their questions (updateDesks)
+      if (p && (p.desk || p.deskTime === this.time) && !pad.pressed.has('back')) {   // busy with their questions (updateDesks)
+        if (this.inLobby() && pad.pressed.has('start')) this.startOrAbort();   // at the mechanic's: Start still starts
+        continue;
+      }
       this.handleMenu(pad);
       if (!this.inLobby()) continue;
       if (!p && pad.pressed.has('a')) this.join(pad.id);
@@ -996,7 +1117,7 @@ export class Game {
   // full-map flood fill, for changes that only open space (they never make a spawn spot invalid)
   refreshArea(bounds, { reach = true } = {}) {
     const rubble = this.destruction.areas();
-    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble, ...this.castle.ground()], bounds);
+    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.garage?.ground() || [])], bounds);
     applyAreas(this.map.shot, [...rubble, ...this.castle.areas()], bounds);
     updateFieldTexture(this.world.fieldTex, this.map, range);
     if (reach) this.updateReach();
@@ -1053,9 +1174,11 @@ export class Game {
       t.turbo -= dt;
       const rush = this.stunts.rush(t, dt);
       t.shield -= dt;
+      t.grace -= dt;
+      const { stats } = t, housed = !!t.housed;   // housed: at the mechanic's (garage.js), where nobody fires
       if (t.ammo < AMMO_MAX) {
         t.reload += dt * boost;
-        if (t.reload >= AMMO_TIME) {
+        if (t.reload >= AMMO_TIME * stats.refill) {
           t.ammo++;
           t.reload = 0;
         }
@@ -1063,17 +1186,27 @@ export class Game {
         t.reload = 0;
       }
       t.speedNow = 0;
-      if (!pad) continue;
+      if (!pad) { t.go = 0; continue; }
       const [mx, my] = held || t.carried || t.fly ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js)
+      let push = 0;   // the share of full speed the driver wants
       if (mx || my) {
         const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
-        t.angle = approachAngle(t.angle, target, TURN_SPEED * pace * boost * dt);
-        const speed = top * Math.min(Math.max(MAX_SPEED, rush), boost * Math.max(rush, t.turbo > 0 ? TURBO_SPEED : 1));
-        const fwd = speed * Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
+        t.angle = approachAngle(t.angle, target, TURN_SPEED * stats.turn * pace * boost * dt);
+        push = Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
+      }
+      if (held || t.carried) t.go = 0;
+      else if (!t.fly) t.go = push > t.go ? Math.min(push, t.go + dt * stats.accel / PICK_UP) : Math.max(push, t.go - dt / BRAKE);
+      if (!stats.slide || t.go < 0.05 || t.fly) t.way = t.angle;
+      else t.way += angleDiff(t.way, t.angle) * (1 - Math.exp(-dt / stats.slide));
+      if (t.go > 0 && !t.fly) {
+        const own = top * stats.speed;
+        const speed = Math.min(top * CHAIN[CHAIN.length - 1],
+                               own * Math.min(Math.max(MAX_SPEED, rush), boost * Math.max(rush, t.turbo > 0 ? TURBO_SPEED : 1)));
+        const fwd = speed * t.go;
         const ox = t.x, oy = t.y;
         // in steps of at most 0.4 m, so a fast tank can't pass through a corner or jump the river bank
         const dist = fwd * dt, steps = Math.max(1, Math.ceil(dist / 0.4));
-        const sx = Math.cos(t.angle) * dist / steps, sy = Math.sin(t.angle) * dist / steps;
+        const sx = Math.cos(t.way) * dist / steps, sy = Math.sin(t.way) * dist / steps;
         for (let k = 0; k < steps; k++) {
           [t.x, t.y] = field.collideCircle(t.x + sx, t.y + sy, TANK_R);
           if (bounds && this.mode !== 'coop') {   // camera fully zoomed out: keep everyone on screen
@@ -1081,7 +1214,8 @@ export class Game {
             t.y = Math.min(Math.max(t.y, bounds[1]), bounds[3]);
           }
           this.stunts.roll(t);
-          if (this.jumps.launch(t, Math.min(fwd, top * TURBO_SPEED), TANK_SPEED) || this.stunts.launch(t, fwd)) break;
+          // (jumps are for every tank alike: a slower one's full speed counts as full)
+          if (this.jumps.launch(t, Math.min(Math.max(fwd, fwd / stats.speed), top * TURBO_SPEED), TANK_SPEED) || this.stunts.launch(t, fwd)) break;
           // the river: firmly on land remembers the spot, the centre over the water means falling in
           const wet = this.map.water.at(t.x, t.y);
           if (wet > TANK_R + 0.6) t.safe = [t.x, t.y];
@@ -1090,7 +1224,7 @@ export class Game {
             break;
           }
         }
-        if (fwd > top * 1.15 && Math.random() < dt * 30) {   // exhaust when going faster than normal
+        if (fwd > own * 1.15 && Math.random() < dt * 30) {   // exhaust when going faster than normal
           const c = Math.cos(t.angle), s = Math.sin(t.angle);
           this.burst(t.x - c * 1.6, t.y - s * 1.6, 1, t.turbo > 0 ? [255, 150, 50] : [120, 190, 255], 3, 0.35, 1.4);
         }
@@ -1102,21 +1236,23 @@ export class Game {
           const long = Math.max(0.9 * TANK_SCALE, t.tread + 0.3);   // the marks in the snow join up at any speed
           t.tread = 0;
           const c = Math.cos(t.angle), s = Math.sin(t.angle);
-          for (const side of [-1.35 * TANK_SCALE, 1.35 * TANK_SCALE]) {
+          for (const side of [-1.35 * DRAW_SCALE, 1.35 * DRAW_SCALE]) {
             this.treads.add(t.x - s * side, t.y + c * side, t.angle, 0.7 * TANK_SCALE, 0.9 * TANK_SCALE);
-            if (!t.z) this.snow.track(t.x - s * side, t.y + c * side, t.angle, long, 0.95 * TANK_SCALE);
+            if (!t.z && !housed) this.snow.track(t.x - s * side, t.y + c * side, t.angle, long, 0.95 * TANK_SCALE);
           }
         }
       }
       if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
       else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
-      if (!held && this.battleOn() && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
+      if (!held && !housed && this.battleOn() && !t.sinking && pad.held.has(fire) && t.cooldown <= 0) {
         if (t.ammo > 0) this.fire(t, boost);
         else if (!t.clicked) sound.wall();   // empty
         t.clicked = true;
       }
       if (!pad.held.has(fire)) t.clicked = false;
-      if (!t.sinking) this.weapons.control(t, pad, held);
+      if (!this.battleOn() && pad.pressed.has(fire) && t.player.deskTime !== this.time) this.tooSoon = this.time;   // main.js says why nothing happens
+      if (housed && t.aim != null) this.weapons.release(t, true);
+      if (!t.sinking && !housed) this.weapons.control(t, pad, held);
     }
     this.jumps.update(dt);
     this.stunts.update(dt);
@@ -1152,6 +1288,7 @@ export class Game {
       this.coop.update(dt);
     }
     if (this.mode === 'castle') this.castle.update(dt);
+    this.garage?.update(dt);
     this.updateBullets(dt);
     this.weapons.update(dt);
     this.destruction.update(dt);
@@ -1180,8 +1317,15 @@ export class Game {
   }
 
   // boost: the catch-up multiplier, 1 to CATCHUP: quicker to fire again, and a truer aim in a race
+  // m/s that tank t's own driving adds to what it fires at angle a: only along the shot, so it still goes where the barrel
+  // points, and never less than nothing, so firing back or sideways is as ever
+  carry(t, a) {
+    const v = t.fly ? t.fly.v || t.fly.speed : t.speedNow || 0;
+    return CARRY * v * Math.max(0, Math.cos(a - t.way));
+  }
+
   fire(t, boost = 1) {
-    t.cooldown = FIRE_COOLDOWN / boost;
+    t.cooldown = FIRE_COOLDOWN * t.stats.cool / boost;
     t.ammo--;
     t.kick = 1;
     t.cheer = 0;   // the turret back where it really points
@@ -1190,17 +1334,17 @@ export class Game {
     const stray = racing ? SPREAD * (1 - t.player.boost) * (Math.random() + Math.random() - 1) : 0;
     const spread = t.triple > 0 ? [-TRIPLE_ANGLE, 0, TRIPLE_ANGLE] : [0];
     if (t.triple > 0) t.triple--;
-    const c0 = Math.cos(t.turret), s0 = Math.sin(t.turret);
+    const c0 = Math.cos(t.turret), s0 = Math.sin(t.turret), own = BULLET_SPEED * t.stats.shell, life = BULLET_LIFE * t.stats.range / t.stats.shell;
     let x = t.x + c0 * 2.4 * TANK_SCALE, y = t.y + s0 * 2.4 * TANK_SCALE;
     if (t.z > 0) [x, y] = this.castle.below(x, y, t.z + 1);
     else if (this.map.shot.at(x, y) < BULLET_R) { x = t.x; y = t.y; }   // barrel inside a wall
     for (const da of spread) {
-      const a = t.turret + stray + da, c = Math.cos(a), s = Math.sin(a);
+      const a = t.turret + stray + da, c = Math.cos(a), s = Math.sin(a), fast = own + this.carry(t, a);
       const mesh = quad(1.8 * TANK_SCALE, 1.8 * TANK_SCALE, this.glow, { blending: THREE.AdditiveBlending, depthTest: !this.over });
       mesh.material.color.setRGB(...t.player.color.map(v => Math.min(1, v / 255 + 0.45)));
       mesh.renderOrder = L.bullet;
       this.scene.add(mesh);
-      this.bullets.push({ x, y, vx: c * BULLET_SPEED, vy: s * BULLET_SPEED, life: BULLET_LIFE,
+      this.bullets.push({ x, y, vx: c * fast, vy: s * fast, life,
                           bounces: BULLET_BOUNCES, owner: t, bounced: false, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
     }
     this.burst(x, y, 4, t.player.color, 6, 0.15, 1.2);
@@ -1210,14 +1354,14 @@ export class Game {
 
   updateBullets(dt) {
     const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
-    const steps = Math.ceil(BULLET_SPEED * dt / 0.3);
     for (const b of this.bullets) {
+      const fast = Math.hypot(b.vx, b.vy), steps = Math.ceil(fast * dt / 0.3);
       b.life -= dt;
       if (b.life <= 0) b.dead = true;
       for (let k = 0; k < steps && !b.dead; k++) {
         b.x += b.vx * dt / steps;
         b.y += b.vy * dt / steps;
-        if (b.over > 0) b.over -= BULLET_SPEED * dt / steps;   // still over the low roofs and walls below the castle
+        if (b.over > 0) b.over -= fast * dt / steps;   // still over the low roofs and walls below the castle
         else if (this.map.shot.at(b.x, b.y) < BULLET_R) {
           if (b.bounces-- > 0) {
             const [nx, ny] = this.map.shot.normal(b.x, b.y);
@@ -1289,6 +1433,7 @@ export class Game {
 
   hitTank(t, by, dmg = 1) {
     if (!t.alive) return;   // already destroyed by another part of the same blast
+    if (t.housed || t.grace > 0) return;   // at the mechanic's, or just out of there
     this.burst(t.x, t.y, 10, [255, 220, 150], 12, 0.3, 1.2);
     if (t.invuln > 0 || t.shield > 0) return;
     t.hp = Math.max(0, t.hp - dmg);
@@ -1354,7 +1499,7 @@ export class Game {
     this.burst(t.x, t.y, 40, [255, 160, 60], 22, 0.7, 3.5);
     this.burst(t.x, t.y, 20, [255, 240, 200], 9, 0.35, 5);
     this.scorches.add(t.x, t.y, rand(0, 6.3), 9, 9);
-    const wreck = new TankModel(this.scene, t.player.color, TANK_SCALE, true);
+    const wreck = new TankModel(this.scene, t.player.color, DRAW_SCALE, true, t.player.fit);
     wreck.pose(t.x, t.y, t.angle, t.turret + rand(-1, 1));
     wreck.root.scale.z *= WRECK_FLAT;
     wreck.root.position.z = t.z;
@@ -1486,6 +1631,7 @@ export class Game {
     const t1 = performance.now();
     this.snow.draw(this.renderer, this.camera, this.halfView(this.cam.view), this.paused ? 0 : dt, this.editor.active);
     this.renderer.render(this.scene, this.camera);
+    this.preview.draw(this);
     const t2 = performance.now();
     // profile for ?fps: worst frame gap, update and render CPU time over the last second
     const pr = this.prof || (this.prof = { gap: 0, upd: 0, ren: 0 });

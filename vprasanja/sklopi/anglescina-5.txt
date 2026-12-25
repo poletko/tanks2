@@ -624,3 +624,1239 @@ Kaj pomeni »sing«?
 + peti
 - plavati
 - spati
+
+# ---- Več živali
+
+Kaj pomeni »duck«?
++ raca
+- kokoš
+- pes
+
+Kaj pomeni »butterfly«?
++ metulj
+- maslo
+- muha
+
+Kako se po angleško reče »opica«?
++ monkey
+- donkey
+- money
+
+Kaj pomeni »snake«?
++ kača
+- polž
+- prigrizek
+
+Kako se po angleško reče »želva«?
++ turtle
+- turkey
+- table
+
+Kaj pomeni »squirrel«?
++ veverica
+- jež
+- podgana
+
+Kako se po angleško reče »volk«?
++ wolf
+- fox
+- owl
+
+Kaj pomeni »owl«?
++ sova
+- orel
+- vol
+
+Kaj pomeni »bee«?
++ čebela
+- osa
+- hrošč
+
+Kako se po angleško reče »prašič«?
++ pig
+- big
+- goat
+
+Kaj pomeni »chicken«?
++ piščanec
+- kuhinja
+- puran
+
+Katera žival pravi »moo«?
++ a cow
+- a sheep
+- a horse
+
+Which animal has got a very long neck?
++ a giraffe
+- a rabbit
+- a penguin
+
+Which animal can fly?
++ an eagle
+- an elephant
+- a snake
+
+Which animal lives in the sea?
++ a dolphin
+- a lion
+- a cow
+
+How many legs has a spider got?
++ eight
+- six
+- four
+
+# ---- Več hrane in pijače
+
+Kaj pomeni »strawberry«?
++ jagoda
+- malina
+- slama
+
+Kako se po angleško reče »krompir«?
++ potato
+- tomato
+- carrot
+
+Kaj pomeni »carrot«?
++ korenje
+- papiga
+- kumara
+
+Kako se po angleško reče »jajce«?
++ egg
+- eye
+- leg
+
+Kaj pomeni »milk«?
++ mleko
+- moka
+- med
+
+Kaj pomeni »juice«?
++ sok
+- juha
+- čaj
+
+Kako se po angleško reče »juha«?
++ soup
+- soap
+- juice
+
+Kaj pomeni »grapes«?
++ grozdje
+- hruške
+- grenivka
+
+Kako se po angleško reče »sladoled«?
++ ice cream
+- ice skate
+- cold milk
+
+Kaj pomeni »dinner«?
++ večerja
+- zajtrk
+- malica
+
+Kaj pomeni »sugar«?
++ sladkor
+- sol
+- poper
+
+Kako se po angleško reče »sol«?
++ salt
+- sold
+- sugar
+
+Kaj pomeni »spoon«?
++ žlica
+- vilice
+- nož
+
+Kako se po angleško reče »nož«?
++ knife
+- fork
+- plate
+
+Kaj pomeni »thirsty«?
++ žejen
+- lačen
+- trideset
+
+Which one is a fruit?
++ a pear
+- a potato
+- an onion
+
+Which one is a drink?
++ lemonade
+- bread
+- rice
+
+# ---- Telo in zdravje
+
+Kaj pomeni »knee«?
++ koleno
+- komolec
+- vrat
+
+Kako se po angleško reče »prst na roki«?
++ finger
+- toe
+- thumb nail
+
+Kaj pomeni »shoulder«?
++ rama
+- hrbet
+- vojak
+
+Kako se po angleško reče »lasje«?
++ hair
+- hear
+- chair
+
+Kaj pomeni »back« kot del telesa?
++ hrbet
+- trebuh
+- noga
+
+Kaj pomeni »I've got a headache.«?
++ Boli me glava.
+- Boli me trebuh.
+- Imam veliko glavo.
+
+Kaj pomeni »I've got a cold.«?
++ Prehlajen sem.
+- Imam led.
+- Hladna je.
+
+Kaj uporabljaš za poslušanje?
++ ears
+- eyes
+- arms
+
+What do you smell with?
++ my nose
+- my knees
+- my hair
+
+# ---- Družina in ljudje
+
+Kaj pomeni »daughter«?
++ hči
+- sin
+- vnukinja
+
+Kako se po angleško reče »sin«?
++ son
+- sun
+- song
+
+Kaj pomeni »cousin«?
++ bratranec ali sestrična
+- nečak ali nečakinja
+- sosed ali soseda
+
+Kaj pomeni »neighbour«?
++ sosed
+- sorodnik
+- prijatelj
+
+Kdo je »my mum's sister«?
++ my aunt
+- my uncle
+- my cousin
+
+Kaj pomeni »twins«?
++ dvojčka
+- dvajset
+- brata
+
+# ---- Poklici
+
+Kaj pomeni »nurse«?
++ medicinska sestra
+- učiteljica
+- natakarica
+
+Kako se po angleško reče »gasilec«?
++ firefighter
+- police officer
+- fisherman
+
+Kaj pomeni »farmer«?
++ kmet
+- lekarnar
+- vrtnar
+
+Kaj pomeni »cook« kot poklic?
++ kuhar
+- pek
+- mesar
+
+Who helps sick animals?
++ a vet
+- a pilot
+- a baker
+
+Who drives a bus?
++ a bus driver
+- a bus stop
+- a bus ticket
+
+Kje dela »a waiter«?
++ in a restaurant
+- in a hospital
+- on a farm
+
+Kaj pomeni »pilot«?
++ pilot
+- pirat
+- kapitan ladje
+
+# ---- Mesto in poti
+
+Kaj pomeni »library«?
++ knjižnica
+- knjigarna
+- galerija
+
+Kako se po angleško reče »bolnišnica«?
++ hospital
+- hotel
+- chemist's
+
+Kaj pomeni »church«?
++ cerkev
+- stol
+- grad
+
+Kako se po angleško reče »most«?
++ bridge
+- fridge
+- road
+
+Kaj pomeni »castle«?
++ grad
+- govedo
+- mesto
+
+Kaj pomeni »railway station«?
++ železniška postaja
+- avtobusna postaja
+- letališče
+
+Kaj pomeni »Turn left.«?
++ Zavij levo.
+- Zavij desno.
+- Pojdi naravnost.
+
+Kaj pomeni »Go straight on.«?
++ Pojdi naravnost.
+- Obrni se.
+- Ustavi se.
+
+Kako po angleško rečeš »Zavij desno.«?
++ Turn right.
+- Turn left.
+- Turn round.
+
+Where can you buy medicine?
++ at the chemist's
+- at the baker's
+- at the library
+
+Where can you watch a film?
++ at the cinema
+- at the bank
+- at the post office
+
+Kaj pomeni »square« v mestu?
++ trg
+- ulica
+- park
+
+# ---- Promet
+
+Kako se po angleško reče »vlak«?
++ train
+- rain
+- plane
+
+Kaj pomeni »ship«?
++ ladja
+- ovca
+- trgovina
+
+Kako se po angleško reče »letalo«?
++ plane
+- plate
+- planet
+
+Kaj pomeni »lorry«?
++ tovornjak
+- avtobus
+- kolo
+
+Kaj pomeni »on foot«?
++ peš
+- na nogi
+- z nogometom
+
+Dopolni: I go to school ___ bus.
++ by
+- with
+- on
+
+Dopolni: We go to school ___ foot.
++ on
+- by
+- with
+
+What has got two wheels?
++ a bicycle
+- a car
+- a boat
+
+# ---- Oblačila
+
+Kako se po angleško reče »hlače«?
++ trousers
+- T-shirt
+- gloves
+
+Kaj pomeni »gloves«?
++ rokavice
+- copati
+- očala
+
+Kako se po angleško reče »krilo«?
++ skirt
+- shirt
+- scarf
+
+Kaj pomeni »coat«?
++ plašč
+- koza
+- pulover
+
+Kaj pomeni »glasses«, ki jih nosiš na nosu?
++ očala
+- kozarci
+- okna
+
+What do you wear when it's cold?
++ a scarf
+- a swimsuit
+- sandals
+
+# ---- Dom in pohištvo
+
+Kako se po angleško reče »kopalnica«?
++ bathroom
+- bedroom
+- classroom
+
+Kaj pomeni »fridge«?
++ hladilnik
+- pečica
+- most
+
+Kako se po angleško reče »postelja«?
++ bed
+- bad
+- bird
+
+Kaj pomeni »garden«?
++ vrt
+- garaža
+- klet
+
+Kaj pomeni »stairs«?
++ stopnice
+- zvezde
+- stoli
+
+Kaj pomeni »wardrobe«?
++ omara za obleke
+- knjižna polica
+- ogledalo
+
+Kako se po angleško reče »vrata«?
++ door
+- floor
+- window
+
+Where do you cook?
++ in the kitchen
+- in the bathroom
+- in the garage
+
+Where do you sleep?
++ in the bedroom
+- in the kitchen
+- on the stairs
+
+# ---- Šola
+
+Kaj pomeni »homework«?
++ domača naloga
+- gospodinjstvo
+- delavnica
+
+Kaj pomeni »scissors«?
++ škarje
+- lepilo
+- sestre
+
+Kako se po angleško reče »zvezek«?
++ notebook
+- cookbook
+- noticeboard
+
+Kako se po angleško reče »matematika«?
++ Maths
+- Science
+- History
+
+Kaj pomeni »Open your books.«?
++ Odprite knjige.
+- Zaprite knjige.
+- Pospravite knjige.
+
+Kaj pomeni »Be quiet!«?
++ Tiho!
+- Hitro!
+- Vstani!
+
+Kaj pomeni »Raise your hand.«?
++ Dvigni roko.
+- Umij si roke.
+- Podaj mi roko.
+
+Kako vprašaš, kako se beseda črkuje?
++ How do you spell it?
+- How do you read it?
+- How much is it?
+
+Kaj pomeni »I don't understand.«?
++ Ne razumem.
+- Ne vem.
+- Ne maram.
+
+# ---- Števila, ure, datumi
+
+Koliko je »ninety«?
++ 90
+- 19
+- 9
+
+Koliko je »sixty-four«?
++ 64
+- 46
+- 16
+
+Kako se po angleško zapiše 15?
++ fifteen
+- fiveteen
+- fifty
+
+Kako se po angleško zapiše 8?
++ eight
+- eigth
+- ate
+
+Kako se po angleško zapiše 100?
++ a hundred
+- a thousand
+- a hundreds
+
+How much is eleven plus nine?
++ twenty
+- twelve
+- nineteen
+
+How much is ten minus four?
++ six
+- sixteen
+- five
+
+Kako po angleško rečeš »peti«?
++ fifth
+- five
+- fiveth
+
+Kako po angleško rečeš »drugi« po vrsti?
++ second
+- two
+- twice
+
+Koliko je ura »ten past six«?
++ 6.10
+- 5.50
+- 10.06
+
+Koliko je ura »twenty to nine«?
++ 8.40
+- 9.20
+- 8.20
+
+Kako po angleško poveš 12.00 podnevi?
++ noon
+- midnight
+- morning
+
+Koliko minut ima »an hour«?
++ sixty
+- sixteen
+- thirty
+
+How many months are there in a year?
++ twelve
+- ten
+- seven
+
+Which month comes after March?
++ April
+- May
+- February
+
+Which day comes before Sunday?
++ Saturday
+- Monday
+- Friday
+
+Kaj pomeni »yesterday«?
++ včeraj
+- jutri
+- danes
+
+Kako po angleško rečeš »jutri«?
++ tomorrow
+- yesterday
+- today
+
+When is Christmas?
++ in December
+- in July
+- in October
+
+# ---- Vreme in narava
+
+Kaj pomeni »cloudy«?
++ oblačno
+- sončno
+- vetrovno
+
+Kaj pomeni »rainbow«?
++ mavrica
+- dežnik
+- dežni plašč
+
+Kako se po angleško reče »dežnik«?
++ umbrella
+- raincoat
+- rainbow
+
+Kako se po angleško reče »gora«?
++ mountain
+- mouth
+- fountain
+
+Kaj pomeni »river«?
++ reka
+- jezero
+- obala
+
+Kako se po angleško reče »morje«?
++ sea
+- see
+- lake
+
+Kaj pomeni »forest«?
++ gozd
+- travnik
+- polje
+
+Kaj pomeni »moon«?
++ luna
+- sonce
+- mesec januar
+
+Kaj pomeni »leaf«?
++ list
+- veja
+- korenina
+
+Kako se po angleško reče »drevo«?
++ tree
+- three
+- tea
+
+# ---- Prosti čas in šport
+
+Kaj pomeni »swimming pool«?
++ bazen
+- plavalna obleka
+- ribnik
+
+Kaj pomeni »play the guitar«?
++ igrati kitaro
+- kupiti kitaro
+- poslušati kitaro
+
+Kako se po angleško reče »smučati«?
++ ski
+- sky
+- skate
+
+Kaj pomeni »climb a tree«?
++ plezati na drevo
+- podreti drevo
+- posaditi drevo
+
+Kaj pomeni »read a book«?
++ brati knjigo
+- pisati knjigo
+- kupiti knjigo
+
+Kako se po angleško reče »teči«?
++ run
+- walk
+- jump
+
+Kaj pomeni »jump«?
++ skočiti
+- hoditi
+- pasti
+
+Kaj pomeni »Let's play!«?
++ Igrajmo se!
+- Nehajmo!
+- Pojdimo spat!
+
+Kaj pomeni »win«?
++ zmagati
+- izgubiti
+- veter
+
+# ---- Glagoli
+
+Kaj pomeni »write«?
++ pisati
+- brati
+- risati
+
+Kaj pomeni »buy«?
++ kupiti
+- prodati
+- prinesti
+
+Kako se po angleško reče »spati«?
++ sleep
+- slip
+- eat
+
+Kaj pomeni »listen«?
++ poslušati
+- govoriti
+- gledati
+
+Kaj pomeni »get up«?
++ vstati
+- usesti se
+- obleči se
+
+Kaj pomeni »wash your hands«?
++ umiti si roke
+- obrisati si roke
+- dvigniti roke
+
+Kako se po angleško reče »piti«?
++ drink
+- drive
+- dream
+
+Kaj pomeni »open the door«?
++ odpreti vrata
+- zapreti vrata
+- potrkati na vrata
+
+Kaj pomeni »forget«?
++ pozabiti
+- najti
+- dobiti
+
+# ---- Pridevniki
+
+Kaj je nasprotje od »fast«?
++ slow
+- quick
+- high
+
+Kaj je nasprotje od »happy«?
++ sad
+- funny
+- nice
+
+Kaj je nasprotje od »clean«?
++ dirty
+- new
+- dry
+
+Kaj je nasprotje od »open«?
++ closed
+- close to
+- empty
+
+Kaj je nasprotje od »long«?
++ short
+- big
+- wide
+
+Kaj je nasprotje od »easy«?
++ difficult
+- simple
+- heavy
+
+Kaj pomeni »tired«?
++ utrujen
+- žejen
+- vesel
+
+Kaj pomeni »angry«?
++ jezen
+- lačen
+- prijazen
+
+Kaj pomeni »beautiful«?
++ lep
+- dolg
+- hud
+
+Kaj pomeni »expensive«?
++ drag
+- poceni
+- star
+
+Kaj pomeni »scared«?
++ prestrašen
+- svet
+- presenečen
+
+Dopolni: An elephant is ___ than a mouse.
++ bigger
+- big
+- the biggest
+
+Dopolni: My brother is ___ than me.
++ taller
+- tall
+- more tall
+
+Dopolni: This is the ___ book in the shop.
++ best
+- better
+- goodest
+
+# ---- To be, have got, can
+
+Dopolni: You ___ my best friend.
++ are
+- is
+- am
+
+Dopolni: My parents ___ in the garden.
++ are
+- is
+- am
+
+Dopolni: ___ she your teacher?
++ Is
+- Are
+- Am
+
+Dopolni: ___ you got a pet?
++ Have
+- Has
+- Do
+
+Dopolni: My cat ___ got green eyes.
++ has
+- have
+- is
+
+Dopolni: We ___ got a car. We go by bus.
++ haven't
+- hasn't
+- aren't
+
+Odgovori: Are you ten?
++ Yes, I am.
+- Yes, I are.
+- Yes, I do.
+
+Odgovori: Can you ski?
++ Yes, I can.
+- Yes, I am.
+- Yes, I ski can.
+
+Odgovori: Has he got a sister?
++ No, he hasn't.
+- No, he isn't.
+- No, he haven't.
+
+Dopolni: ___ I open the window, please?
++ Can
+- Am
+- Do
+
+# ---- Present simple
+
+Dopolni: My mum ___ in a bank.
++ works
+- work
+- working
+
+Dopolni: They ___ in Ljubljana.
++ live
+- lives
+- living
+
+Dopolni: ___ your dad cook?
++ Does
+- Do
+- Is
+
+Dopolni: We ___ watch TV in the morning.
++ don't
+- doesn't
+- aren't
+
+Dopolni: She ___ her teeth every evening.
++ brushes
+- brush
+- brushs
+
+Dopolni: What time ___ you get up?
++ do
+- does
+- are
+
+Odgovori: Do you like spinach?
++ No, I don't.
+- No, I'm not.
+- No, I doesn't.
+
+Kaj pomeni »always«?
++ vedno
+- nikoli
+- včasih
+
+Kaj pomeni »never«?
++ nikoli
+- pogosto
+- vedno
+
+Kaj pomeni »sometimes«?
++ včasih
+- vsak dan
+- nikoli
+
+# ---- Present continuous
+
+Dopolni: Look! The dog is ___.
++ running
+- runs
+- run
+
+Dopolni: I ___ reading a book now.
++ am
+- is
+- are
+
+Dopolni: They ___ playing outside now.
++ are
+- is
+- do
+
+Dopolni: What ___ you doing?
++ are
+- is
+- do
+
+Kaj pomeni »She is sleeping.«?
++ Zdaj spi.
+- Vsak dan spi.
+- Je že spala.
+
+# ---- Množina in členi
+
+Kaj je množina od »man«?
++ men
+- mans
+- mens
+
+Kaj je množina od »woman«?
++ women
+- womans
+- womens
+
+Kaj je množina od »tooth«?
++ teeth
+- tooths
+- teeths
+
+Kaj je množina od »baby«?
++ babies
+- babys
+- babyes
+
+Kaj je množina od »sheep«?
++ sheep
+- sheeps
+- sheepes
+
+Kaj je množina od »knife«?
++ knives
+- knifes
+- knive
+
+Dopolni: She's got ___ umbrella.
++ an
+- a
+- two
+
+Dopolni: ___ apples are red. (ti tukaj)
++ These
+- This
+- That
+
+Dopolni: ___ is my bag. (ta tukaj)
++ This
+- These
+- Those
+
+Dopolni: How ___ apples have you got?
++ many
+- much
+- old
+
+Dopolni: How ___ milk is there?
++ much
+- many
+- long
+
+# ---- Kje, kdaj, čigavo
+
+Kaj pomeni »in front of«?
++ pred
+- za
+- pod
+
+Kaj pomeni »between«?
++ med
+- nad
+- ob
+
+Dopolni: The picture is ___ the wall.
++ on
+- in
+- under
+
+Dopolni: The fish is ___ the water.
++ in
+- on
+- at
+
+Dopolni: My birthday is ___ May.
++ in
+- on
+- at
+
+Dopolni: We have PE ___ Monday.
++ on
+- in
+- at
+
+Dopolni: School starts ___ eight o'clock.
++ at
+- on
+- in
+
+Dopolni: We love ___ dog. (naš)
++ our
+- their
+- us
+
+Dopolni: This is ___ book. (moja)
++ my
+- me
+- I
+
+Dopolni: I like Eva. I like ___.
++ her
+- she
+- his
+
+Dopolni: Give it to ___. (nam)
++ us
+- we
+- our
+
+Dopolni: This is ___ bike. (Tomovo)
++ Tom's
+- Toms
+- Tom is
+
+Kaj pomeni »How much is it?«
++ Koliko stane?
+- Koliko jih je?
+- Kako velik je?
+
+Kaj pomeni »Which«?
++ Kateri
+- Zakaj
+- Kdaj
+
+Dopolni: ___ is your birthday? In June.
++ When
+- Where
+- Who
+
+Dopolni: ___ is that boy? He's my brother.
++ Who
+- What
+- Where
+
+Dopolni: ___ are you sad? Because I lost my toy.
++ Why
+- When
+- Who
+
+# ---- Vsakdanji pogovor
+
+Kaj odgovoriš na »Thank you«?
++ You're welcome.
+- Yes, please.
+- I'm sorry.
+
+Kaj rečeš, ko nekoga prvič srečaš?
++ Nice to meet you.
+- See you later.
+- Good night.
+
+Kaj pomeni »See you tomorrow.«?
++ Se vidiva jutri.
+- Vidim te.
+- Lepo te je videti.
+
+Kaj pomeni »Happy birthday!«?
++ Vse najboljše!
+- Srečno novo leto!
+- Vesel božič!
+
+Kaj pomeni »Merry Christmas!«?
++ Vesel božič!
+- Vesele počitnice!
+- Dober tek!
+
+Kaj pomeni »Excuse me.«?
++ Oprostite.
+- Hvala lepa.
+- Na svidenje.
+
+Kaj pomeni »Good luck!«?
++ Srečno!
+- Dober dan!
+- Dobro izgledaš!
+
+Kaj pomeni »Help!«?
++ Na pomoč!
+- Živjo!
+- Stoj!
+
+Kaj pomeni »Hurry up!«?
++ Pohiti!
+- Počakaj!
+- Poglej gor!
+
+Would you like some cake?
++ Yes, please.
+- Yes, I am.
+- Yes, it is.
+
+Kaj rečeš zvečer pred spanjem?
++ Good night.
+- Good morning.
+- Good afternoon.
+
+# ---- Dežele in prazniki
+
+Kako se po angleško reče »Slovenija«?
++ Slovenia
+- Slovakia
+- Slovene
+
+Kateri jezik govorijo v Franciji?
++ French
+- France
+- Spanish
+
+Kaj pomeni »Germany«?
++ Nemčija
+- Grčija
+- Madžarska
+
+What is the capital of the UK?
++ London
+- Paris
+- New York
+
+Kaj pomeni »Easter«?
++ velika noč
+- božič
+- vzhod
+
+Kaj je »pumpkin«, ki ga izrežemo za Halloween?
++ buča
+- repa
+- krompir
+
+# ---- Preberi in ugotovi
+
+It's yellow and very hot. You can see it in the sky.
++ the sun
+- the moon
+- a banana
+
+It's white and cold. It falls in winter.
++ snow
+- milk
+- rain
+
+You sit on it.
++ a chair
+- a spoon
+- a lamp
+
+You write with it.
++ a pen
+- a plate
+- a shoe
+
+It has got pages and you read it.
++ a book
+- a ball
+- a cup
+
+Tom is eight. Ana is ten. Who is older?
++ Ana
+- Tom
+- They are the same.
+
+Ben has got three dogs and two cats. How many pets has he got?
++ five
+- six
+- three

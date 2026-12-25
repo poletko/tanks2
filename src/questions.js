@@ -4,6 +4,7 @@
 //   # a comment
 //   naslov: Angleščina                     the subject's name on the player's card
 //   vključi: sklopi/anglescina-5.txt       all the questions of another file (a path from vprasanja/)
+//   jezik: cs                              what the game tells this player is in Czech (lang.js); without it Slovenian
 //   računi do 30                           2nd grade sums made up by the game, within 30 (20-99)
 //
 //   Kaj pomeni »Thank you«?                a question: its text (over several lines if need be),
@@ -39,7 +40,7 @@ export const fileOf = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 
 // one file's text -> { title, cards, includes, math, errors }; a card is { text, right, wrong } or { text, answer, unit }
 export function parse(text, file = '') {
-  const out = { title: '', cards: [], includes: [], math: 0, errors: [] };
+  const out = { title: '', lang: '', cards: [], includes: [], math: 0, errors: [] };
   let q = null;
   const close = () => {
     if (!q) return;
@@ -55,6 +56,7 @@ export function parse(text, file = '') {
     if (!line) return close();
     if (line.startsWith('#')) return;
     if (!q && (m = /^naslov\s*:\s*(.*)$/i.exec(line))) return void (out.title = m[1]);
+    if (!q && (m = /^jezik\s*:\s*(\w+)$/i.exec(line))) return void (out.lang = m[1].toLowerCase());
     if (!q && (m = /^vklju[cč]i\s*:\s*(.+)$/i.exec(line))) return void out.includes.push(m[1].trim());
     if (!q && (m = /^ra[cč]uni\s+do\s+(\d+)$/i.exec(line))) return void (out.math = Math.max(20, Math.min(99, +m[1])));
     if (q && (m = /^([+\-=])\s*(.*)$/.exec(line))) {
@@ -90,6 +92,7 @@ async function loadSet(path, seen) {
     try {
       const s = await loadSet(inc, seen);
       set.title = set.title || s.title;
+      set.lang = set.lang || s.lang;
       set.math = set.math || s.math;
       set.cards.push(...s.cards);
       set.errors.push(...s.errors);
@@ -118,6 +121,7 @@ export function setQuestions(name, set) {
 }
 
 export const questionsOf = name => sets.get(name);
+export const langOf = name => sets.get(name)?.lang || 'sl';
 
 // the subject's name for a player's card
 export function titleOf(name) {

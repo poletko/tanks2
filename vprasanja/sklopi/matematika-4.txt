@@ -1,0 +1,769 @@
+# Matematika za 4. razred: števila do 10 000, množenje in deljenje, ostanek, vrstni red, ulomki, pretvarjanje, obseg.
+naslov: Matematika
+
+# ---- Poštevanka in deljenje za ogrevanje
+
+Koliko je 7 · 8?
+= 56
+
+Koliko je 9 · 6?
+= 54
+
+Koliko je 8 · 9?
+= 72
+
+Koliko je 7 · 7?
+= 49
+
+Koliko je 6 · 8?
+= 48
+
+Koliko je 9 · 9?
+= 81
+
+Koliko je 63 : 7?
+= 9
+
+Koliko je 64 : 8?
+= 8
+
+Koliko je 42 : 6?
+= 7
+
+Koliko je 72 : 9?
+= 8
+
+Koliko je 36 : 4?
+= 9
+
+Koliko je 56 : 8?
+= 7
+
+# ---- Seštevanje in odštevanje do 10 000
+
+Koliko je 6578 + 2113?
++ 8691
+- 9691
+- 8791
+
+Koliko je 5350 + 1730?
++ 7080
+- 7090
+- 8080
+
+Koliko je 4007 + 1506?
++ 5513
+- 5523
+- 5613
+
+Koliko je 4047 + 1211?
++ 5258
+- 5268
+- 5158
+
+Koliko je 1779 + 2380?
++ 4159
+- 4149
+- 4259
+
+Koliko je 2537 + 1213?
++ 3750
+- 3650
+- 3850
+
+Koliko je 5344 + 2473?
++ 7817
+- 7807
+- 7827
+
+Koliko je 3600 + 1192?
++ 4792
+- 4892
+- 4802
+
+Koliko je 2490 + 1650?
++ 4140
+- 4240
+- 4040
+
+Koliko je 3356 + 1845?
++ 5201
+- 5191
+- 6201
+
+Koliko je 6202 - 1241?
++ 4961
+- 4951
+- 4971
+
+Koliko je 7121 - 1849?
++ 5272
+- 5172
+- 5262
+
+Koliko je 7326 - 1443?
++ 5883
+- 5983
+- 5873
+
+Koliko je 8318 - 3787?
++ 4531
+- 4541
+- 5531
+
+Koliko je 8334 - 1120?
++ 7214
+- 7114
+- 7204
+
+Koliko je 4935 - 1689?
++ 3246
+- 3346
+- 3146
+
+Koliko je 7427 - 1192?
++ 6235
+- 6225
+- 7235
+
+Koliko je 9358 - 2053?
++ 7305
+- 7205
+- 7315
+
+Koliko je 9586 - 3543?
++ 6043
+- 6143
+- 6033
+
+Koliko je 8248 - 1712?
++ 6536
+- 6526
+- 6546
+
+# ---- Pisno množenje
+
+Koliko je 18 · 9?
++ 162
+- 153
+- 171
+
+Koliko je 77 · 4?
++ 308
+- 298
+- 312
+
+Koliko je 87 · 9?
++ 783
+- 793
+- 773
+
+Koliko je 59 · 3?
++ 177
+- 174
+- 187
+
+Koliko je 84 · 3?
++ 252
+- 242
+- 255
+
+Koliko je 81 · 8?
++ 648
+- 658
+- 640
+
+Koliko je 46 · 3?
++ 138
+- 135
+- 128
+
+Koliko je 77 · 7?
++ 539
+- 529
+- 546
+
+Koliko je 73 · 5?
++ 365
+- 355
+- 375
+
+Koliko je 43 · 8?
++ 344
+- 354
+- 334
+
+Koliko je 96 · 6?
++ 576
+- 570
+- 586
+
+Koliko je 22 · 6?
++ 132
+- 138
+- 122
+
+Koliko je 427 · 8?
++ 3416
+- 3516
+- 3406
+
+Koliko je 419 · 4?
++ 1676
+- 1680
+- 1776
+
+Koliko je 445 · 8?
++ 3560
+- 3568
+- 3460
+
+Koliko je 402 · 4?
++ 1608
+- 1598
+- 1708
+
+Koliko je 143 · 6?
++ 858
+- 864
+- 758
+
+Koliko je 162 · 8?
++ 1296
+- 1396
+- 1304
+
+Koliko je 45 · 10?
++ 450
+- 45
+- 4500
+
+Koliko je 37 · 100?
++ 3700
+- 370
+- 37.000
+
+Koliko je 8 · 1000?
++ 8000
+- 800
+- 80.000
+
+Koliko je 60 · 40?
++ 2400
+- 240
+- 24.000
+
+Koliko je 30 · 70?
++ 2100
+- 210
+- 21.000
+
+Koliko je 25 · 20?
++ 500
+- 50
+- 5000
+
+# ---- Pisno deljenje
+
+Koliko je 294 : 6?
+= 49
+
+Koliko je 624 : 8?
+= 78
+
+Koliko je 355 : 5?
+= 71
+
+Koliko je 426 : 6?
+= 71
+
+Koliko je 243 : 9?
+= 27
+
+Koliko je 259 : 7?
+= 37
+
+Koliko je 110 : 5?
+= 22
+
+Koliko je 84 : 6?
+= 14
+
+Koliko je 228 : 3?
+= 76
+
+Koliko je 276 : 6?
+= 46
+
+Koliko je 228 : 6?
+= 38
+
+Koliko je 84 : 4?
+= 21
+
+Koliko je 161 : 7?
+= 23
+
+Koliko je 316 : 4?
+= 79
+
+Koliko je 560 : 10?
+= 56
+
+Koliko je 7200 : 100?
+= 72
+
+Koliko je 480 : 8?
+= 60
+
+Koliko je 630 : 7?
+= 90
+
+Koliko je 2400 : 60?
+= 40
+
+# ---- Deljenje z ostankom
+
+Kolikšen je ostanek? 32 : 5
+= 2
+
+Kolikšen je ostanek? 68 : 7
+= 5
+
+Kolikšen je ostanek? 23 : 5
+= 3
+
+Kolikšen je ostanek? 30 : 4
+= 2
+
+Kolikšen je ostanek? 26 : 6
+= 2
+
+Kolikšen je ostanek? 23 : 3
+= 2
+
+Kolikšen je ostanek? 38 : 6
+= 2
+
+Kolikšen je ostanek? 40 : 6
+= 4
+
+Kolikšen je ostanek? 20 : 3
+= 2
+
+Kolikšen je ostanek? 65 : 9
+= 2
+
+Koliko je 37 : 4?
++ 9, ostanek 1
+- 8, ostanek 1
+- 9, ostanek 2
+
+Koliko je 51 : 8?
++ 6, ostanek 3
+- 5, ostanek 3
+- 6, ostanek 2
+
+Koliko je 49 : 6?
++ 8, ostanek 1
+- 7, ostanek 1
+- 8, ostanek 2
+
+Koliko je 38 : 5?
++ 7, ostanek 3
+- 6, ostanek 3
+- 7, ostanek 2
+
+Koliko je 41 : 9?
++ 4, ostanek 5
+- 3, ostanek 5
+- 4, ostanek 4
+
+Koliko je 14 : 3?
++ 4, ostanek 2
+- 3, ostanek 2
+- 4, ostanek 1
+
+# ---- Vrstni red računanja
+
+Koliko je 6 + 4 · 7?
+= 34
+
+Koliko je (6 + 4) · 7?
+= 70
+
+Koliko je 80 - 5 · 9?
+= 35
+
+Koliko je 72 : 8 + 15?
+= 24
+
+Koliko je 100 - 64 : 8?
+= 92
+
+Koliko je 3 · 9 + 4 · 5?
+= 47
+
+Koliko je (45 - 17) : 4?
+= 7
+
+Koliko je 56 : (3 + 5)?
+= 7
+
+Koliko je 90 - (28 + 32)?
+= 30
+
+Koliko je 2 · (15 + 20)?
+= 70
+
+Koliko je 48 : 6 - 5?
+= 3
+
+Koliko je 9 · 9 - 7 · 8?
+= 25
+
+# ---- Enačbe
+
+Koliko je x? x + 27 = 63
+= 36
+
+Koliko je x? x - 18 = 45
+= 63
+
+Koliko je x? 8 · x = 96
+= 12
+
+Koliko je x? x : 6 = 14
+= 84
+
+Koliko je x? 75 - x = 29
+= 46
+
+Koliko je x? 54 : x = 9
+= 6
+
+Koliko je x? x · 7 = 91
+= 13
+
+Koliko je x? 120 - x = 35
+= 85
+
+# ---- Števila do 10 000
+
+Katero število ima 3 tisočice, 0 stotic, 5 desetic in 8 enic?
++ 3058
+- 3508
+- 358
+
+Kako s številko zapišeš »sedem tisoč štirideset«?
++ 7040
+- 7400
+- 7004
+
+Kako s številko zapišeš »devet tisoč dvesto šest«?
++ 9206
+- 9260
+- 926
+
+Katera števka je na mestu stotic v številu 4726?
++ 7
+- 4
+- 2
+
+Katero število je pred 5000?
++ 4999
+- 4990
+- 5001
+
+Katero število je največje?
++ 8790
+- 8709
+- 7980
+
+Katero število je najmanjše?
++ 6012
+- 6120
+- 6102
+
+Zaokroži 3470 na stotice.
++ 3500
+- 3400
+- 3000
+
+Zaokroži 684 na desetice.
++ 680
+- 690
+- 700
+
+Zaokroži 7821 na tisočice.
++ 8000
+- 7000
+- 7800
+
+Nadaljuj: 1250, 1500, 1750, ___
++ 2000
+- 2250
+- 1500
+
+Nadaljuj: 9000, 8500, 8000, ___
++ 7500
+- 7000
+- 8500
+
+Nadaljuj: 3, 6, 12, 24, ___
++ 48
+- 36
+- 30
+
+Nadaljuj: 1980, 1990, 2000, ___
++ 2010
+- 2020
+- 1990
+
+Zapiši z našimi številkami: XIV
+= 14
+
+Zapiši z našimi številkami: XXIX
+= 29
+
+Zapiši z našimi številkami: LX
+= 60
+
+Kako z rimskimi številkami zapišeš 9?
++ IX
+- XI
+- VIIII
+
+# ---- Ulomki
+
+Koliko je 1/2 od 86?
+= 43
+
+Koliko je 1/4 od 48?
+= 12
+
+Koliko je 1/3 od 60?
+= 20
+
+Koliko je 1/5 od 75?
+= 15
+
+Koliko je 3/4 od 20?
+= 15
+
+Koliko je 2/3 od 18?
+= 12
+
+Koliko je 2/5 od 40?
+= 16
+
+Koliko je 5/6 od 30?
+= 25
+
+Kateri ulomek je največji?
++ 1/2
+- 1/3
+- 1/8
+
+Kateri ulomek je najmanjši?
++ 1/10
+- 1/5
+- 1/2
+
+Pica je razrezana na 8 enakih kosov. Poješ 3. Kolikšen del ostane?
++ 5/8
+- 3/8
+- 5/3
+
+Kateri ulomek je enak eni celi?
++ 6/6
+- 1/6
+- 6/1
+
+Kako imenujemo zgornje število v ulomku?
++ števec
+- imenovalec
+- ostanek
+
+# ---- Pretvarjanje merskih enot
+
+Koliko metrov je 4 km?
++ 4000 m
+- 400 m
+- 40 m
+
+Koliko metrov je 2 km in 50 m?
++ 2050 m
+- 2500 m
+- 250 m
+
+Koliko gramov je 3 kg in 200 g?
++ 3200 g
+- 3020 g
+- 320 g
+
+Koliko centimetrov je 7 m?
++ 700 cm
+- 70 cm
+- 7000 cm
+
+Koliko kilogramov je 1 tona?
++ 1000 kg
+- 100 kg
+- 10.000 kg
+
+Koliko dekagramov je 1 kg?
++ 100 dag
+- 10 dag
+- 1000 dag
+
+Koliko minut je 3 ure in 10 minut?
++ 190 minut
+- 310 minut
+- 130 minut
+
+Koliko mililitrov je 1 liter?
++ 1000 ml
+- 100 ml
+- 10 ml
+
+Kaj je najdaljše?
++ 1500 m
+- 1 km
+- 1200 m
+
+Koliko centov je 6 evrov in 5 centov?
++ 605 centov
+- 650 centov
+- 65 centov
+
+Koliko decilitrov je 6 litrov?
+= 60 dl
+
+Koliko centimetrov je 350 mm?
+= 35 cm
+
+Koliko minut je 240 sekund?
+= 4 min
+
+Koliko dni je 72 ur?
+= 3
+
+Koliko metrov je 1800 cm?
+= 18 m
+
+Koliko hektolitrov je 500 litrov?
+= 5 hl
+
+# ---- Geometrija
+
+Kolikšen je obseg kvadrata s stranico 7 cm?
+= 28 cm
+
+Kolikšen je obseg kvadrata s stranico 12 cm?
+= 48 cm
+
+Kolikšen je obseg kvadrata s stranico 20 cm?
+= 80 cm
+
+Kolikšen je obseg pravokotnika s stranicama 8 cm in 5 cm?
+= 26 cm
+
+Kolikšen je obseg pravokotnika s stranicama 12 cm in 9 cm?
+= 42 cm
+
+Kolikšen je obseg pravokotnika s stranicama 20 cm in 15 cm?
+= 70 cm
+
+Kolikšen je obseg pravokotnika s stranicama 30 cm in 10 cm?
+= 80 cm
+
+Obseg kvadrata je 36 cm. Koliko cm meri ena stranica?
+= 9 cm
+
+Kolikšen je obseg trikotnika s stranicami 6 cm, 7 cm in 9 cm?
+= 22 cm
+
+Pravokotnik je sestavljen iz 4 vrst po 6 enakih kvadratkov. Koliko kvadratkov ga pokrije?
+= 24
+
+Polmer kroga je 7 cm. Koliko cm meri premer?
+= 14 cm
+
+Kako imenujemo premici, ki se nikoli ne sekata in ležita v isti ravnini?
++ vzporednici
+- pravokotnici
+- sečnici
+
+Kako se sekata pravokotnici?
++ pod pravim kotom
+- sploh se ne sekata
+- v dveh točkah
+
+Kako imenujemo daljico od središča kroga do krožnice?
++ polmer
+- premer
+- obseg
+
+Koliko simetrijskih osi ima kvadrat?
+= 4
+
+Koliko robov ima kvader?
+= 12
+
+# ---- Besedilne naloge
+
+V dvorani je 14 vrst po 6 sedežev. Koliko je sedežev?
+= 84
+
+96 učencev se pelje s kombiji po 8 sedežev. Koliko kombijev potrebujejo?
+= 12
+
+30 otrok gre v čolne po 4. Najmanj koliko čolnov potrebujejo?
+= 8
+
+Filip varčuje 7 evrov na teden. Koliko evrov privarčuje v 9 tednih?
+= 63
+
+Trije prijatelji si enako razdelijo 81 evrov. Koliko evrov dobi vsak?
+= 27
+
+Vlak odpelje ob 10.45 in prispe ob 11.30. Koliko minut vozi?
+= 45
+
+Kolo stane 240 evrov. Plačaš v 4 enakih obrokih. Koliko evrov je en obrok?
+= 60
+
+4 zvezki stanejo 12 evrov. Koliko evrov stane 7 zvezkov?
+= 21
+
+Ograja okrog vrta 15 m krat 10 m: koliko metrov ograje potrebuješ?
+= 50
+
+Avto porabi 6 litrov goriva na 100 km. Koliko litrov porabi na 500 km?
+= 30
+
+Knjiga ima 180 strani. Prebral si polovico. Koliko strani še manjka?
+= 90
+
+Tank v dirki naredi krog v 33 sekundah. Koliko sekund traja 3 kroge?
+= 99
+
+Klara ima 45 sličic, Filip trikrat manj. Koliko jih ima Filip?
+= 15
+
+V zaboju je 60 jabolk. Tretjina jih je gnilih. Koliko je dobrih?
+= 40
+
+Imaš 100 evrov. Kupiš 3 majice po 19 evrov. Koliko evrov ti ostane?
+= 43
+
+Tovornjak pelje 6 zabojev po 250 kg. Koliko tehta tovor?
++ 1500 kg
+- 1200 kg
+- 256 kg
+
+Tekač vsak dan preteče 1200 m. Koliko preteče v 5 dneh?
++ 6 km
+- 5 km
+- 60 km

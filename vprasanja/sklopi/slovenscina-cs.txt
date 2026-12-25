@@ -1,0 +1,857 @@
+# Slovinština pro Čechy: otázky jsou česky, odpovědi učí slovinsky. (Slovenščina za Čehe, vprašanja v češčini.)
+naslov: Slovinština
+
+# ---- Pozdravy a zdvořilost
+
+Jak se slovinsky řekne „Dobré ráno“?
++ Dobro jutro
+- Dober večer
+- Lahko noč
+
+Jak se slovinsky řekne „Dobrou noc“?
++ Lahko noč
+- Dober dan
+- Nasvidenje
+
+Co znamená „Dober dan“?
++ Dobrý den
+- Dobrý večer
+- Dobrou chuť
+
+Co znamená „Nasvidenje“?
++ Na shledanou
+- Na zdraví
+- Dobrý den
+
+Jak se slovinsky řekne „Děkuji“?
++ Hvala
+- Prosim
+- Oprostite
+
+Co znamená „Prosim“?
++ Prosím
+- Promiňte
+- Děkuji
+
+Co znamená „Oprostite“?
++ Promiňte
+- Odpusťte si
+- Opravte to
+
+Co znamená „Dober tek!“?
++ Dobrou chuť!
+- Dobrý běh!
+- Hodně štěstí!
+
+Co znamená „Kako si?“
++ Jak se máš?
+- Kdo jsi?
+- Kde jsi?
+
+Co odpovíš na „Kako ti je ime?“
++ Ime mi je Fando.
+- Dobro sem.
+- Star sem osem let.
+
+Co znamená „Koliko si star?“
++ Kolik ti je let?
+- Kolik to stojí?
+- Jak dlouho čekáš?
+
+Co znamená „Od kod si?“
++ Odkud jsi?
+- Kam jdeš?
+- Kde bydlíš?
+
+Jak slovinsky řekneš „Jsem z Česka“?
++ Sem s Češke.
+- Grem na Češko.
+- Govorim češko.
+
+Co znamená „Ne razumem“?
++ Nerozumím
+- Nevím
+- Nechci
+
+Jak se slovinsky řekne „ano“?
++ ja
+- ne
+- ano
+
+Co znamená „Srečno!“?
++ Hodně štěstí!
+- Střetneme se!
+- Rychle!
+
+Co znamená „Vse najboljše!“?
++ Všechno nejlepší!
+- Všichni jsou nejlepší!
+- Veselé Vánoce!
+
+# ---- Zrádná slova: znějí česky, ale znamenají něco jiného
+
+Co znamená slovinské slovo „otrok“?
++ dítě
+- otrok
+- otec
+
+Co znamená slovinské slovo „stol“?
++ židle
+- stůl
+- sto
+
+Jak se slovinsky řekne „stůl“?
++ miza
+- stol
+- klop
+
+Co znamená slovinské slovo „obraz“?
++ obličej
+- obraz
+- obruč
+
+Jak se slovinsky řekne „obraz“ na stěně?
++ slika
+- obraz
+- okno
+
+Co znamená slovinské slovo „zahod“?
++ západ
+- záchod
+- východ
+
+Jak se zeptáš na záchod?
++ Kje je stranišče?
+- Kje je zahod?
+- Kje je vzhod?
+
+Co znamená slovinské slovo „leto“?
++ rok
+- léto
+- let
+
+Jak se slovinsky řekne „léto“?
++ poletje
+- leto
+- pomlad
+
+Co znamená slovinské slovo „rok“?
++ termín, lhůta
+- rok
+- roh
+
+Co znamená slovinské slovo „jutro“?
++ ráno
+- zítra
+- jitrnice
+
+Jak se slovinsky řekne „zítra“?
++ jutri
+- jutro
+- zjutraj
+
+Co znamená slovinské slovo „hud“?
++ zlý, ostrý
+- chudý
+- hudební
+
+Co znamená slovinské slovo „nogavice“?
++ ponožky
+- nohavice
+- rukavice
+
+Co znamená slovinské slovo „hlače“?
++ kalhoty
+- hlavy
+- ponožky
+
+Co znamená slovinské slovo „stranka“?
++ zákazník
+- stránka
+- strana ulice
+
+Co znamená slovinské slovo „vedro“?
++ kbelík
+- horko
+- vítr
+
+Jak se slovinsky řekne „oprava“ tanku?
++ popravilo
+- poprava
+- pravilo
+
+Co znamená slovinské slovo „lice“?
++ tvář
+- ulice
+- líh
+
+# ---- Číslice
+
+Napiš číslem: pet
+= 5
+
+Napiš číslem: osem
+= 8
+
+Napiš číslem: dvanajst
+= 12
+
+Napiš číslem: petnajst
+= 15
+
+Napiš číslem: devetnajst
+= 19
+
+Napiš číslem: dvajset
+= 20
+
+Napiš číslem: enaindvajset
+= 21
+
+Napiš číslem: štiriintrideset
+= 34
+
+Napiš číslem: petinštirideset
+= 45
+
+Napiš číslem: sedeminpetdeset
+= 57
+
+Napiš číslem: triinšestdeset
+= 63
+
+Napiš číslem: dvainosemdeset
+= 82
+
+Napiš číslem: devetindevetdeset
+= 99
+
+Jak se slovinsky řekne 4?
++ štiri
+- čtiri
+- tri
+
+Jak se slovinsky řekne 25?
++ petindvajset
+- dvajsetpet
+- dvainpetdeset
+
+Jak se slovinsky řekne 100?
++ sto
+- tisoč
+- deset
+
+Co znamená „tisoč“?
++ tisíc
+- sto
+- deset
+
+# ---- Barvy
+
+Co znamená „rdeča“?
++ červená
+- hnědá
+- růžová
+
+Co znamená „rumena“?
++ žlutá
+- růžová
+- červená
+
+Co znamená „rjava“?
++ hnědá
+- šedá
+- zelená
+
+Co znamená „siva“?
++ šedá
+- modrá
+- bílá
+
+Jak se slovinsky řekne „fialová“?
++ vijolična
+- rožnata
+- modra
+
+Jak se slovinsky řekne „černá“?
++ črna
+- bela
+- siva
+
+Jak se slovinsky řekne „zelená“?
++ zelena
+- rumena
+- rdeča
+
+# ---- Dny, měsíce, čas
+
+Co znamená „torek“?
++ úterý
+- čtvrtek
+- pondělí
+
+Co znamená „sreda“?
++ středa
+- sobota
+- pátek
+
+Co znamená „petek“?
++ pátek
+- pondělí
+- neděle
+
+Který den je po „ponedeljek“?
++ torek
+- sreda
+- nedelja
+
+Který den je před „četrtek“?
++ sreda
+- petek
+- torek
+
+Co znamená „teden“?
++ týden
+- den
+- úterý
+
+Co znamená „danes“?
++ dnes
+- včera
+- zítra
+
+Co znamená „včeraj“?
++ včera
+- večer
+- dnes
+
+Co znamená „januar“?
++ leden
+- únor
+- červen
+
+Co znamená „oktober“?
++ říjen
+- září
+- listopad
+
+Co znamená „julij“?
++ červenec
+- červen
+- srpen
+
+Jak se slovinsky řekne „květen“?
++ maj
+- marec
+- avgust
+
+Co znamená „pomlad“?
++ jaro
+- mládí
+- podzim
+
+Jak se slovinsky řekne „podzim“?
++ jesen
+- zima
+- pomlad
+
+Co znamená „Koliko je ura?“
++ Kolik je hodin?
+- Kolik je hodina?
+- Kde jsou hodiny?
+
+# ---- Rodina a lidé
+
+Co znamená „oče“?
++ otec
+- oči
+- strýc
+
+Co znamená „brat“?
++ bratr
+- brát
+- kamarád
+
+Co znamená „babica“?
++ babička
+- panenka
+- teta
+
+Co znamená „dedek“?
++ dědeček
+- strýc
+- otec
+
+Co znamená „prijatelj“?
++ kamarád
+- soused
+- příbuzný
+
+Co znamená „deklica“?
++ dívka
+- deka
+- teta
+
+Co znamená „fant“?
++ chlapec
+- fanoušek
+- voják
+
+Jak se slovinsky řekne „učitel“?
++ učitelj
+- učenec
+- zdravnik
+
+Co znamená „zdravnik“?
++ lékař
+- zdravý člověk
+- pozdrav
+
+# ---- Zvířata
+
+Co znamená „pes“?
++ pes
+- kočka
+- pěst
+
+Jak se slovinsky řekne „kočka“?
++ mačka
+- kočka
+- miška
+
+Jak se slovinsky řekne „kůň“?
++ konj
+- krava
+- kozel
+
+Co znamená „ptica“?
++ pták
+- opice
+- tygr
+
+Co znamená „opica“?
++ opice
+- opička z papíru
+- pták
+
+Co znamená „medved“?
++ medvěd
+- med
+- vlk
+
+Co znamená „zajec“?
++ zajíc, králík
+- zajatec
+- ježek
+
+Co znamená „volk“?
++ vlk
+- vůl
+- vlak
+
+Co znamená „kokoš“?
++ slepice
+- kokos
+- kohout
+
+Jak se slovinsky řekne „ryba“?
++ riba
+- raca
+- rak
+
+Co znamená „želva“?
++ želva
+- žába
+- žralok
+
+# ---- Jídlo a pití
+
+Co znamená „kruh“?
++ chléb
+- kruh
+- kruhy
+
+Jak se slovinsky řekne „kruh“ v geometrii?
++ krog
+- kruh
+- kocka
+
+Co znamená „sladoled“?
++ zmrzlina
+- led
+- cukr
+
+Co znamená „jabolko“?
++ jablko
+- jahoda
+- brambora
+
+Co znamená „jagoda“?
++ jahoda
+- malina
+- jablko
+
+Co znamená „krompir“?
++ brambora
+- kroupy
+- mrkev
+
+Co znamená „meso“?
++ maso
+- město
+- máslo
+
+Co znamená „maslo“?
++ máslo
+- sádlo
+- maso
+
+Co znamená „juha“?
++ polévka
+- jih
+- omáčka
+
+Jak se slovinsky řekne „voda“?
++ voda
+- vino
+- mleko
+
+Co znamená „zajtrk“?
++ snídaně
+- zítřek
+- večeře
+
+Co znamená „kosilo“?
++ oběd
+- kosa
+- snídaně
+
+Jak se slovinsky řekne „večeře“?
++ večerja
+- zvečer
+- zajtrk
+
+Co znamená „Lačen sem.“?
++ Mám hlad.
+- Mám žízeň.
+- Jsem unavený.
+
+Co znamená „Žejen sem.“?
++ Mám žízeň.
+- Mám hlad.
+- Je mi zima.
+
+# ---- Dům, škola, město
+
+Co znamená „hiša“?
++ dům
+- hračka
+- chýše
+
+Co znamená „vrata“?
++ dveře
+- vrátnice
+- okno
+
+Co znamená „postelja“?
++ postel
+- pastelka
+- polštář
+
+Co znamená „kuhinja“?
++ kuchyně
+- kuchař
+- koupelna
+
+Co znamená „zvezek“?
++ sešit
+- svazek klíčů
+- kniha
+
+Co znamená „svinčnik“?
++ tužka
+- prasátko
+- pero
+
+Co znamená „knjiga“?
++ kniha
+- knihovna
+- kněz
+
+Co znamená „šola“?
++ škola
+- sál
+- šála
+
+Co znamená „trgovina“?
++ obchod
+- tržnice
+- trh s auty
+
+Co znamená „cesta“?
++ silnice, cesta
+- město
+- cestovatel
+
+Co znamená „grad“?
++ hrad
+- kroupy
+- město
+
+Co znamená „most“?
++ most
+- mošt
+- město
+
+Co znamená „mesto“?
++ město
+- místo
+- maso
+
+Co znamená „morje“?
++ moře
+- mor
+- mrak
+
+Co znamená „gora“?
++ hora
+- hoře
+- hoří
+
+# ---- Doprava, směr a hra
+
+Co znamená „vlak“?
++ vlak
+- vlk
+- vlajka
+
+Co znamená „letalo“?
++ letadlo
+- léto
+- leták
+
+Co znamená „avtomobil“?
++ auto
+- autobus
+- automat
+
+Co znamená „desno“?
++ doprava
+- doleva
+- deset
+
+Co znamená „levo“?
++ doleva
+- doprava
+- dolů
+
+Co znamená „naravnost“?
++ rovně
+- na rovnost
+- zpátky
+
+Co znamená „gor“ a „dol“ ve hře?
++ nahoru a dolů
+- hory a doly
+- vlevo a vpravo
+
+Co znamená „naprej“?
++ dopředu, dál
+- nejprve
+- zpátky
+
+Co znamená „nazaj“?
++ zpátky
+- najednou
+- dopředu
+
+Co znamená „dirka“?
++ závod
+- dírka
+- dálnice
+
+Co znamená „skakalnica“?
++ skokanský můstek
+- švihadlo
+- skákající zajíc
+
+Co znamená „obroč“?
++ kruh, obruč
+- obrok
+- obrat
+
+Co znamená „cilj“?
++ cíl
+- cihla
+- cizinec
+
+Co znamená „hitro“?
++ rychle
+- chytře
+- pomalu
+
+Co znamená „počasi“?
++ pomalu
+- počasí
+- počkej
+
+Jak se slovinsky řekne „počasí“?
++ vreme
+- počasi
+- čas
+
+Co znamená „Zmagal si!“?
++ Vyhrál jsi!
+- Zmátl ses!
+- Prohrál jsi!
+
+Co znamená „Pozor!“?
++ Pozor!
+- Pozoruj!
+- Pojď!
+
+# ---- Sloveso být (biti)
+
+Doplň: Jaz ___ Fando.
++ sem
+- si
+- je
+
+Doplň: Ti ___ moj prijatelj.
++ si
+- sem
+- smo
+
+Doplň: Ana ___ doma.
++ je
+- sem
+- so
+
+Doplň: Mi ___ v šoli.
++ smo
+- so
+- ste
+
+Doplň: Oni ___ veseli.
++ so
+- smo
+- je
+
+Jak slovinsky řekneš „nejsem“?
++ nisem
+- ne sem
+- nesem
+
+Jak slovinsky řekneš „není“?
++ ni
+- ne je
+- nima
+
+# ---- Dvojné číslo: slovinština má zvláštní tvar pro dva
+
+Doplň (my dva): Midva ___ v tanku.
++ sva
+- smo
+- so
+
+Doplň (oni dva): Onadva ___ brata.
++ sta
+- so
+- je
+
+Jak slovinsky řekneš „dva tanky“?
++ dva tanka
+- dva tanki
+- dva tankov
+
+Jak slovinsky řekneš „dvě knihy“?
++ dve knjigi
+- dve knjige
+- dva knjiga
+
+Jak slovinsky řekneš „tři knihy“?
++ tri knjige
+- tri knjigi
+- tri knjig
+
+Kdy použiješ „greva“ místo „gremo“?
++ když jdeme dva
+- když jdu sám
+- když je nás pět
+
+# ---- Časté sloveso ve větě
+
+Co znamená „Govorim malo slovensko.“?
++ Mluvím trochu slovinsky.
+- Mluvím málo slovensky.
+- Mluvím o Slovensku.
+
+Co znamená „slovensko“ ve slovinštině?
++ slovinsky
+- slovensky
+- Slovensko (stát)
+
+Jak se slovinsky jmenuje Slovinsko?
++ Slovenija
+- Slovaška
+- Slovensko
+
+Co znamená „Slovaška“?
++ Slovensko
+- Slovinsko
+- Slovanka
+
+Co znamená „delati“?
++ pracovat, dělat
+- dělit
+- dýlat
+
+Co znamená „jesti“?
++ jíst
+- ještě
+- být
+
+Co znamená „piti“?
++ pít
+- pět
+- psát
+
+Co znamená „iti“?
++ jít
+- jíst
+- žít
+
+Co znamená „Rad igram.“?
++ Rád hraju.
+- Rada hraje.
+- Hraju řadu.
+
+Co znamená „Imam psa.“?
++ Mám psa.
+- Máma je pes.
+- Nemám psa.
+
+Co znamená „Nimam časa.“?
++ Nemám čas.
+- Mám čas.
+- Neznám čas.
+
+Co znamená „Pridi sem!“?
++ Pojď sem!
+- Jsem tady!
+- Přidej sem!
+
+Co znamená „Kje“?
++ Kde
+- Kdy
+- Kdo
+
+Co znamená „Kdaj“?
++ Kdy
+- Kde
+- Kdo
+
+Co znamená „Zakaj“?
++ Proč
+- Za co
+- Kdy

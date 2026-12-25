@@ -16,15 +16,15 @@ import { Z } from './world.js';
 
 export const TURBO_SPEED = 1.5;     // times normal speed, from a pad or a ? box; nobody flies further than with it
 const HEADING = 0.6;                // radians off the ramp's direction a tank may take off at
-const RISE = 0.45, DROP = 0.0195;   // the arc at turbo speed: up RISE per metre, down DROP * metres^2
+const RISE = 1.1, DROP = 0.0467;    // the arc at turbo speed: up RISE per metre, down DROP * metres^2
 const FLOAT = 0.6;                  // through the air at this share of its speed, long enough to see
 const MIN_FLY = 6;                  // m/s, for a tank that crawls over the lip
-export const RING_R = 2.6;          // radius of a ring, metres
+export const RING_R = 3.9;          // radius of a ring, metres
 const RING_HIT = RING_R - 0.3;      // this near its middle is through it
-const RING_LEAN = 0.65;             // radians it leans, so it shows as an ellipse from above
-export const RING_H = [1.6, 7];     // how low and high a ring may be
+const RING_LEAN = 0.95;             // radians it leans, so it shows nearly round from above
+export const RING_H = [2.5, 13];     // how low and high a ring may be
 const TURBO_BEFORE = 14;            // metres from a pad to the lip
-const PAD_LEN = 5, PAD_TIME = 1.3;  // of a turbo pad: metres, seconds it lasts
+const PAD_LEN = 5, PAD_WIDTH = 5.4, PAD_TIME = 1.3;  // of a turbo pad: metres, seconds it lasts
 export const CHAIN = [1.5, 2, 3, 4, 5];   // times normal speed after the 1st, 2nd ... pad of a chain
 const EASE = 6;                     // how fast that goes again once the chain is over, times normal speed per second
 const PAD_REACH = 45;               // metres from a pad to the lip at which a tank still has it
@@ -33,7 +33,7 @@ const WAIT = 15;                    // seconds after the first one that a ring w
 const PRIZE = 3;                    // power-ups for the best
 const SOLO = 1;                     // metres from the middle that win when racing alone
 const BURN = 3, BURN_HP = 2;        // seconds, and health it takes; never the last of it
-const FLAMES = 26;
+const FLAMES = 40;
 
 const round = v => +v.toFixed(2);
 
@@ -104,7 +104,7 @@ export function flight(j, map, turbo = true) {
   const ux = Math.cos(j.a), uy = Math.sin(j.a), [x, y] = j.ramp;
   const rel = p => [(p[0] - x) * ux + (p[1] - y) * uy, (p[0] - x) * -uy + (p[1] - y) * ux];
   const [ps, po] = j.turbo ? rel(j.turbo) : [0, 0];
-  const pad = !!j.turbo && ps < -1 && ps > -PAD_REACH && Math.abs(po) < WIDTH / 2;
+  const pad = !!j.turbo && ps < -1 && ps > -PAD_REACH && Math.abs(po) < PAD_WIDTH / 2;
   const u = turbo && pad ? 1 : 1 / TURBO_SPEED, end = reach(u), path = [];
   let room = Infinity;
   for (let s = -LENGTH; s < end + 4; s += 1) {
@@ -220,7 +220,7 @@ export class Stunts {
   // a turbo pad across the road, along the track
   buildPad(p, track, near = null) {
     const i = trackIndex(track, ...p, near), a = Math.atan2(track.dir[i][1], track.dir[i][0]);
-    const w = Math.min(WIDTH, Math.max(3, this.game.map.tank.at(...p) * 2));
+    const w = Math.min(PAD_WIDTH, Math.max(3, this.game.map.tank.at(...p) * 2));
     const mesh = this.flat(PAD_LEN, w, p, { map: this.tex, opacity: 0.92 });
     mesh.rotation.z = a;
     return { x: p[0], y: p[1], c: Math.cos(a), s: Math.sin(a), w, mesh };
@@ -235,10 +235,10 @@ export class Stunts {
       rig.root.position.set(rx, ry, 0);
       rig.root.rotation.z = j.a;
       for (const s of [-1, 1]) {
-        part(rig.root, DRUM, iron, [0, s * (RING_R + 0.15), h / 2], [0.16, 0.16, h]);
-        part(rig.root, BOX, iron, [0, s * (RING_R + 0.15), 0.1], [1.3, 0.5, 0.2]);
+        part(rig.root, DRUM, iron, [0, s * (RING_R + 0.15), h / 2], [0.24, 0.24, h]);
+        part(rig.root, BOX, iron, [0, s * (RING_R + 0.15), 0.1], [2, 0.8, 0.2]);
       }
-      part(rig.root, new THREE.TorusGeometry(RING_R, 0.2, 8, 40), red, [0, 0, h]).rotation.y = Math.PI / 2 - RING_LEAN;
+      part(rig.root, new THREE.TorusGeometry(RING_R, 0.3, 10, 72), red, [0, 0, h]).rotation.y = Math.PI / 2 - RING_LEAN;
       rig.bake('hoop' + h);
       o.rigs.push(rig);
       o.meshes.push(this.flat(RING_R * 3.4, RING_R * 3.4, j.ring, { map: this.game.glow, color: 0xff6a1a, opacity: 0.5, blending: THREE.AdditiveBlending }));
@@ -260,7 +260,7 @@ export class Stunts {
     const { x, y, h, fire } = o.ring, m = new THREE.Matrix4(), low = Math.sin(RING_LEAN), high = Math.cos(RING_LEAN);
     for (let k = 0; k < FLAMES; k++) {
       const a = k / FLAMES * Math.PI * 2, wave = Math.sin(time * 11 + k * 2.4) * 0.5 + Math.sin(time * 17 + k * 5.1) * 0.5;
-      const r = RING_R + 0.15 + wave * 0.18, across = Math.cos(a) * r, up = Math.sin(a) * r, size = 1.25 + wave * 0.45;
+      const r = RING_R + 0.15 + wave * 0.25, across = Math.cos(a) * r, up = Math.sin(a) * r, size = 1.6 + wave * 0.55;
       m.makeScale(size, size, 1).setPosition(x + o.ux * up * low - o.uy * across, y + o.uy * up * low + o.ux * across, h + up * high + 0.2);
       fire.setMatrixAt(k, m);
       fire.instanceColor.setXYZ(k, 1, 0.42 + wave * 0.2, 0.08);
@@ -277,7 +277,7 @@ export class Stunts {
   near(x, y) {
     return this.list.some(o => {
       const dx = x - o.x, dy = y - o.y, s = dx * o.ux + dy * o.uy;
-      return s > -TURBO_BEFORE - 5 && s < reach(1) && Math.abs(dy * o.ux - dx * o.uy) < 5;
+      return s > -TURBO_BEFORE - 5 && s < reach(1) && Math.abs(dy * o.ux - dx * o.uy) < 6;
     });
   }
 
@@ -289,7 +289,8 @@ export class Stunts {
       if (s < 0 || s > 1.2 || Math.abs(dy * o.ux - dx * o.uy) > o.w / 2 - 0.2) continue;
       const c = Math.cos(t.angle), n = Math.sin(t.angle);
       if (c * o.ux + n * o.uy < Math.cos(HEADING)) continue;
-      const v = Math.min(speed, this.fast);
+      // with turbo everyone flies the same, whatever their tank is built for (parts.js), so rings stay fair
+      const v = Math.min(t.turbo > 0 || t.rush > 1 ? speed / (t.stats?.speed || 1) : speed, this.fast);
       t.fly = { stunt: true, ux: c, uy: n, u: share(speed / this.fast), v: Math.max(MIN_FLY, v * FLOAT), s: 0, speed: v };
       t.tread = 0;
       sound.whoosh();

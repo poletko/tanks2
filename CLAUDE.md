@@ -12,7 +12,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/jumps.js`: ramps over the water (`Jumps`, from the end of Piran's pier over the harbour mouth, battle and race only): `t.fly` while in the air (no driving, no
   water, `t.lift` drawn); below `need` of full speed the tank lands short, in the water.
 - `src/stunts.js`: jumps on race tracks (`Stunts`, `game.stunts`; race only): turbo pad, ramp and burning ring, saved per track in
-  `custom_tracks.json` (`jumps`), placed in the track editor (J: `newJump` finds a straight, wide spot). `arc(u, s)` is the flight by speed;
+  `custom_tracks.json` (`jumps`), placed in the track editor (J: `newJump` finds a straight, wide spot). `arc(u, s)` is the flight by speed (changing it: saved rings hold their height, move them too);
   `t.fly.stunt` marks a tank in it (jumps.js skips those). `pass` notes who went by a ring and how far off, `judge` gives
   the prizes once everyone has (3 / 1 / burning and a repair: agreed with the user).
   Turbo pads on their own are a track's `boosts` (T in the editor); pads in a row chain (`roll`, `t.chain`, `rush`) up to `CHAIN`'s 5 times
@@ -59,7 +59,15 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/help.js`: the help screen (`Help`; ? button, H, F1; sets `game.paused`) and the modes' names (`MODE_TEXT`, for
   `Hud.showMode`'s switcher and banner), in Slovenian with the English twin of each block commented out below it: change both.
 - `src/icons.js`: canvas icons for the shop's items: in shop tiles, player chips, and beside each tank (`Tank.icon`).
-- `src/bank.js`: coins and bought items per player name in localStorage (`Bank`), the shop's `ITEMS`. Also the
+- `src/parts.js`: what the mechanic sells (`SLOTS`; a mixed colour is the fit's `mix`, camouflage is drawn by rig.js's `coat`; `Game.clash`: too like another's), each part with a drawback (agreed with the user), and `statsOf(fit)`: the factors
+  `Game.update` and `fire` apply (`t.stats`). `Game.dress(p)` puts a player's saved fit and colour on (bots: standard); `p.own` is their own colour,
+  `p.color` what they wear. Driving eases in: `t.go` is the share of full speed (`PICK_UP`, `BRAKE`), `t.way` where it moves (wheels slide).
+  Tanks are drawn `DRAW_SCALE`, larger than what collides and is hit (`TANK_R`): the user's wish.
+- `src/garage.js`: the workshop in the Franciscan church (`Garage`, `game.garage`, `MAP.garage`; `ok` false on Piran): open in battle mode, its lobby too (`setOpen`,
+  through `Game.refreshArea`), roof off while someone is near (`fold`), bays, `t.housed` (inside: no firing, no harm), `t.grace` after it. The church can't fall.
+  `src/workshop.js`: a player's menu there (`Workshop`, stands in for `p.desk`) and the turning tank in it (`Preview`, drawn on the
+  game's canvas behind the panel's window `.gview`). `src/avatars.js`: each person's animal, over a tank with an aerial.
+- `src/bank.js`: coins, bought items and tank parts per player name in localStorage (`Bank`) and, with the dev server, `data/bank.json` (`link`, `merge`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
 - `src/quiz.js`: the math break every `QUIZ_INTERVAL` (480 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
   `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, no shop. The shop is each player's own panel (`Game.toggleDesk`, `shopOpen`), only during
@@ -68,7 +76,8 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   What each player is asked comes from `src/questions.js`: their own plain text file `vprasanja/<name>.txt` (`fileOf`:
   klara, ziga, tilen, eva, filip), which the user edits by hand: questions with `+` right and `-` wrong answers (a choice,
   up/down or keys 1-3, two tries; wrongly tried options struck through and skipped), `= n` numbers for the wheels,
-  `vključi:` other files (the sets in `vprasanja/sklopi/`: 5th grade English and social studies, 2nd grade sums),
+  `vključi:` other files (the sets in `vprasanja/sklopi/`: 5th grade English and social studies, maths for grades 2-4, Slovenian for Czechs),
+  `jezik: cs`: the game talks to that player in Czech (`src/lang.js`; Fando, commented out in `PLAYER_COLORS`: new notes to a player go in `NOTES_CS` too),
   `računi do N` made-up sums (`makeQuestion(max)`), `naslov:` the subject. Each player has a shuffled deck of their own.
   The format is described at the top of each player's file and of questions.js; keep them in step.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
@@ -121,14 +130,14 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   heights go to `game.corrections` and are POSTed to `/api/corrections` -> `data/corrections.json`.
   Corrections apply on top of OSM at runtime (areas: tank field only; heights: by OSM id), never baked into
   `collision.png`, so refetching OSM keeps them.
-- `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks`.
+- `tools/server.py`: the dev server `run.sh` starts (127.0.0.1 only): static files + `/api/ping` + `/api/corrections` + `/api/tracks` + `/api/bank`.
 - `src/input.js`: `Pad` per device (kb1, kb2, gamepads in the W3C standard layout), as Tank Arena's `Pad`. Actions
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus. A controller without the standard
   layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`);
   `LAYOUTS` says which button is which on ones that number them differently (the user's Shanwan, USB 2563:0526).
 - Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, `Game.rename`) only in a lobby (`Game.inLobby`:
   race lobby/done, co-op and castle defence between games, battle until `startBattle`: `game.battle` 'lobby' or 'play', nobody fires or picks up
-  boxes before; Start stops it again; demo bots start it at once). The user asked for joining before the start only. In a
+  boxes before; Start stops it again; demo bots start it at once; coming to it and starting it puts everyone at `MAP.spawn`, `Game.toCentre`). The user asked for joining before the start only. In a
   lobby LB/RB pick the track and `Weapons.control` does nothing.
 - `src/rig.js`: 3D models made of simple parts (`Rig`): their own light from the map's sun (`SUN`), and `bake`, which
   merges parts that don't move into one mesh, shared per kind. `src/tankmodel.js`: the 3D tank (`TankModel`), also the
@@ -164,6 +173,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   (saving to a temp file, never to `data/custom_tracks.json`).
   `piran` (streets, jumps, loot, facades, bot laps) and `townwall` (Piran's defence: a breach, every kind of monster running through it, lives).
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
+  `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
   `facades`: every house in `facades.json` is drawn in its colour and with its storeys.
   `taunts`: the red outline, a tank's cheer and every kind of monster's taunt.
   `--only SECTION` runs one part. Two parts at once are fine, three or more overload the machine: pages then time out loading.

@@ -1,0 +1,671 @@
+# Matematika za 3. razred: poštevanka in deljenje, računanje do 1000, mere, ura, denar, deli celote, liki.
+naslov: Matematika
+
+# ---- Poštevanka
+
+Koliko je 6 · 4?
+= 24
+
+Koliko je 5 · 6?
+= 30
+
+Koliko je 3 · 4?
+= 12
+
+Koliko je 7 · 3?
+= 21
+
+Koliko je 3 · 3?
+= 9
+
+Koliko je 7 · 8?
+= 56
+
+Koliko je 3 · 5?
+= 15
+
+Koliko je 6 · 6?
+= 36
+
+Koliko je 9 · 8?
+= 72
+
+Koliko je 7 · 6?
+= 42
+
+Koliko je 5 · 5?
+= 25
+
+Koliko je 9 · 9?
+= 81
+
+Koliko je 5 · 7?
+= 35
+
+Koliko je 3 · 6?
+= 18
+
+Koliko je 4 · 9?
+= 36
+
+Koliko je 9 · 3?
+= 27
+
+Koliko je 6 · 9?
+= 54
+
+Koliko je 4 · 7?
+= 28
+
+Koliko je 8 · 8?
+= 64
+
+Koliko je 6 · 8?
+= 48
+
+Koliko je 5 · 9?
+= 45
+
+Koliko je 4 · 4?
+= 16
+
+Koliko je 7 · 9?
+= 63
+
+Koliko je 8 · 3?
+= 24
+
+# ---- Deljenje
+
+Koliko je 42 : 6?
+= 7
+
+Koliko je 16 : 4?
+= 4
+
+Koliko je 28 : 7?
+= 4
+
+Koliko je 81 : 9?
+= 9
+
+Koliko je 72 : 9?
+= 8
+
+Koliko je 32 : 8?
+= 4
+
+Koliko je 12 : 4?
+= 3
+
+Koliko je 18 : 6?
+= 3
+
+Koliko je 10 : 2?
+= 5
+
+Koliko je 28 : 4?
+= 7
+
+Koliko je 32 : 4?
+= 8
+
+Koliko je 30 : 5?
+= 6
+
+Koliko je 48 : 8?
+= 6
+
+Koliko je 24 : 4?
+= 6
+
+Koliko je 24 : 3?
+= 8
+
+Koliko je 9 : 3?
+= 3
+
+Koliko je 40 : 5?
+= 8
+
+Koliko je 54 : 6?
+= 9
+
+Koliko je 45 : 9?
+= 5
+
+Koliko je 48 : 6?
+= 8
+
+# ---- Manjkajoči faktor
+
+Katero število manjka? 5 · ___ = 20
+= 4
+
+Katero število manjka? 5 · ___ = 40
+= 8
+
+Katero število manjka? 8 · ___ = 40
+= 5
+
+Katero število manjka? 6 · ___ = 36
+= 6
+
+Katero število manjka? 5 · ___ = 35
+= 7
+
+Katero število manjka? 4 · ___ = 36
+= 9
+
+Katero število manjka? 3 · ___ = 24
+= 8
+
+Katero število manjka? 6 · ___ = 30
+= 5
+
+# ---- Seštevanje in odštevanje do 100 s prehodom
+
+Koliko je 35 + 17?
+= 52
+
+Koliko je 57 + 28?
+= 85
+
+Koliko je 28 + 55?
+= 83
+
+Koliko je 57 + 36?
+= 93
+
+Koliko je 24 + 29?
+= 53
+
+Koliko je 29 + 19?
+= 48
+
+Koliko je 68 + 27?
+= 95
+
+Koliko je 25 + 58?
+= 83
+
+Koliko je 16 + 37?
+= 53
+
+Koliko je 36 + 46?
+= 82
+
+Koliko je 47 + 17?
+= 64
+
+Koliko je 17 + 24?
+= 41
+
+Koliko je 84 - 65?
+= 19
+
+Koliko je 57 - 38?
+= 19
+
+Koliko je 73 - 49?
+= 24
+
+Koliko je 72 - 57?
+= 15
+
+Koliko je 61 - 18?
+= 43
+
+Koliko je 92 - 57?
+= 35
+
+Koliko je 81 - 18?
+= 63
+
+Koliko je 92 - 29?
+= 63
+
+Koliko je 95 - 27?
+= 68
+
+Koliko je 45 - 29?
+= 16
+
+Koliko je 70 - 13?
+= 57
+
+Koliko je 62 - 48?
+= 14
+
+# ---- Računanje do 1000
+
+Koliko je 380 + 190?
++ 570
+- 470
+- 580
+
+Koliko je 510 + 150?
++ 660
+- 560
+- 670
+
+Koliko je 140 + 270?
++ 410
+- 310
+- 420
+
+Koliko je 570 + 180?
++ 750
+- 650
+- 760
+
+Koliko je 190 + 160?
++ 350
+- 250
+- 360
+
+Koliko je 280 + 120?
++ 400
+- 300
+- 410
+
+Koliko je 230 + 170?
++ 400
+- 300
+- 410
+
+Koliko je 310 + 310?
++ 620
+- 520
+- 630
+
+Koliko je 640 - 280?
++ 360
+- 460
+- 350
+
+Koliko je 930 - 180?
++ 750
+- 850
+- 740
+
+Koliko je 630 - 260?
++ 370
+- 470
+- 360
+
+Koliko je 770 - 330?
++ 440
+- 540
+- 430
+
+Koliko je 560 - 200?
++ 360
+- 460
+- 350
+
+Koliko je 670 - 370?
++ 300
+- 400
+- 290
+
+Koliko je 460 - 200?
++ 260
+- 360
+- 250
+
+Koliko je 470 - 120?
++ 350
+- 450
+- 340
+
+Koliko je 138 + 8?
++ 146
+- 136
+- 147
+
+Koliko je 637 + 7?
++ 644
+- 634
+- 645
+
+Koliko je 314 + 7?
++ 321
+- 311
+- 322
+
+Koliko je 794 + 9?
++ 803
+- 793
+- 804
+
+Koliko je 785 + 6?
++ 791
+- 781
+- 792
+
+Koliko je 3 · 200?
++ 600
+- 60
+- 800
+
+Koliko je 4 · 100?
++ 400
+- 40
+- 500
+
+Koliko je 2 · 400?
++ 800
+- 80
+- 1200
+
+Koliko je 5 · 20?
++ 100
+- 1000
+- 120
+
+Koliko je 6 · 30?
++ 180
+- 18
+- 210
+
+Koliko je 8 · 20?
++ 160
+- 16
+- 180
+
+# ---- Števila do 1000
+
+Katero število ima 4 stotice, 0 desetic in 7 enic?
++ 407
+- 470
+- 47
+
+Katero število ima 6 stotic, 5 desetic in 2 enici?
++ 652
+- 625
+- 562
+
+Koliko desetic ima število 80?
+= 8
+
+Koliko stotic ima število 1000?
+= 10
+
+Kako s številko zapišeš »tristo pet«?
++ 305
+- 350
+- 3005
+
+Kako s številko zapišeš »osemsto dvaindvajset«?
++ 822
+- 882
+- 8022
+
+Katero število je pred 700?
++ 699
+- 701
+- 690
+
+Katero število pride za 599?
++ 600
+- 590
+- 5910
+
+Katero število je največje?  489, 498, 489 + 5
++ 498
+- 489
+- 489 + 5
+
+Katero število je najmanjše?  310, 301, 331
++ 301
+- 310
+- 331
+
+Nadaljuj: 150, 200, 250, ___
++ 300
+- 350
+- 200
+
+Nadaljuj: 900, 800, 700, ___
++ 600
+- 500
+- 800
+
+Nadaljuj: 325, 350, 375, ___
++ 400
+- 425
+- 350
+
+Nadaljuj: 480, 470, 460, ___
++ 450
+- 440
+- 470
+
+# ---- Vrstni red računanja
+
+Koliko je 4 · 5 + 6?
+= 26
+
+Koliko je 3 · 7 + 9?
+= 30
+
+Koliko je 6 · 6 + 4?
+= 40
+
+Koliko je 8 · 3 + 10?
+= 34
+
+Koliko je 50 - 6 · 7?
+= 8
+
+Koliko je 30 - 4 · 5?
+= 10
+
+Koliko je 20 - 2 · 8?
+= 4
+
+Koliko je (7 + 3) · 5?
+= 50
+
+Koliko je (12 - 4) : 2?
+= 4
+
+# ---- Deli celote
+
+Polovica od 18 je ___.
+= 9
+
+Polovica od 50 je ___.
+= 25
+
+Četrtina od 20 je ___.
+= 5
+
+Četrtina od 36 je ___.
+= 9
+
+Tretjina od 27 je ___.
+= 9
+
+Petina od 45 je ___.
+= 9
+
+Pico razrežeš na 4 enake dele. Kako imenujemo en del?
++ četrtina
+- polovica
+- tretjina
+
+Kaj je več?
++ polovica torte
+- četrtina torte
+- osmina torte
+
+Koliko četrtin je v eni celi?
+= 4
+
+# ---- Besedilne naloge
+
+V 6 škatlah je po 8 barvic. Koliko barvic je skupaj?
+= 48
+
+32 bonbonov si enako razdelijo 4 otroci. Koliko jih dobi vsak?
+= 8
+
+Pajek ima 8 nog. Koliko nog ima 7 pajkov?
+= 56
+
+V razredu je 24 učencev. Razdelijo se v skupine po 6. Koliko skupin je?
+= 4
+
+Knjiga ima 90 strani. Prebral si jih 47. Koliko jih še manjka?
+= 43
+
+Tilen ima 28 sličic, Žiga 15 več. Koliko jih ima Žiga?
+= 43
+
+Karta za kino stane 6 evrov. Koliko evrov plača 5 otrok?
+= 30
+
+Kupiš 3 zvezke po 2 evra in peresnico za 9 evrov. Koliko evrov plačaš?
+= 15
+
+Tank v 1 minuti izstreli 9 nabojev. Koliko jih izstreli v 4 minutah?
+= 36
+
+Na parkirišču je 9 avtomobilov. Koliko koles imajo skupaj?
+= 36
+
+Vrtnar posadi 5 vrst po 7 solat. 4 pojedo polži. Koliko jih ostane?
+= 31
+
+Eva je stara 7 let. Mama je 5-krat starejša. Koliko je stara mama?
+= 35
+
+Imaš 50 evrov. Kupiš žogo za 18 evrov. Koliko evrov ti ostane?
+= 32
+
+Kolesar vsak dan prevozi 9 km. Koliko km prevozi v enem tednu?
+= 63
+
+Vlak ima 8 vagonov, v vsakem je 10 potnikov. Koliko je potnikov?
+= 80
+
+# ---- Mere
+
+Koliko centimetrov je 1 meter?
++ 100 cm
+- 10 cm
+- 1000 cm
+
+Koliko metrov je 1 kilometer?
++ 1000 m
+- 100 m
+- 10 m
+
+Koliko gramov je 1 kilogram?
++ 1000 g
+- 100 g
+- 10 g
+
+Koliko centimetrov je 3 metre?
++ 300 cm
+- 30 cm
+- 3000 cm
+
+Koliko centimetrov je 2 m in 15 cm?
++ 215 cm
+- 2015 cm
+- 35 cm
+
+Kaj je najtežje?
++ 2 kg
+- 200 g
+- 20 g
+
+Približno koliko je visoka soba?
++ 2 do 3 m
+- 2 do 3 cm
+- 20 do 30 m
+
+Koliko milimetrov je 1 centimeter?
+= 10
+
+Koliko decilitrov je 1 liter?
+= 10
+
+Koliko decimetrov je 5 metrov?
+= 50
+
+Koliko centimetrov je 40 milimetrov?
+= 4
+
+# ---- Čas in denar
+
+Koliko minut je četrt ure?
+= 15
+
+Koliko sekund ima ena minuta?
+= 60
+
+Koliko minut manjka od 8.40 do 9.00?
+= 20
+
+Koliko ur je od 9.00 do 15.00?
+= 6
+
+Koliko dni imajo 4 tedni?
+= 28
+
+Koliko ur imata 2 dneva?
+= 48
+
+Kako drugače poveš 15.30?
++ pol štirih popoldne
+- pol treh popoldne
+- tri in četrt
+
+Koliko minut sta 2 uri?
++ 120 minut
+- 200 minut
+- 100 minut
+
+Film se začne ob 17.00 in traja 90 minut. Kdaj se konča?
++ ob 18.30
+- ob 17.90
+- ob 19.00
+
+Koliko centov je 1 evro?
++ 100
+- 10
+- 1000
+
+Koliko evrov je 200 centov?
+= 2
+
+Imaš 5 evrov. Kupiš sladoled za 1 evro in 50 centov. Koliko ti ostane?
++ 3 evri in 50 centov
+- 4 evri in 50 centov
+- 2 evra in 50 centov
+
+# ---- Liki in telesa
+
+Kvadrat ima stranico 6 cm. Koliko cm merijo vse štiri stranice skupaj?
+= 24 cm
+
+Koliko mejnih ploskev ima kocka?
+= 6
+
+Koliko robov ima kocka?
+= 12
+
+Koliko oglišč ima kocka?
+= 8
+
+Kateri lik ima dva para enako dolgih stranic in 4 prave kote?
++ pravokotnik
+- trikotnik
+- krog
+
+Koliko oglišč ima šestkotnik?
+= 6

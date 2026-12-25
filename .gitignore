@@ -9,6 +9,8 @@ data/piran/tiles/
 data/tracks_debug.png
 data/piran/tracks_debug.png
 narrow_debug.png
+# the players' coins and tank parts on this computer (tools/server.py)
+data/bank.json
 __pycache__/
 .claude/
 .superpowers/

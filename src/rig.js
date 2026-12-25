@@ -12,19 +12,51 @@ export const BOX = new THREE.BoxGeometry(1, 1, 1);
 export const DRUM = new THREE.CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2);   // upright, 1 high
 
 // sunlight as on the orthophoto, dark towards the silhouette so models read against the ground; grain mottles fur
-// or hide; `scroll` runs cleats along x where a part is a tank's tread
+// or hide; a tank's paint (`paint`, `camo`) is a uniform, so one baked model serves every colour; `scroll` runs cleats along x where a part is a tank's tread
 const VERTEX = `
   attribute vec3 tint; attribute vec3 seed; attribute vec3 look;
-  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying vec3 vL;
+  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying vec3 vL; varying vec2 vQ;
   void main() {
+    vQ = position.xy + vec2(0.37, 0.61) * position.z;
     vP = seed; vC = tint; vL = look;
     vN = normalize(transpose(inverse(mat3(modelMatrix))) * normal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAGMENT = `
-  uniform float flash, scroll, dim, snow; uniform vec3 sun;
-  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying vec3 vL;
+  uniform float flash, scroll, dim, snow, camo; uniform vec3 sun, paint;
+  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying vec3 vL; varying vec2 vQ;
   float hash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 4375.85); }
+  float dice(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
+  float cloud(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dice(i), dice(i + vec2(1.0, 0.0)), f.x), mix(dice(i + vec2(0.0, 1.0)), dice(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  // the paint at a spot of the hull or turret: camo 0 plain, 1 woodland, 2 pixels, 3 tiger, 4 splinters, 5 leopard (parts.js)
+  vec3 coat(vec2 p) {
+    vec3 deep = paint * 0.38, pale = mix(paint, vec3(1.0), 0.45), earth = mix(paint, vec3(0.3, 0.18, 0.08), 0.6), c = paint;
+    if (camo < 0.5) return c;
+    if (camo < 2.5) {
+      p = camo > 1.5 ? floor(p * 2.3) * 0.75 + 5.0 : p * 1.3;
+      if (cloud(p + 3.0) > 0.56) c = earth;
+      if (cloud(p + 27.0) > 0.6) c = deep;
+      if (cloud(p * 1.2 + 41.0) > 0.72) c = pale;
+      return c;
+    }
+    if (camo < 3.5) {
+      float s = sin(p.x * 5.0 + 5.0 * cloud(p * 0.9) + 1.2 * abs(p.y));
+      return s > 0.3 + 0.5 * cloud(p * 2.0 + 9.0) ? deep : c;
+    }
+    float near = 9.0, pick = 0.0, size = camo < 4.5 ? 1.0 : 1.5;
+    vec2 q = p * size, cell = floor(q);
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+      vec2 o = cell + vec2(float(i), float(j)), at = o + 0.15 + 0.7 * vec2(dice(o), dice(o + 7.0));
+      float d = distance(q, at);
+      if (d < near) { near = d; pick = dice(o + 23.0); }
+    }
+    if (camo < 4.5) return pick < 0.3 ? c : pick < 0.55 ? deep : pick < 0.8 ? earth : pale;
+    return near < 0.17 ? earth : near < 0.36 ? deep : c;
+  }
   void main() {
     vec3 n = normalize(vN);
     if (!gl_FrontFacing) n = -n;
@@ -32,8 +64,14 @@ const FRAGMENT = `
     float light = 0.3 + 0.9 * lit;
     light *= mix(0.35, 1.0, smoothstep(0.05, 0.5, n.z));
     light *= 1.0 + vL.x * (hash(floor(vP * 14.0)) - 0.5);
-    if (vL.z > 0.5) light *= fract(vP.x * 2.5 + scroll * 2.5) < 0.4 ? 2.6 : 0.8;
-    vec3 c = (vC * light + vL.y * pow(lit, 24.0)) * dim;
+    if (vL.z > 0.5 && vL.z < 1.5) light *= fract(vP.x * 2.5 + scroll * 2.5) < 0.4 ? 2.6 : 0.8;
+    vec3 base = vC;
+    if (vL.z > 1.5) {   // painted: vC is how to shade the coat (Rig.look, coat)
+      base = min(vec3(1.0), coat(vQ) * vC.x + vC.y);
+      if (vC.z > 0.5) base = base * 0.16 + vec3(0.16, 0.14, 0.12);   // burnt
+      base = mix(base / 12.92, pow((base + 0.055) / 1.055, vec3(2.4)), step(0.04045, base));
+    }
+    vec3 c = (base * light + vL.y * pow(lit, 24.0)) * dim;
     // snow on what faces up, thinner here and there (the wall-walk, castle.js)
     c = mix(c, vec3(0.74, 0.79, 0.86) * (0.55 + 0.4 * light), snow * smoothstep(0.7, 0.95, n.z) * (0.72 + 0.2 * hash(floor(vP * 5.0))));
     gl_FragColor = vec4(mix(c, vec3(1.0), flash), 1.0);
@@ -66,10 +104,10 @@ function merge(meshes) {
     src.applyMatrix4(m.matrix);
     pos.push(...src.attributes.position.array);
     nor.push(...src.attributes.normal.array);
-    const { color: c, grain, gloss, tread } = m.material.look;
+    const { color: c, grain, gloss, tread, coat } = m.material.look;
     for (let i = 0; i < src.attributes.position.count; i++) {
-      tint.push(c.r, c.g, c.b);
-      look.push(grain, gloss, tread ? 1 : 0);
+      if (coat) tint.push(...coat); else tint.push(c.r, c.g, c.b);
+      look.push(grain, gloss, coat ? 2 : tread ? 1 : 0);
     }
     src.dispose();
   }
@@ -87,14 +125,14 @@ export class Rig {
     this.scene = scene;
     this.root = new THREE.Group();
     this.material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT,
-      uniforms: { flash: { value: 0 }, scroll: { value: 0 }, dim: { value: 1 }, snow: { value: 0 }, sun: { value: SUN3 } } });
+      uniforms: { flash: { value: 0 }, scroll: { value: 0 }, dim: { value: 1 }, snow: { value: 0 }, camo: { value: 0 }, paint: { value: new THREE.Vector3(1, 1, 1) }, sun: { value: SUN3 } } });
     scene.add(this.root);
   }
 
-  // how a part looks, until bake() merges it
-  look(color, { grain = 0, gloss = 0, tread = false } = {}) {
+  // how a part looks, until bake() merges it. coat: [times, plus, burnt] for one painted in the rig's `paint`, not in color
+  look(color, { grain = 0, gloss = 0, tread = false, coat = null } = {}) {
     const m = new THREE.MeshBasicMaterial();
-    m.look = { color: new THREE.Color(color), grain, gloss, tread };
+    m.look = { color: new THREE.Color(color), grain, gloss, tread, coat };
     return m;
   }
 

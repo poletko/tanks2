@@ -4,6 +4,7 @@
 Serves the project folder and adds:
     GET  /api/ping          -> {"ok": true}; the game shows the editor only when this answers
     POST /api/corrections   -> writes the JSON body to data/corrections.json (atomically)
+    GET, POST /api/bank     -> data/bank.json: the players' coins, items and tank parts (src/bank.js)
     POST /api/tracks        -> writes the JSON body to data/custom_tracks.json (the track editor's changes)
 
 Both take ?map=NAME (default ljubljana): another map's files are in its folder, data/piran/.
@@ -27,6 +28,7 @@ MAPS = {'ljubljana': '', 'piran': 'piran'}   # ?map=: the folder under data/ (sr
 class Handler(http.server.SimpleHTTPRequestHandler):
     corrections = os.path.join(ROOT, 'data', 'corrections.json')
     tracks = os.path.join(ROOT, 'data', 'custom_tracks.json')
+    bank = os.path.join(ROOT, 'data', 'bank.json')
     quiet = False
 
     def end_headers(self):
@@ -48,12 +50,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/api/ping':
             return self.reply(200, {'ok': True})
+        if self.path == '/api/bank':
+            try:
+                with open(self.bank) as f:
+                    return self.reply(200, json.load(f))
+            except (OSError, ValueError):
+                return self.reply(200, {})
         return super().do_GET()
 
     def do_POST(self):
         path, _, query = self.path.partition('?')
         folder = MAPS.get(urllib.parse.parse_qs(query).get('map', ['ljubljana'])[0])
-        if path not in ('/api/corrections', '/api/tracks') or folder is None:
+        if path not in ('/api/corrections', '/api/tracks', '/api/bank') or folder is None:
             return self.reply(404, {'error': 'not found'})
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0 or length > MAX_BODY:
@@ -63,11 +71,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             assert isinstance(data, dict)
             if path == '/api/tracks':
                 assert isinstance(data.get('tracks', {}), dict)
+            elif path == '/api/bank':
+                assert isinstance(data.get('people'), dict)
             else:
                 assert isinstance(data.get('areas', []), list) and isinstance(data.get('heights', {}), dict)
         except (ValueError, AssertionError):
             return self.reply(400, {'error': 'bad json'})
         target = self.tracks if path == '/api/tracks' else self.corrections
+        if path == '/api/bank':   # the same on every map
+            target, folder = self.bank, ''
         if folder:   # another map's file of the same name, in its own folder next to Ljubljana's
             target = os.path.join(os.path.dirname(target), folder, os.path.basename(target))
             os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -78,8 +90,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self.reply(200, {'ok': True})
 
 
-def make_server(port, corrections=None, quiet=False, tracks=None):
-    extra = {**({'corrections': corrections} if corrections else {}), **({'tracks': tracks} if tracks else {})}
+def make_server(port, corrections=None, quiet=False, tracks=None, bank=None):
+    extra = {**({'corrections': corrections} if corrections else {}), **({'tracks': tracks} if tracks else {}),
+             **({'bank': bank} if bank else {})}
     cls = type('H', (Handler,), {'quiet': quiet, **extra})
     handler = functools.partial(cls, directory=ROOT)
     return http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)

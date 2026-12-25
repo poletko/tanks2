@@ -6,6 +6,8 @@
 #   vključi: sklopi/anglescina-5.txt
 #   vključi: sklopi/druzba-5.txt
 #   vključi: sklopi/matematika-2.txt
+#   vključi: sklopi/matematika-3.txt
+#   vključi: sklopi/matematika-4.txt
 #
 # Svoja vprašanja pišeš spodaj. Vsako vprašanje je ločeno s prazno vrstico:
 #   vprašanje
@@ -18,4 +20,4 @@
 #
 # Ime predmeta na kartici: vrstica "naslov:" (sicer velja naslov prvega vključenega sklopa).
 
-vključi: sklopi/anglescina-5.txt
+vključi: sklopi/matematika-3.txt

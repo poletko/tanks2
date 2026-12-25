@@ -66,7 +66,7 @@ def serve(port):
     """the game's own server (tools/server.py), saving editor corrections to a temporary file"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import server
-    srv = server.make_server(port, CORRECTIONS, quiet=True, tracks=CUSTOM_TRACKS)
+    srv = server.make_server(port, CORRECTIONS, quiet=True, tracks=CUSTOM_TRACKS, bank=CUSTOM_TRACKS + '.bank')
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -161,6 +161,40 @@ async def open_page(cdp_port, url):
     await page.send('Page.navigate', url=url)
     await page.wait_for('window.game && window.game.fps > 0 && !document.querySelector("#loading")', timeout=60)
     return page
+
+
+async def mechanic(args, base, cdp_port):
+    """the workshop in the church: the door, the roof, the menu, buying and keeping parts"""
+    page = await open_page(cdp_port, base + '?map=ljubljana')
+    r = await page.eval("""(() => { const g = window.game, real = g.update.bind(g), out = {}; g.update = () => {}; window.step = t => { for (let i = 0; i < t * 60; i++) real(1 / 60); };
+      const pad = window.padM = { id: 'gpM', kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} };
+      g.input.poll = () => {}; g.input.pads.set(pad.id, pad); g.join(pad.id); const p = g.players[0], G = g.garage, [dx, dy] = G.at.door;
+      window.press = k => { pad.pressed = new Set([k]); step(1 / 60); pad.pressed = new Set(); step(1 / 60); };
+      const to = (x, y) => { for (let i = 0; i < 600; i++) { const t = p.tank, d = Math.hypot(x - t.x, y - t.y); if (d < 0.9) break; const m = Math.min(1, d / 3 + 0.2); pad.move = pad.stick = [(x - t.x) / d * m, -(y - t.y) / d * m]; step(1 / 60); } pad.move = pad.stick = [0, 0]; step(0.5); };
+      window.driveTo = to; step(0.1); out.lobby = g.map.tank.at(dx, dy + 3); g.startBattle(); step(0.1); out.open = g.map.tank.at(dx, dy + 3); out.shells = g.map.shot.at(dx, dy + 3);
+      Object.assign(p.tank, { x: dx, y: dy - 10, invuln: 0 }); g.cam.x = dx; g.cam.y = dy; step(0.1); out.cutBefore = G.cut; to(dx, G.bays[0][1]); to(...G.bays[0]);
+      out.cut = G.cut; out.menu = p.desk?.constructor.name; g.hitTank(p.tank, null, 1); out.hp = [p.tank.hp, p.tank.maxHp];
+      g.bank.person(p.name).coins = 200; press('dright'); press('a'); out.under = p.tank.player.fit.under; out.coins = g.bank.coins(p.name);
+      for (let i = 0; i < 4; i++) { press('ddown'); press('dright'); press('a'); } g.bank.person(p.name).fit.mix = [255, 125, 30]; press('ddown'); press('dright'); press('a'); press('dright'); press('ddown'); press('dright'); press('a'); press('ddown'); press('dright'); press('a'); out.fit = p.fit; out.color = p.color; return out; })()""")
+    print('mechanic:', r)
+    assert r['lobby'] > 0 and r['open'] > 0 and r['shells'] < 0 and r['cutBefore'] == 0 and r['cut'] == 1, r
+    assert r['menu'] == 'Workshop' and r['hp'][0] == r['hp'][1] and r['under'] == 'wheels' and r['coins'] == 180, r
+    assert r['fit'] == {'under': 'wheels', 'engine': 'strong', 'gear': 'long', 'gun': 'quick', 'aerial': 'avatar', 'paint': 'mix', 'camo': 'gozd', 'mix': [255, 140, 30]} and r['color'] == [255, 140, 30], r
+    await asyncio.sleep(1)
+    view = await page.eval("(() => { const b = document.querySelector('#desks .gview')?.getBoundingClientRect(); return b && [b.width, b.height]; })()")
+    assert view and view[0] > 50 and view[1] > 50, view
+    if args.shots:
+        await page.shot(os.path.join(args.shots, 'mechanic.png'))
+    out = await page.eval("""(() => { const g = window.game, p = g.players[0], G = g.garage; driveTo(G.at.door[0], G.bays[0][1]); const closed = !p.desk; driveTo(G.at.door[0], G.at.door[1] - 4);
+      step(0.5); const cut = G.cut; g.setMode('race'); return { closed, cut, shut: g.map.tank.at(G.at.door[0], G.at.door[1] + 3) }; })()""")
+    print('mechanic, out again:', out)
+    assert out['closed'] and out['shut'] < 0, out
+    assert not page.errors, page.errors
+    await page.ws.close()
+    page = await open_page(cdp_port, base + '?map=ljubljana')   # kept over a reload
+    kept = await page.eval("Object.values(window.game.bank.data.people).map(p => p.fit?.gun)")
+    assert 'quick' in kept, kept
+    await page.ws.close()
 
 
 async def snow(args, base, cdp_port):
@@ -669,7 +703,7 @@ async def shop(args, base, cdp_port):
     r = await page.eval("""import('./src/questions.js').then(async m => {
       const names = ['Klara', 'Žiga', 'Tilen', 'Eva', 'Filip'], sets = names.map(n => m.questionsOf(n));
       const out = { files: names.map(m.fileOf), cards: sets.map(s => s && s.cards.length), errors: sets.flatMap(s => s ? s.errors : ['missing']) };
-      for (const f of ['sklopi/anglescina-5.txt', 'sklopi/druzba-5.txt', 'sklopi/matematika-2.txt']) {
+      for (const f of ['sklopi/anglescina-5.txt', 'sklopi/druzba-5.txt', 'sklopi/matematika-2.txt', 'sklopi/matematika-3.txt', 'sklopi/matematika-4.txt', 'sklopi/slovenscina-cs.txt', 'fando.txt']) {
         const p = m.parse(await (await fetch(m.DIR + f)).text(), f);
         out[f] = [p.cards.length, p.title, p.math, p.errors];
       }
@@ -686,9 +720,9 @@ async def shop(args, base, cdp_port):
       out.sums = m.nextQuestion('Test', max => ({ text: 'do ' + max, answer: 0, unit: '' }));
       return out; })""")
     print(f"quiz: own questions {r['files']} {r['cards']}, errors {r['errors']}; deck {r['deck'][:2]}; parsed {r['parsed']}")
-    assert r['cards'] == [116] * 5 and not r['errors'] and r['deck'][0] == r['deck'][1] == 116 and not r['deck'][2], r
-    assert r['sklopi/anglescina-5.txt'][:3] == [116, 'Angleščina', 0] and r['sklopi/druzba-5.txt'][:2] == [137, 'Družba'], r
-    assert r['sklopi/matematika-2.txt'][:3] == [0, 'Matematika', 30] and not any(r[f][3] for f in r if f.startswith('sklopi')), r
+    assert r['cards'] == [354, 179, 179, 141, 191] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
+    assert r['sklopi/anglescina-5.txt'][:3] == [354, 'Angleščina', 0] and r['sklopi/druzba-5.txt'][:2] == [137, 'Družba'], r
+    assert r['sklopi/matematika-2.txt'][:3] == [141, 'Matematika', 30] and not any(r[f][3] for f in r if f.endswith('.txt')), r
     assert r['parsed'] == ['Test', 50, [['Dolgo vprašanje?', 'da', 1], ['Koliko nog ima pajek?', 8, 0], ['Brez praznega vmes?', 'a', 3]], 3], r
     assert r['sums']['text'] == 'do 40' and r['sums']['options'] is None, r
     is_choice = lambda: page.eval('!!window.game.quiz.slots[0].options')
@@ -2061,6 +2095,8 @@ async def run(args, base, cdp_port):
     if want('taunts'):
         await taunts(args, base, cdp_port)
 
+    if want('mechanic'):
+        await mechanic(args, base, cdp_port)
     if want('snow'):
         await snow(args, base, cdp_port)
 
@@ -2079,7 +2115,7 @@ def main():
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
-                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades'],
+                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     args = ap.parse_args()
     if args.shots:
