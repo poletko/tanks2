@@ -30,6 +30,7 @@ export async function loadMap(base) {
     }
   }
   return {
+    x0: 0, y0: 0,   // its south-west corner
     size: data.size,
     tiles: data.tiles,
     attribution: data.attribution,
@@ -45,7 +46,8 @@ export async function loadMap(base) {
 // the far bank of the river from a bridge-less start are left out)
 export function reachable(field, water, x, y, r) {
   const n = field.n, out = new Uint8Array(n * n), sdf = field.sdf, wet = water.sdf;
-  const start = Math.floor(y / GRID_RES) * n + Math.floor(x / GRID_RES);
+  r *= field.scale;
+  const start = Math.floor((y - field.origin) / GRID_RES) * n + Math.floor((x - field.origin) / GRID_RES);
   const stack = [start];
   out[start] = 1;
   while (stack.length) {
@@ -61,14 +63,16 @@ export function reachable(field, water, x, y, r) {
 }
 
 export class Field {
-  constructor(sdf, n) {
-    this.sdf = sdf;
-    this.n = n;
+  // origin: the map's west and south edge; scale: what a metre is in sdf (10 when kept in bytes, city.js)
+  constructor(sdf, n, origin = 0, scale = 1) {
+    Object.assign(this, { sdf, n, origin, scale });
   }
 
   // signed distance in metres at a world point; outside the map counts as wall
   at(x, y) {
     const n = this.n;
+    x -= this.origin;
+    y -= this.origin;
     const gx = x / GRID_RES - 0.5, gy = y / GRID_RES - 0.5;
     if (gx < 0 || gy < 0 || gx > n - 1 || gy > n - 1) {
       const out = Math.max(-x, -y, x - n * GRID_RES, y - n * GRID_RES);
@@ -78,7 +82,7 @@ export class Field {
     const fx = gx - c, fy = gy - r, i = r * n + c, s = this.sdf;
     const a = s[i] + (s[i + 1] - s[i]) * fx;
     const b = s[i + n] + (s[i + n + 1] - s[i + n]) * fx;
-    return a + (b - a) * fy;
+    return (a + (b - a) * fy) / this.scale;
   }
 
   // unit vector pointing away from the nearest wall
@@ -159,9 +163,9 @@ function windowDistance(mask, W, H, target, M) {
 // Recompute field around bounds [x0, y0, x1, y1] (metres) from the original data plus every area in order:
 // {kind: 'block' | 'open', pts: [[x, y], ...]}. Returns the changed cell range [c0, r0, c1, r1].
 export function applyAreas(field, areas, bounds) {
-  const n = field.n, M = REACH;
+  const n = field.n, M = REACH, O = field.origin;
   if (!field.base) field.base = field.sdf.slice();
-  const cell = v => Math.floor(v / GRID_RES);
+  const cell = v => Math.floor((v - O) / GRID_RES);
   const clampc = v => Math.max(0, Math.min(n - 1, v));
   const o = [clampc(cell(bounds[0]) - M), clampc(cell(bounds[1]) - M), clampc(cell(bounds[2]) + M), clampc(cell(bounds[3]) + M)];
   const w = [clampc(o[0] - M), clampc(o[1] - M), clampc(o[2] + M), clampc(o[3] + M)];
@@ -177,7 +181,7 @@ export function applyAreas(field, areas, bounds) {
     const v = a.kind === 'block' ? 1 : 0;
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        if (pointInPolygon((c + 0.5) * GRID_RES, (r + 0.5) * GRID_RES, a.pts)) mask[(r - w[1]) * W + c - w[0]] = v;
+        if (pointInPolygon((c + 0.5) * GRID_RES + O, (r + 0.5) * GRID_RES + O, a.pts)) mask[(r - w[1]) * W + c - w[0]] = v;
       }
     }
   }
@@ -186,7 +190,8 @@ export function applyAreas(field, areas, bounds) {
     for (let c = o[0]; c <= o[2]; c++) {
       const i = (r - w[1]) * W + c - w[0];
       const d = mask[i] ? -(Math.sqrt(toFree[i]) - 0.5) * GRID_RES : (Math.sqrt(toWall[i]) - 0.5) * GRID_RES;
-      field.sdf[r * n + c] = Math.max(-12.8, Math.min(12.7, d));
+      const v = Math.max(-12.8, Math.min(12.7, d));
+      field.sdf[r * n + c] = field.scale === 1 ? v : Math.round(v * field.scale);
     }
   }
   return o;

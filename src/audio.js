@@ -1,18 +1,32 @@
 // Sounds synthesised at runtime (no asset files). Browsers only allow audio after a tap, click or key.
 let ctx = null;
 let noise = null;
+let master = null;      // everything but the music goes through here: the sound volume
+let loud = 1;
 
 function unlock() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = loud;
+    const limit = ctx.createDynamicsCompressor();   // several explosions at once would crackle otherwise
+    limit.threshold.value = -4;
+    limit.knee.value = 4;
+    limit.ratio.value = 16;
+    limit.attack.value = 0.002;
+    master.connect(limit).connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {});   // an iPad also says 'interrupted'
 }
+// music.js plays through the same audio context
+window.tankAudio = () => { unlock(); return ctx; };
+// no engines droning on while the page is out of sight
+document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
 for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, unlock, { passive: true });
 
 function burst(dur, freq, gain, q = 1, delay = 0) {
@@ -28,7 +42,7 @@ function burst(dur, freq, gain, q = 1, delay = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f).connect(g).connect(ctx.destination);
+  src.connect(f).connect(g).connect(master);
   src.start(t, Math.random() * 0.5, dur);
 }
 
@@ -41,7 +55,7 @@ function thump(dur, f0, gain, delay = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(master);
   o.start(t);
   o.stop(t + dur);
 }
@@ -57,7 +71,7 @@ function tone(dur, f0, f1, gain, type = 'sine', delay = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(master);
   o.start(t);
   o.stop(t + dur);
 }
@@ -71,7 +85,7 @@ class Engine {
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    (this.pan ? this.out.connect(this.pan) : this.out).connect(ctx.destination);
+    (this.pan ? this.out.connect(this.pan) : this.out).connect(master);
     // engine: two detuned oscillators through a lowpass, amplitude-modulated by a square-wave "chug"
     this.filter = ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
@@ -153,6 +167,7 @@ class Engine {
 
 export const sound = {
   unlock,
+  volume(v) { loud = v; if (master) master.gain.value = v; },
   // false until the browser lets audio play: it needs a click, tap or key press first (a controller isn't enough)
   ready() { return !!ctx && ctx.state === 'running'; },
   // a new engine voice, or null until the browser lets audio play (after the first tap, click or key)

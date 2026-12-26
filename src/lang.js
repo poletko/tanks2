@@ -2,6 +2,7 @@
 // Slovenian unless the player's question file says otherwise (`jezik: cs`, questions.js). What everyone shares (help, banners,
 // the mechanic's menu) stays Slovenian.
 import { langOf } from './questions.js';
+import { btn, YES } from './keytext.js';
 
 const TEXT = {
   sl: {
@@ -18,10 +19,10 @@ const TEXT = {
     more: 'ŠE ENO VPRAŠANJE', done: 'NAPREJ ▶', have: 'imaš',
     opensAfter: n => `Trgovina se odpre po ${n} pravilnih odgovorih.`,
     spend: 'Cekine porabiš v trgovini med bitko ali na gradu.',
-    back: 'B: nazaj v trgovino',
+    get back() { return `${btn('b')}: nazaj v trgovino`; },
     break: 'ODMOR', breakAll: 'ODMOR ZA VPRAŠANJA',
     help: (choice, wheels) => [choice && 'Gor / dol: izberi odgovor', wheels && 'gor / dol: števka · levo / desno: mesto',
-      '<b>A</b>: potrdi', `tipkovnica: ${wheels ? 'številke, Backspace' : '1, 2, 3'} in Enter`],
+      `<b>${YES()}</b>: potrdi`, `tipkovnica: ${wheels ? 'številke, Backspace' : '1, 2, 3'} in Enter`],
   },
   cs: {
     right: ['Správně! Bravo!', 'Výborně!', 'Správně, jen tak dál!'],
@@ -37,10 +38,10 @@ const TEXT = {
     more: 'JEŠTĚ JEDNA OTÁZKA', done: 'POKRAČOVAT ▶', have: 'máš',
     opensAfter: n => `Obchod se otevře po ${n} správných odpovědích.`,
     spend: 'Mince utratíš v obchodě během bitvy nebo na hradě.',
-    back: 'B: zpět do obchodu',
+    get back() { return `${btn('b')}: zpět do obchodu`; },
     break: 'PŘESTÁVKA', breakAll: 'PŘESTÁVKA S OTÁZKAMI',
     help: (choice, wheels) => [choice && 'Nahoru / dolů: vyber odpověď', wheels && 'nahoru / dolů: číslice · vlevo / vpravo: místo',
-      '<b>A</b>: potvrdit', `klávesnice: ${wheels ? 'číslice, Backspace' : '1, 2, 3'} a Enter`],
+      `<b>${YES()}</b>: potvrdit`, `klávesnice: ${wheels ? 'číslice, Backspace' : '1, 2, 3'} a Enter`],
   },
 };
 

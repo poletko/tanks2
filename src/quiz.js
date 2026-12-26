@@ -275,6 +275,25 @@ export class Quiz {
     if (s) this.submit(s);
   }
 
+  // a card tapped or clicked: an answer, a number key, a shop tile. el: what was hit; who: whose card it is
+  tap(el, padOf) {
+    const s = this.active(padOf).find(s => s.player.padId === el.closest('.qcard')?.dataset.who);
+    if (!s || s.solved > 0) return;
+    const opt = el.closest('[data-opt]'), key = el.closest('[data-pad]')?.dataset.pad, tile = el.closest('[data-tile]');
+    if (s.mode === 'question' && opt && s.options && !s.wrong.includes(+opt.dataset.opt)) {
+      s.pick = +opt.dataset.opt;
+      this.submit(s);
+    } else if (s.mode === 'question' && key && !s.options) {
+      if (key === 'OK') this.submit(s);
+      else if (key === '⌫') s.backspace();
+      else s.typeDigit(+key);
+      if (key !== 'OK') this.sound.tick?.();
+    } else if (s.mode === 'shop' && tile) {
+      s.tile = +tile.dataset.tile;
+      this.choose(s);
+    }
+  }
+
   // a player's own panel from the keyboard: in the shop a digit buys that tile (1-9, 0 the tenth), Enter asks
   // another question
   shopKey(s, digit) {
@@ -325,7 +344,7 @@ export class QuizView {
   // one player's card: their question or shop (also on its own at the edge of the screen, Game.toggleDesk)
   card(s, compact, bank, padOf, blink) {
     const p = s.player, name = p.name, T = textFor(name), [cr, cg, cb] = textColor(p.color);
-    const head = `<div class="qhead"><b>${esc(name)}</b><span class="coins">🪙 ${bank.coins(name)}</span>` +
+    const head = `<div class="qhead"><b>${esc(p.shown)}</b><span class="coins">🪙 ${bank.coins(name)}</span>` +
       `<span class="qn">${s.mode === 'question' ? (s.done < QUIZ_QUESTIONS ? `${esc(titleOf(name)) || T.question} ${s.done + 1} ${T.of} ${QUIZ_QUESTIONS}` : T.extra) : T.shop}</span></div>`;
     let body;
     if (!padOf(p)) {
@@ -337,7 +356,7 @@ export class QuizView {
       if (s.mode === 'question' && s.options) {
         const opts = s.options.map((o, i) => {
           const cls = s.solved > 0 && i === s.answer ? ' right' : s.wrong.includes(i) ? ' wrong' : i === s.pick ? ' sel' : '';
-          return `<div class="opt${cls}"><span class="k">${i + 1}</span>${esc(o)}</div>`;
+          return `<div class="opt${cls}" data-opt="${i}"><span class="k">${i + 1}</span>${esc(o)}</div>`;
         }).join('');
         q = `<div class="qtext">${esc(s.text)}</div><div class="opts">${opts}</div>`;
       } else if (s.mode === 'question') {
@@ -348,7 +367,8 @@ export class QuizView {
           return `<span class="d${sel ? ' sel' : ''}${lead ? ' lead' : ''}">${d}${sel && blink ? '<i class="up"></i><i class="dn"></i>' : ''}</span>`;
         }).join('');
         q = `<div class="qtext">${esc(s.text)}</div><div class="digits">${digits}` +
-            (s.unit ? `<span class="unit">${esc(s.unit)}</span>` : '') + '</div>';
+            (s.unit ? `<span class="unit">${esc(s.unit)}</span>` : '') + '</div>' +
+            `<div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0, '⌫', 'OK'].map(k => `<b data-pad="${k}">${k}</b>`).join('')}</div>`;   // shown once touch is used
       } else {
         q = `<div class="qtext small">${T.buyOr}</div>`;
       }
@@ -357,11 +377,11 @@ export class QuizView {
       const digits = ['kb1', 'kb2'].includes(padOf(p).kind);
       const tiles = (s.shop || []).map((key, i) => {
         const sel = open && i === s.tile && !digits ? ' sel' : '';
-        if (key === 'more') return `<div class="tile wide${sel}">${T.more} <small>+${COINS_PER_ANSWER} 🪙</small></div>`;
-        if (key === 'done') return `<div class="tile wide go${sel}">${T.done}</div>`;
+        if (key === 'more') return `<div class="tile wide${sel}" data-tile="${i}">${T.more} <small>+${COINS_PER_ANSWER} 🪙</small></div>`;
+        if (key === 'done') return `<div class="tile wide go${sel}" data-tile="${i}">${T.done}</div>`;
         const it = itemFor(name, key, ITEMS[key]), have = bank.count(name, key), cant = bank.coins(name) < it.price ? ' cant' : '';
         const hot = digits && i < 10 ? `<span class="hot">${(i + 1) % 10}</span>` : '';
-        return `<div class="tile${sel}${cant}">${hot}<img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
+        return `<div class="tile${sel}${cant}" data-tile="${i}">${hot}<img class="ic" src="${iconURL(key)}" alt=""><b>${it.label}</b> <small>×${it.count}</small><span class="price">${it.price} 🪙</span>` +
                `<span class="desc">${it.desc}${have ? ` · ${T.have} ${have}` : ''}</span></div>`;
       }).join('');
       const note = `<div class="shopnote">${T.opensAfter(QUIZ_QUESTIONS)}</div>`;
@@ -369,6 +389,6 @@ export class QuizView {
         : s.done >= QUIZ_QUESTIONS ? `<div class="shopnote">${T.back}</div>` : note;
       body = q + `<div class="qmsg" style="color:${s.msg ? s.msg[1] : 'inherit'}">${s.msg ? esc(s.msg[0]) : '&nbsp;'}</div>` + shop;
     }
-    return `<div class="qcard" style="--c:rgb(${cr},${cg},${cb})">${head}${body}</div>`;
+    return `<div class="qcard" data-who="${p.padId}" style="--c:rgb(${cr},${cg},${cb})">${head}${body}</div>`;
   }
 }

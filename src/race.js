@@ -21,7 +21,8 @@ export const MISS_WARN = 8, MISS_LIMIT = 30;
 // data/custom_tracks.json (tracks.js) applied; hidden ones are kept (for the editor) but marked
 export async function loadTracks(map) {
   const none = () => ({ tracks: [] });
-  const data = await fetchRetry(MAP.data + 'tracks.json').then(r => (r.ok ? r.json() : none()), none);
+  const load = url => fetchRetry(url).then(r => (r.ok ? r.json() : none()), none), data = await load(MAP.data + 'tracks.json');
+  if (MAP.city) data.tracks = [...(await load(MAP.city + 'tracks.json')).tracks, ...data.tracks];   // the big map's own ten first
   const custom = await fetchRetry(MAP.data + 'custom_tracks.json').then(r => (r.ok ? r.json() : {}), () => ({}));
   const edits = custom.tracks || {};
   return data.tracks.map(t => {

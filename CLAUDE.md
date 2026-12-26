@@ -6,9 +6,13 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 
 ## Files
 - `index.html`: page, HUD styles. `src/main.js`: HUD and boot. `src/game.js`: everything in play.
-- `src/maps.js`: the two maps, Ljubljana (`data/`) and Piran (`data/piran/`), and what differs between them (`MAP`: spawn, jumps,
+- `src/maps.js`: the maps, Ljubljana (`data/`), Piran (`data/piran/`) and Ljubljana 3 km (`ljubljana3`, city.js), and what differs between them (`MAP`: spawn, jumps,
   loot, facades, defence); `switchMap` reloads the page with `?map=` and remembers it. `tools/maps.py` is the data tools'
   side: all of them take `--map piran`. Buttons: P, L3 (`map` action) in a lobby, or the one under the modes.
+- `src/city.js`: the 3 km map (`loadCity`): the 1 km one's houses, tracks and corrections plus `data/city/` (from Peter's branch), in the same coordinates,
+  so x and y run from -1024 to 2048: use `map.x0`, `map.y0`, `map.size` and `Field.at`, never cells counted from 0. Its fields are bytes (`Field.scale` 10), `map.reach`
+  comes ready. `Photos` keeps the aerial photos round the camera on the graphics card (`data/city/photo/`, `tools/fetch_photos.py`, not in git); the drawn plan shows where there are none.
+  The editor is off there: edit on the small map.
 - `src/jumps.js`: ramps over the water (`Jumps`, from the end of Piran's pier over the harbour mouth, battle and race only): `t.fly` while in the air (no driving, no
   water, `t.lift` drawn); below `need` of full speed the tank lands short, in the water.
 - `src/stunts.js`: jumps on race tracks (`Stunts`, `game.stunts`; race only): turbo pad, ramp and burning ring, saved per track in
@@ -70,7 +74,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   game's canvas behind the panel's window `.gview`). `src/avatars.js`: each person's animal, over a tank with an aerial.
 - `src/bank.js`: coins, bought items and tank parts per player name in localStorage (`Bank`) and, with the dev server, `data/bank.json` (`link`, `merge`), the shop's `ITEMS`. Also the
   name each controller or keyboard half played as last time (`padName`).
-- `src/quiz.js`: the math break every `QUIZ_INTERVAL` (480 s) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
+- `src/quiz.js`: the math break every `settings.breakMinutes` (8) of play, a race first finishing (`Game.checkQuiz`; `Quiz`, drawn by `QuizView` as HTML over the game): questions as in
   `../game` (`makeQuestion`, 2nd grade, within `QUIZ_MAX`), coins via the bank, no shop. The shop is each player's own panel (`Game.toggleDesk`, `shopOpen`), only during
   a battle or castle defence (the user asked for that). While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
@@ -139,6 +143,15 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   include `special` (X/LT, F, /), `cycle` (LB, R, right Shift) and `up/down/left/right` for menus. A controller without the standard
   layout (e.g. a Shanwan PS3 clone) gives its D-pad as a hat axis or the last two axes (`Pad.axisDpad`);
   `LAYOUTS` says which button is which on ones that number them differently (the user's Shanwan, USB 2563:0526).
+- `src/settings.js`: the settings (`SettingsPanel`; ⚙ or O; sets `game.paused`), kept in localStorage: volumes, music, `breakMinutes`, and the keys, written
+  into input.js's `KB_MAPS`; texts name them with `keyName`. A new key with a meaning for everybody goes in `SHARED`.
+- `src/names.js`: the players (`PLAYER_COLORS`) and the names shown for them, typed in the settings: on screen use `p.shown`, everywhere else
+  (bank, questions, avatars) `p.name`, which never changes.
+- `src/pads.js`: which controller button does what (`buttons.map`, standard numbers, one for all controllers; `PAD_ACTIONS` has the defaults), read in
+  `Pad.poll` after `LAYOUTS`. `src/keytext.js`: the buttons' and keys' present names for texts; help.js uses marks (`{fire}`, `{first:back}`, `{yes}`). Never write a button's name out.
+- `src/touch.js`: touch controls (`touch`, the `Pad` of kind 'touch'; from Peter's branch `peter-v2`, as are the settings and music): two sticks and a bar of buttons, shown once a finger is used.
+  Panels are tapped: `Quiz.tap` (`data-opt`, `data-pad`, `data-tile`), `Workshop.tap` (`data-g`), wired in main.js, where `Hud.touchPrompt` has the prompts.
+- `src/music.js`: background music (`tunes/`: lobby, battle, race; or songs of one's own in `/tank-arena/music/` on the same server), chosen by `Hud.playMusic`.
 - Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, in castle defence only `rename`: the user's wish; `Game.rename`) only in a lobby (`Game.inLobby`:
   race lobby/done, co-op and castle defence between games, battle until `startBattle`: `game.battle` 'lobby' or 'play', nobody fires or picks up
   boxes before; Start stops it again; demo bots start it at once; coming to it and starting it puts everyone at `MAP.spawn`, `Game.toCentre`). The user asked for joining before the start only. In a
@@ -178,8 +191,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `piran` (streets, jumps, loot, facades, bot laps) and `townwall` (Piran's defence: a breach, every kind of monster running through it, lives).
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
   `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
+  `city`: the 3 km map against the small one, photos, snow, a ruin, every mode, a bot lap of its ten tracks.
+  `controls`: the settings, other keys, music, and touch in every mode, the shop and the mechanic.
   `facades`: every house in `facades.json` is drawn in its colour and with its storeys.
   `taunts`: the red outline, a tank's cheer and every kind of monster's taunt.
+  `--gpu` draws on the real graphics card: much faster where the software renderer crawls.
   `--only SECTION` runs one part. Two parts at once are fine, three or more overload the machine: pages then time out loading.
 
 ## Conventions
@@ -198,7 +214,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   correction areas first, then rubble areas (`destruction.areas()`), to the tank field; the shell field gets rubble only.
   `setBuildingHeight` uploads only that building's vertices (`addUpdateRange`).
 - On-screen text is Slovenian; code, comments and docs English.
-- Players are fixed people (`PLAYER_COLORS` in `game.js`: Klara pink, Žiga red, Tilen green, Eva purple, Filip
+- Players are fixed people (`PLAYER_COLORS` in `names.js`: Klara pink, Žiga red, Tilen green, Eva purple, Filip
   blue); coins and items belong to the name. The user asked for these names and colours.
 - The browser test drives timing-sensitive steps (keys, the quiz) with `game.update(1/60)` from `page.eval`: on a
   busy machine the headless renderer can drop to a frame every few seconds.

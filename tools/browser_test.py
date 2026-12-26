@@ -15,6 +15,7 @@ import base64
 import functools
 import http.server
 import json
+import math
 import os
 import socket
 import subprocess
@@ -31,6 +32,8 @@ TANK_R = 1.5 * 0.7   # src/game.js TANK_R
 
 # a fake controller in the W3C standard layout, driven from window.__pad
 FAKE_PAD = """
+// no music, unless the test has set something itself (`controls`)
+try { if (!localStorage.getItem('tromostovje.settings')) localStorage.setItem('tromostovje.settings', '{"music":0}'); } catch (e) {}
 window.__pad = null;
 navigator.getGamepads = () => {
   const p = window.__pad;
@@ -149,7 +152,8 @@ STATS = """(() => {
 })()"""
 
 
-async def open_page(cdp_port, url):
+async def open_page(cdp_port, url, ready='window.game.fps > 0'):
+    """ready: what to wait for besides loading; a test that steps the game itself needs only the first frame (`window.game.last`)"""
     req = urllib.request.Request(f'http://127.0.0.1:{cdp_port}/json/new?about:blank', method='PUT')
     target = json.load(urllib.request.urlopen(req))
     ws = await websockets.connect(target['webSocketDebuggerUrl'], max_size=64 * 2 ** 20)
@@ -159,7 +163,7 @@ async def open_page(cdp_port, url):
     await page.send('Page.addScriptToEvaluateOnNewDocument', source=FAKE_PAD)
     await page.send('Page.bringToFront')
     await page.send('Page.navigate', url=url)
-    await page.wait_for('window.game && window.game.fps > 0 && !document.querySelector("#loading")', timeout=60)
+    await page.wait_for(f'window.game && {ready} && !document.querySelector("#loading")', timeout=60)
     return page
 
 
@@ -194,6 +198,184 @@ async def mechanic(args, base, cdp_port):
     page = await open_page(cdp_port, base + '?map=ljubljana')   # kept over a reload
     kept = await page.eval("Object.values(window.game.bank.data.people).map(p => p.fit?.gun)")
     assert 'quick' in kept, kept
+    await page.ws.close()
+
+
+async def controls(args, base, cdp_port):
+    """the settings with other keys, music, and touch: joining, driving, firing, the bar, questions, shop and the mechanic"""
+    page = await open_page(cdp_port, base + '?map=ljubljana&snow=0', ready='window.game.last')
+    await page.eval("""(() => { const g = window.game, real = g.update.bind(g); g.update = () => {}; g.renderer.setAnimationLoop(null); window.draw = () => g.frame(performance.now()); window.step = (n = 1) => { for (let i = 0; i < n; i++) real(1 / 60); g.hud.update(g); };
+      window.at = (sel, kind, id = 5, dx = 0, dy = 0) => { const el = document.querySelector(sel); if (!el) throw new Error('missing ' + sel); const b = el.getBoundingClientRect();
+        const o = { pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true, clientX: b.left + b.width / 2 + dx, clientY: b.top + b.height / 2 + dy };
+        el.dispatchEvent(new PointerEvent(kind, o)); if (kind === 'pointerup' && el.isConnected) el.dispatchEvent(new MouseEvent('click', o)); };
+      window.tapOn = sel => { at(sel, 'pointerdown', 9); if (document.querySelector(sel)) at(sel, 'pointerup', 9); else dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch' })); step(3); };
+      window.keyOn = (code, kind = 'keydown') => document.body.dispatchEvent(new KeyboardEvent(kind, { code, bubbles: true, cancelable: true })); })()""")
+    # ---- the settings: a taken key is refused, a used one swaps, all of it is remembered; N is still the snow
+    r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, saved = () => JSON.parse(localStorage.getItem('tromostovje.settings'));
+      const snow = g.snow.on; keyOn('KeyN'); out.snow = g.snow.on !== snow && $('#settings').hidden; keyOn('KeyN'); keyOn('KeyN', 'keyup');
+      keyOn('KeyO'); out.open = !$('#settings').hidden && !!g.paused;
+      const set = (k, code) => { $(`[data-key="${k}"]`).click(); keyOn(code); };
+      set('kb1.fire', 'KeyM'); out.refused = $('#settings .note').textContent; set('kb1.fire', 'KeyG'); set('kb1.up', 'KeyS');
+      const b = $('[data-slide=breakMinutes]'); b.value = 3; b.dispatchEvent(new Event('input', { bubbles: true }));
+      out.keys = [saved().keys.kb1.fire, saved().keys.kb1.up, saved().keys.kb1.down, saved().breakMinutes];
+      keyOn('KeyO'); out.closed = $('#settings').hidden && !g.paused; step();
+      out.prompt = $('#prompt').textContent;
+      keyOn('KeyG'); step(2); keyOn('KeyG', 'keyup'); step(); out.joined = g.players.map(p => p.padId).join();
+      g.quizClock = 179; step(90); out.quiz = !!g.quiz; g.quiz = null; g.leave(g.players[0]); return out; })()""")
+    print('settings:', r)
+    assert r['snow'] and r['open'] and r['closed'] and 'že v rabi' in r['refused'] and r['keys'] == ['KeyG', 'KeyS', 'KeyW', 3], r
+    assert 'tipko G' in r['prompt'] and r['joined'] == 'kb1' and r['quiz'], r
+    # ---- names: only shown, everything is kept under the first one; two may swap. Controller buttons: given, taken, removed
+    r = await page.eval("""(async () => { const g = window.game, $ = s => document.querySelector(s), out = {}, saved = () => JSON.parse(localStorage.getItem('tromostovje.settings'));
+      const N = await import('./src/names.js'), B = (await import('./src/pads.js')).buttons, kb = [...g.input.pads.values()][0];
+      const name = (who, text) => { const i = $(`[data-name="${who}"]`); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); return i.classList.contains('bad'); };
+      g.join(kb.id); const p = g.players[0], was = p.name, other = N.PLAYER_COLORS.map(q => q[1]).find(n => n !== was); g.bank.person(was).coins = 77; keyOn('KeyO');
+      out.bad = [name(was, other), name(was, ' '), name(was, 'Ana <b>')]; out.shown = [p.shown, p.name === was, g.bank.coins(p.name)];
+      name(other, was); name(was, other); out.swapped = [p.shown === other, N.shownName(other) === was]; N.loadNames(saved().names); out.swapKept = p.shown === other; step(); out.chip = $('#players').textContent.includes(other);
+      $('[data-names]').click(); out.reset = p.shown === was; name(was, 'Ana'); $(`[data-name="${was}"]`).focus(); keyOn('KeyO'); g.leave(p);
+      if (!$('#settings').hidden) keyOn('KeyO'); if ($('#settings').hidden) keyOn('KeyO');
+      const pad = (...on) => { window.__pad = { axes: [0, 0, 0, 0], buttons: Object.fromEntries(on.map(i => [i, 1])) }; step(); }, set = (id, i) => { $(`[data-pad="${id}"]`).click(); pad(i); const h = [...g.input.pads.get('pad0').held]; pad(); return h; };
+      pad(); out.quiet = set('fire', 2); out.fire = [B.map.fire, B.map.special]; $('[data-pad=fire]').click(); pad(12); out.dpad = [B.waiting, $('#settings .padnote').textContent]; keyOn('Escape'); out.cancel = [B.waiting, $('#settings').hidden]; pad();
+      set('start', 6); out.start = [B.map.start, B.map.special, $('#settings .padnote').textContent]; set('b', 9); pad(9); out.closed = $('#settings').hidden; pad();
+      out.prompt = $('#prompt').textContent; pad(0); out.joined = g.players.length; pad(); pad(6); out.battle = g.battle; pad(); g.players[0].tank.invuln = 0; step(60); const s = g.shots; pad(0); step(20); out.oldFire = g.shots - s; pad(2); step(20); out.newFire = g.shots - s; pad();
+      out.saved = saved().pad.fire; keyOn('KeyH'); out.help = $('#help').textContent; keyOn('KeyH'); keyOn('KeyO'); $('[data-padreset]').click(); out.back = B.map.fire; set('cycle', 11); keyOn('KeyO'); g.stopBattle(); g.leave(g.players[0]); window.__pad = null; step(); return out; })()""")
+    print('names and buttons:', {k: v for k, v in r.items() if k != 'help'})
+    assert r['bad'] == [True, True, False] and r['shown'] == ['Ana b', True, 77] and all(r['swapped']) and r['swapKept'] and r['chip'] and r['reset'], r
+    assert r['quiet'] == [] and r['fire'] == [[2], [6]] and r['dpad'][0] == 'fire' and 'D-križ' in r['dpad'][1] and r['cancel'] == [None, False], r
+    assert r['start'][:2] == [[6], []] and 'Orožje' in r['start'][2] and r['closed'], r
+    assert r['joined'] == 1 and r['battle'] == 'play' and r['oldFire'] == 0 and r['newFire'] > 0 and r['saved'] == [2] and r['back'] == [7, 5, 0], r
+    assert 'LT ali Enter' in r['help'] and '{' not in r['help'], r['help']
+    if args.shots:
+        await page.eval("keyOn('KeyO')")
+        await page.shot(os.path.join(args.shots, 'settings.png'))
+        await page.eval("document.querySelector('#settings .panel').scrollTo(0, 9999)")
+        await page.shot(os.path.join(args.shots, 'settings2.png'))
+        await page.eval("keyOn('KeyO')")
+    # a Shanwan's own numbering goes through too
+    r = await page.eval("""(async () => { const { Pad } = await import('./src/input.js'), p = new Pad('x', 'pad', 0, 'ShanWan (Vendor: 2563 Product: 0526)'), out = [];
+      for (const i of [0, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14]) { const g = { connected: true, mapping: '', axes: [0, 0, 0, 0, -1, -1, 0, 0], buttons: Array.from({ length: 15 }, (_, k) => ({ pressed: k === i, value: +(k === i) })) }; p.poll([g]); out.push([...p.held].sort().join()); } return out; })()""")
+    print('Shanwan:', r)
+    assert r == ['a,fire', 'special', 'y', 'lb', 'fire,rb,shoot', 'special', 'fire,shoot', 'back', 'start', 'map', 'cycle,rename'], r
+    # ---- music: a tune for what is going on; quiet at volume 0
+    r = await page.eval("""(async () => { const out = {}; step(); window.tankMusicVolume(0.5); for (let i = 0; i < 50 && !/built-in|own/.test(window.tankMusicInfo()); i++) await new Promise(r => setTimeout(r, 200));
+      out.on = window.tankMusicInfo(); window.tankMusicVolume(0); out.off = window.tankMusicInfo(); out.tunes = await Promise.all(['lobby', 'battle', 'race'].map(n => fetch(`tunes/${n}.mp3`).then(r => r.status))); return out; })()""")
+    print('music:', r)
+    assert 'lobby' in r['on'] and r['off'].startswith('off') and r['tunes'] == [200] * 3, r
+    # ---- touch, in battle
+    r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, who = () => g.players.map(p => p.padId).join(), press = (sel, id, dx, dy) => at(sel, 'pointerdown', id, dx, dy);
+      const up = id => dispatchEvent(new PointerEvent('pointerup', { pointerId: id, pointerType: 'touch' }));
+      out.hidden = $('#touch').hidden; at('#view', 'pointerdown'); at('#view', 'pointerup'); step(); out.shown = !$('#touch').hidden;
+      tapOn('#touch .ring.fire'); out.joined = who(); const p = g.players[0], was = p.name; step(30);
+      tapOn('#touch [data-b=rename]'); out.renamed = p.name !== was; const s0 = g.shots; tapOn('#touch .ring.fire'); step(5); out.lobbyShots = g.shots - s0; out.told = $('#prompt').textContent;
+      tapOn('#touch [data-b=start]'); out.battle = g.battle; step(30);
+      const t = p.tank; let best = null; for (let y = 480; y < 640; y += 2) for (let x = 420; x < 560; x += 2) if (g.reachable(x, y)) { const d = Math.min(g.map.tank.at(x, y), g.map.water.at(x, y)); if (!best || d > best[2]) best = [x, y, d]; }
+      [t.x, t.y] = best; t.angle = 0; const x0 = t.x; press('#touch [data-r=drive]', 6, 60, 0); step(20); up(6); out.drove = [t.x - x0, Math.abs(t.angle)]; step(5);
+      const s1 = g.shots; press('#touch [data-r=fire]', 7); step(3); const b = $('[data-r=fire]').getBoundingClientRect();
+      dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'touch', clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 - 70 })); step(50); out.turret = p.tank.turret; up(7); step(3);
+      out.shots = g.shots - s1; const s2 = g.shots; step(40); out.after = g.shots - s2;
+      for (const k of ['raketa', 'mina']) g.bank.person(p.name).items[k] = 2; step(2); const first = g.weapons.selected(p); tapOn('#touch [data-b=cycle]'); out.cycled = g.weapons.selected(p) !== first;
+      tapOn('#touch [data-b=special]'); out.left = ['raketa', 'mina'].reduce((n, k) => n + g.bank.count(p.name, k), 0);
+      return out; })()""")
+    print('touch, battle:', r)
+    assert r['hidden'] and r['shown'] and r['joined'] == 'touch' and r['renamed'] and r['lobbyShots'] == 0 and 'ZAČNI' in r['told'] and r['battle'] == 'play', r
+    assert r['drove'][0] > 1 and r['drove'][1] < 0.1 and abs(r['turret'] - math.pi / 2) < 0.05 and r['shots'] >= 2 and r['after'] == 0, r
+    assert r['cycled'] and r['left'] == 3, r
+    if args.shots:
+        await page.eval('draw()')
+        await page.shot(os.path.join(args.shots, 'touch.png'))
+    # the shop: three right answers (options tapped, numbers on the keypad), then something bought; and the break
+    r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, p = g.players[0];
+      const answer = (s, root) => { const n = s.options ? null : String(s.answer).padStart(2, '0'); if (s.options) tapOn(`${root} [data-opt="${s.answer}"]`); else { for (const d of n) tapOn(`${root} [data-pad="${d}"]`); tapOn(`${root} [data-pad="OK"]`); } step(90); };
+      window.answer = answer; tapOn('.desk.tab'); out.open = !!p.desk; const s = p.desk.slots[0]; Object.assign(s, { options: null, text: '7 + 5 = ?', answer: 12, unit: '' }); step();
+      for (let i = 0; i < 3; i++) answer(s, '.desk'); out.mode = s.mode; g.bank.person(p.name).coins = 200; step();
+      const i = s.shop.indexOf('raketa'), n = g.bank.count(p.name, 'raketa'); tapOn(`.desk [data-tile="${i}"]`); out.bought = g.bank.count(p.name, 'raketa') - n; tapOn('.shut'); out.closed = !p.desk;
+      g.openQuiz(); step(); out.over = $('#touch').hidden; for (let i = 0; i < 3 && g.quiz; i++) answer(g.quiz.slots[0], '#quiz'); step(5); out.done = !g.quiz; return out; })()""")
+    print('touch, shop and break:', r)
+    assert r['open'] and r['mode'] == 'shop' and r['bought'] > 0 and r['closed'] and r['over'] and r['done'], r
+    # the mechanic: rows, arrows, buying, the mixer, a question, closing and opening again
+    r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, p = g.players[0], G = g.garage; g.bank.person(p.name).coins = 200;
+      Object.assign(p.tank, { x: G.bays[0][0], y: G.bays[0][1], invuln: 0 }); g.cam.x = p.tank.x; g.cam.y = p.tank.y; step(120); out.menu = p.desk?.constructor.name;
+      tapOn('.desk [data-g="leaf 1"]'); tapOn('.desk [data-g=choose]'); out.under = p.fit.under;
+      tapOn('.desk [data-g="row 7"]'); while (p.desk.fit.paint !== 'mix') tapOn('.desk [data-g="leaf 1"]'); tapOn('.desk [data-g=choose]'); out.mixing = p.desk.mixing;
+      const c = p.desk.fit.mix[0]; tapOn(`.desk [data-g="mix 0 ${c > 128 ? -1 : 1}"]`); out.mixed = Math.abs(p.desk.fit.mix[0] - c); tapOn('.desk [data-g=choose]'); out.paint = [p.fit.paint, p.desk.msg?.[0]];
+      tapOn('.desk [data-g="row 9"]'); tapOn('.desk [data-g=choose]'); out.asks = !!p.desk.quiz; const s = p.desk.quiz?.slots[0]; if (s) answer(s, '.desk'); out.answered = s?.done === 1 && !p.desk.quiz;
+      const box = $('.desk [data-g=choose]').getBoundingClientRect(); out.seen = box.top > 0 && box.bottom <= innerHeight; tapOn('.desk [data-g=back]'); out.closed = !p.desk; tapOn('#touch [data-b=back]'); out.again = p.desk?.constructor.name; out.rows = document.querySelectorAll('.desk .grow').length; return out; })()""")
+    print('touch, mechanic:', r)
+    assert r['menu'] == r['again'] == 'Workshop' and r['under'] == 'wheels' and r['mixing'] and r['mixed'] == 15 and r['paint'][0] == 'mix', r
+    assert r['asks'] and r['answered'] and r['closed'] and r['seen'], r
+    if args.shots:
+        await page.eval('draw()')
+        await page.shot(os.path.join(args.shots, 'touch-mechanic.png'))
+    # a race and castle defence with the bar; stopping asks once more
+    r = await page.eval("""(() => { const g = window.game, out = {}, p = g.players[0]; p.desk = null; step(); tapOn('#touch [data-b=stop]'); out.sure = g.battle; tapOn('#touch [data-b=stop]'); out.stopped = g.battle;
+      tapOn('#modes [data-mode=race]'); const i = g.race.index; tapOn('#touch [data-b=rb]'); out.track = g.race.index - i; tapOn('#touch [data-b=start]'); step(240); out.race = g.race.state;
+      tapOn('#touch [data-b=stop]'); tapOn('#touch [data-b=stop]'); out.lobby = g.race.state; tapOn('#modes [data-mode=castle]'); const was = p.name; tapOn('#touch [data-b=rename]'); out.renamed = p.name !== was;
+      tapOn('#touch [data-b=start]'); step(30); out.castle = g.castle.state; tapOn('.desk.tab'); out.desk = !!p.desk; tapOn('.shut'); tapOn('#touch [data-b=start]'); step(5); out.wave = g.castle.state; return out; })()""")
+    print('touch, race and castle:', r)
+    assert r == {'sure': 'play', 'stopped': 'lobby', 'track': 1, 'race': 'racing', 'lobby': 'lobby', 'renamed': True, 'castle': 'prepare', 'desk': True, 'wave': 'wave'}, r
+    assert not page.errors, page.errors
+    await page.eval('location.reload()')
+    await asyncio.sleep(1)
+    await page.wait_for('window.game && window.game.last && !document.querySelector("#loading")', timeout=60)
+    kept = await page.eval("import('./src/input.js').then(async m => [m.KB_MAPS.kb1.fire, m.KB_MAPS.kb1.up, (await import('./src/pads.js')).buttons.map.cycle[0], Object.values((await import('./src/names.js')).ownNames()).join()])")
+    assert kept == ['KeyG', 'KeyS', 11, 'Ana'], kept
+    await page.ws.close()
+
+
+async def city(args, base, cdp_port):
+    """the 3 km map: the same as the small one where that is, walls, water and houses beyond it, photos, snow, ruins, every mode and track"""
+    probe = """(() => { const g = window.game, m = g.map, out = []; for (let x = 30; x < 1000; x += 23) for (let y = 30; y < 1000; y += 23) out.push([+m.tank.at(x, y).toFixed(1), +m.water.at(x, y).toFixed(1), +g.reachable(x, y)]); return out; })()"""
+    small = await open_page(cdp_port, base + '?map=ljubljana&snow=0', ready='window.game.last')
+    a = await small.eval(probe)
+    looks = "(() => { const c = window.game.world.city, w = c.walls.geometry.attributes.wall; return c.ranges.slice(0, 1241).map(r => [w.getX(r.wallStart), +w.getY(r.wallStart).toFixed(2)].join()); })()"
+    la = await small.eval(looks)
+    await small.ws.close()
+    page = await open_page(cdp_port, base + '?map=ljubljana3&snow=0', ready='window.game.last')
+    b, lb = await page.eval(probe), await page.eval(looks)
+    off = sum(abs(p[0] - q[0]) > 0.6 or abs(p[1] - q[1]) > 0.6 for p, q in zip(a, b))
+    reach = sum(p[2] != q[2] for p, q in zip(a, b))
+    looksoff = sum(p != q for p, q in zip(la, lb))
+    print(f'city: of {len(a)} spots {off} with other walls or water, {reach} reachable on one map only; {looksoff} of {len(la)} houses look different')
+    assert off < len(a) * 0.03 and reach < len(a) * 0.04 and looksoff < 15, (off, reach, looksoff)
+    r = await page.eval("""(async () => { const g = window.game, real = g.update.bind(g), out = {}, m = g.map; g.update = () => {}; g.renderer.setAnimationLoop(null);
+      const st = t => { for (let i = 0; i < t * 60; i++) real(1 / 60); }, wait = t => new Promise(r => setTimeout(r, t));
+      const draw = () => { m.photos.update(g.cam.x, g.cam.y, ...g.halfView(g.cam.view), 0.3); g.snow.draw(g.renderer, g.camera, g.halfView(g.cam.view), 0); g.renderer.render(g.scene, g.camera); };
+      const gl = g.renderer.getContext(), px = new Uint8Array(4), look = (x, y) => { Object.assign(g.cam, { x, y, view: 60, shake: 0 }); g.applyCamera(); g.camera.updateMatrixWorld(); draw(); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px].slice(0, 3); };
+      window.look = look; out.edges = [m.x0, m.y0, m.size, m.tank.at(-1030, 0) < 0, m.tank.at(2060, 0) < 0]; out.n = m.buildings.length; out.editor = g.editor.available;
+      // a photo in place of the plan, where there is one
+      const have = async (c, r) => (await fetch(`data/city/photo/${c}_${r}.jpg`, { method: 'HEAD' })).ok; out.photo = await have(0, 0);
+      for (let i = 0; i < 40; i++) { look(600, 520); await wait(50); } out.faded = m.photos.of.some(v => v.z >= 1);
+      let far = null; for (let x = -900; x < -100 && !far; x += 7) for (let y = 200; y < 900; y += 7) if (g.reachable(x, y) && m.tank.at(x, y) > 5 && m.water.at(x, y) > 5) { far = [x, y]; break; }
+      out.far = far; out.gl = gl.getError(); out.plain = look(...far);
+      // snow lies there too, a tank's marks show in it and in no other place on the map
+      g.snow.toggle(true); g.snow.level = 1; out.white = look(...far); g.snow.clear(...far, 4); out.cleared = look(...far); out.at = [g.snow.at(...far), g.snow.at(far[0] + 30, far[1])]; g.snow.toggle(false); g.snow.level = 0;
+      // a house out there comes down, tanks can drive over it, and it rises again
+      g.join('kb1'); g.startBattle(); const D = g.destruction, i = m.buildings.findIndex((q, k) => k > 1241 && q.o[0].length === 5 && D.state[k].max < 30 && Math.hypot(q.o[0][0][0] - far[0], q.o[0][0][1] - far[1]) < 400);
+      const o = m.buildings[i].o[0].slice(0, 4), c = [0, 1].map(k => o.reduce((s, p) => s + p[k] / 4, 0)); out.wall = m.tank.at(...c); D.collapse(i); st(6); out.ruin = [D.state[i].phase, m.tank.at(...c)]; D.restoreAll(); out.again = m.tank.at(...c);
+      // a tank out there comes back out there
+      const t = g.players[0].tank; [t.x, t.y] = far; t.invuln = 0; g.join('kb2'); [g.players[1].tank.x, g.players[1].tank.y] = [far[0] + 3, far[1]]; Object.assign(g.cam, { x: far[0], y: far[1] }); st(0.2); g.killTank(g.players[1].tank); st(4); const u = g.players[1].tank; out.back = Math.hypot(u.x - far[0], u.y - far[1]);
+      out.garage = [g.garage.ok, m.buildings[g.garage.i]?.id]; g.stopBattle(); g.setMode('castle'); out.castle = g.castle.ok; g.startOrAbort(); st(3); out.prepare = g.castle.state;
+      g.castle.enter?.(); g.setMode('coop'); g.selectTrack(3); st(0.1); g.startOrAbort(); st(10); out.coop = [g.coop.state, Math.round(g.coop.d), g.coop.zombies.length]; g.abortRace(); g.setMode('race'); out.tracks = g.race.tracks.length; out.start = g.players.map(p => m.tank.at(p.tank.x, p.tank.y) > 1);
+      while (g.players.length) g.leave(g.players[0]); g.update = real; return out; })()""")
+    print('city:', r)
+    assert r['edges'] == [-1024, -1024, 3072, True, True] and r['n'] == 6134 and not r['editor'] and r['gl'] == 0, r
+    assert r['faded'] == r['photo'] and min(r['white']) > min(r['plain']) + 30 and min(r['white']) > min(r['cleared']) + 15 and r['at'] == [0, 1], r
+    assert r['wall'] < 0 and r['ruin'][0] == 'ruin' and r['ruin'][1] > 0 and r['again'] < 0 and r['back'] < 150, r
+    assert r['garage'] == [True, 'w176487479'] and r['castle'] and r['prepare'] == 'prepare' and r['coop'][0] == 'play' and r['coop'][1] > 5 and r['tracks'] == 20 and all(r['start']), r
+    assert not page.errors, page.errors
+    await page.ws.close()
+    page = await open_page(cdp_port, base + '?map=ljubljana3&snow=0&race=1&laps=1&demo=1', ready='window.game.last')
+    await page.eval('window.game.renderer.setAnimationLoop(null)')
+    for i in range(10):
+        time_, wet, clear, name, length = await page.eval(BOT_LAP % i)
+        print(f'city lap {i + 1}: {name} {length} m, {time_} s, {wet} falls, clear {clear:.2f}')
+        assert time_ and wet <= 1 and clear > 0.5, (name, time_, wet, clear)
+    if args.shots:
+        await page.eval("(() => { const g = window.game; g.abortRace(); g.setMode('battle'); })()")
+        for k, (x, y) in enumerate([(-300, 700), (1300, 1000), (500, 560)]):
+            await page.eval(f"(async () => {{ const g = window.game; g.update = () => {{}}; for (let i = 0; i < 60; i++) {{ Object.assign(g.cam, {{ x: {x}, y: {y}, view: 130, shake: 0 }}); g.applyCamera(); g.frame(performance.now()); await new Promise(r => setTimeout(r, 40)); }} }})()")
+            await page.shot(os.path.join(args.shots, f'city{k}.png'))
+    assert not page.errors, page.errors
     await page.ws.close()
 
 
@@ -744,11 +926,11 @@ async def shop(args, base, cdp_port):
       const names = ['A', 'B', 'C', 'X', 'Y', 'Z', 'LB', 'RB', 'LT', 'RT', 'SELECT', 'START', 'MODE', 'L3', 'R3'], out = {};
       for (const n of names) { const p = new Pad('x', 'pad', 0, 'SHANWAN Android Gamepad (Vendor: 2563 Product: 0526)');
         p.poll([{ connected: true, mapping: '', buttons: names.map(m => ({ value: +(m === n), pressed: m === n })), axes: [0, 0, 0, 0, -1, -1, 0, 0] }]);
-        out[n] = [...p.held].join(' '); }
+        out[n] = [...p.held].sort().join(' '); }
       return out; })""")
     print(f"Shanwan buttons: {r}")
-    assert r == {'A': 'fire a', 'B': 'b', 'C': '', 'X': 'special', 'Y': 'y', 'Z': '', 'LB': 'lb cycle', 'RB': 'shoot fire rb', 'LT': 'special',
-                 'RT': 'shoot fire', 'SELECT': 'back', 'START': 'start', 'MODE': '', 'L3': 'map', 'R3': 'rename'}, r
+    assert r == {'A': 'a fire', 'B': 'b', 'C': '', 'X': 'special', 'Y': 'y', 'Z': '', 'LB': 'cycle lb', 'RB': 'fire rb shoot', 'LT': 'special',
+                 'RT': 'fire shoot', 'SELECT': 'back', 'START': 'start', 'MODE': '', 'L3': 'map', 'R3': 'rename'}, r
 
     # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
     await tap(page, 'Space', ' ', 32)
@@ -1210,7 +1392,8 @@ async def castle(args, base, cdp_port):
     await page.press('KeyM', 'm', 77)
     await page.wait_for("!!document.querySelector('.desk')")
     t0 = await page.eval('[window.game.castle.timer, window.game.players[1].tank.x]')
-    await page.eval("window.game.players[1].desk.slots[0].pick = window.game.players[1].desk.slots[0].answer; 1")
+    # the right answer, whichever kind of question it is: a choice or a number on the wheels
+    await page.eval("(() => { const q = window.game.players[1].desk.slots[0]; if (q.options) q.pick = q.answer; else q.digits = [...String(q.answer).padStart(q.digits.length, '0')].map(Number); })()")
     await page.press('Enter', 'Enter', 13)
     await step(page, 30)   # not the wall clock: a busy machine may draw no frame in a second
     await asyncio.sleep(1)
@@ -1950,6 +2133,8 @@ async def run(args, base, cdp_port):
         seen = []
         await page.wait_for("!!document.querySelector('#modes .on')")
         seen.append(await page.eval(look))
+        await page.wait_for("window.game.battle === 'play'")
+        await page.eval("window.game.stopBattle()")   # bots start the battle at once, and the mode can't change during one
         for mode in ('race', 'coop'):
             await page.eval(f"document.querySelector('#modes [data-mode={mode}]').click()")
             await page.wait_for(f"document.querySelector('#modes .on').dataset.mode === '{mode}'")
@@ -1970,7 +2155,7 @@ async def run(args, base, cdp_port):
         shut = await page.eval("[document.querySelector('#help').hidden, window.game.paused]")
         await page.wait_for(f'window.game.time > {t0}')
         print(f"help: {r} -> closed {shut}")
-        assert r == [True, t0, 'coop', 7, True] and shut == [True, None], (r, t0, shut)
+        assert r == [True, t0, 'coop', 8, True] and shut == [True, None], (r, t0, shut)
         assert not page.errors, page.errors
         await page.ws.close()
 
@@ -2097,6 +2282,10 @@ async def run(args, base, cdp_port):
 
     if want('mechanic'):
         await mechanic(args, base, cdp_port)
+    if want('city'):
+        await city(args, base, cdp_port)
+    if want('controls'):
+        await controls(args, base, cdp_port)
     if want('snow'):
         await snow(args, base, cdp_port)
 
@@ -2115,16 +2304,18 @@ def main():
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
-                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic'],
+                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'controls', 'city'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
+    ap.add_argument('--gpu', action='store_true', help='draw on the real graphics card, where the software renderer is too slow')
     args = ap.parse_args()
     if args.shots:
         os.makedirs(args.shots, exist_ok=True)
     http_port, cdp_port = free_port(), free_port()
     srv = serve(http_port)
     profile = tempfile.mkdtemp(prefix='tank-test-')
-    chrome = subprocess.Popen(['google-chrome', '--headless=new', '--no-sandbox', '--use-angle=swiftshader',
-                               '--enable-unsafe-swiftshader', '--window-size=1280,720', '--mute-audio',
+    chrome = subprocess.Popen(['google-chrome', '--headless=new', '--no-sandbox',
+                               *(['--use-angle=gl-egl', '--ignore-gpu-blocklist'] if args.gpu else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+                               '--window-size=1280,720', '--mute-audio',
                                '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
                                '--disable-backgrounding-occluded-windows',
                                f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}', 'about:blank'],

@@ -1,7 +1,7 @@
 // In-game editor for map corrections: areas tanks can't drive on (block) or can (open), and building heights.
 // Available only when tools/server.py answers /api/ping, which also saves every change to data/corrections.json.
 // Areas are applied on top of the OSM data in order, so a later area wins where two overlap.
-import { MAP_KEY } from './maps.js';
+import { MAP, MAP_KEY } from './maps.js';
 import * as THREE from '../vendor/three.module.js';
 import { fetchRetry } from './load.js';
 import { pointInPolygon, polygonBounds } from './map.js';
@@ -66,7 +66,7 @@ export class Editor {
     c.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     c.addEventListener('contextmenu', e => e.preventDefault());
     fetchRetry('api/ping').then(r => (r.ok ? r.json() : null)).then(j => {
-      if (j && j.ok) {
+      if (j && j.ok && !MAP.city) {   // the big map takes its corrections from the small one
         this.available = true;
         this.button.hidden = false;
       }

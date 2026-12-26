@@ -56,18 +56,25 @@ function guessHeight(b, i) {
 // heights: the editor's {building id: metres}. Returns what the editor needs to change the world later.
 export async function buildWorld(scene, map, renderer, heights) {
   const S = map.size;
-  const ortho = new THREE.Texture(await loadImage(MAP.data + 'ortho.jpg'));
-  ortho.needsUpdate = true;
-  ortho.colorSpace = THREE.SRGBColorSpace;
-  ortho.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  let photo;   // what the ground and the roofs are made of; ground: false for roofs
+  if (map.photos) {
+    map.photos.init(renderer);
+    photo = (ground, look) => snowy(new THREE.MeshBasicMaterial(look), ground, map.photos);
+  } else {
+    const ortho = new THREE.Texture(await loadImage(MAP.data + 'ortho.jpg'));
+    ortho.needsUpdate = true;
+    ortho.colorSpace = THREE.SRGBColorSpace;
+    ortho.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    photo = (ground, look) => snowy(new THREE.MeshBasicMaterial({ map: ortho, ...look }), ground);
+  }
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(S, S), snowy(new THREE.MeshBasicMaterial({ map: ortho })));
-  ground.position.set(S / 2, S / 2, 0);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(S, S), photo(true, {}));
+  ground.position.set(map.x0 + S / 2, map.y0 + S / 2, 0);
   scene.add(ground);
 
   const fieldTex = fieldTexture(map);
   scene.add(drivableOverlay(map, fieldTex));
-  const city = buildings(map, ortho, heights, () => facadeMaterial(facadeTextures(renderer)));
+  const city = buildings(map, photo(false, { side: THREE.DoubleSide, vertexColors: true }), heights, () => facadeMaterial(facadeTextures(renderer)));
   scene.add(city.roofs, city.walls);
   return { fieldTex, city };
 }
@@ -80,20 +87,29 @@ function fieldTexture(map) {
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.colorSpace = THREE.NoColorSpace;
   tex.unpackAlignment = 1;
-  updateFieldTexture(tex, map, [0, 0, n - 1, n - 1]);
+  fill(data, map, [0, 0, n - 1, n - 1]);
+  tex.onUpdate = () => { tex.image = { data: null, width: n, height: n }; };   // on the graphics card: no need for it here any more
+  tex.needsUpdate = true;
   return tex;
 }
 
-// copy a cell range [c0, r0, c1, r1] of the fields into the texture (row 0 is south, as in the field)
-export function updateFieldTexture(tex, map, [c0, r0, c1, r1]) {
-  const n = map.tank.n, data = tex.image.data, sdf = map.tank.sdf, wet = map.water.sdf;
+// a cell range [c0, r0, c1, r1] of the fields as the texture has it (row 0 is south, as in the field)
+function fill(data, map, [c0, r0, c1, r1]) {
+  const n = map.tank.n, sdf = map.tank.sdf, wet = map.water.sdf, k = 10 / map.tank.scale;
+  let o = 0;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       const i = r * n + c;
-      data[i] = Math.max(0, Math.min(255, Math.round(Math.min(sdf[i], wet[i]) * 10) + 128));
+      data[o++] = Math.max(0, Math.min(255, Math.round(Math.min(sdf[i], wet[i]) * k) + 128));
     }
   }
-  tex.needsUpdate = true;
+}
+
+// after a change of the fields: only that part goes to the graphics card (the big map is 38 MB)
+export function updateFieldTexture(renderer, tex, map, range) {
+  const [c0, r0, c1, r1] = range, w = c1 - c0 + 1, h = r1 - r0 + 1, part = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  fill(part.image.data, map, range);
+  renderer.copyTextureToTexture(new THREE.Vector2(c0, r0), part, tex);
 }
 
 // Darkens what tanks can't drive on (water) a little and draws a thin light line along the edge of
@@ -120,7 +136,7 @@ function drivableOverlay(map, field) {
       }`,
   });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(map.size, map.size), mat);
-  m.position.set(map.size / 2, map.size / 2, Z.overlay);
+  m.position.set(map.x0 + map.size / 2, map.y0 + map.size / 2, Z.overlay);
   m.renderOrder = 1;
   return m;
 }
@@ -171,7 +187,7 @@ function facadeStyles(map, heights) {
   return styles;
 }
 
-function buildings(map, ortho, heights, wallMaterial) {
+function buildings(map, roofMaterial, heights, wallMaterial) {
   const S = map.size;
   const roof = { pos: [], uv: [] };
   const wall = { pos: [], uv: [], wall: [], shade: [], paint: [], base: [], trim: [] };
@@ -249,7 +265,7 @@ function buildings(map, ortho, heights, wallMaterial) {
   wg.setAttribute('paintTrim', new THREE.Uint8BufferAttribute(wall.trim, 4, true));
   wg.setAttribute('damage', new THREE.Float32BufferAttribute(new Float32Array(wall.pos.length / 3), 1));   // destruction.js
   return {
-    roofs: new THREE.Mesh(rg, snowy(new THREE.MeshBasicMaterial({ map: ortho, side: THREE.DoubleSide, vertexColors: true }), false)),
+    roofs: new THREE.Mesh(rg, roofMaterial),
     walls: new THREE.Mesh(wg, wallMaterial()),   // after facadeStyles: that says which styles there are
     ranges,
     faceBuilding,

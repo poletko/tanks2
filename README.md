@@ -33,6 +33,10 @@ controllers on `https://` pages (or `localhost`), so for an iPad the game must b
 on GitHub Pages. "Share → Add to Home Screen" runs it full screen. Sound starts after the first tap.
 
 ## Controls
+**Touch:** touch the screen, then the red button to join: drive on the left, fire on the right (drag to aim), the rest is in the bar at the bottom; questions,
+the shop and the mechanic are tapped. **Settings** (⚙ or O): volumes, music, minutes between breaks,
+the players' names (coins, parts and questions stay with the player), other keys for both keyboard players and other buttons for the controllers.
+
 
 Up to 5 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple) and
 Filip (blue). Any mix of controllers and the two keyboard halves. A controller or keyboard half joins as the name it
@@ -228,6 +232,9 @@ The editor only appears with the local server, not on a static host.
     python3 tools/fetch_map.py         # orthophoto + OSM buildings, water, bridges, streets -> data/ (--refresh for new OSM)
     python3 tools/build_collision.py   # data/map.json -> data/collision.png (distance fields), widens narrow streets
     python3 tools/build_tracks.py      # data/streets.json + collision.png -> data/tracks.json (~3 min)
+
+**Ljubljana 3 km** (the third map) has its walls, houses and tracks in `data/city/`; its aerial photos (about 40 MB) are not in git:
+`python3 tools/fetch_photos.py` downloads them once. Without them the game shows a drawn plan there.
 
 All three take `--map piran` for Piran (`data/piran/`; settings of both maps in `tools/maps.py` and `src/maps.js`).
 `python3 tools/street_test.py --map piran` then checks that a tank fits through every street.

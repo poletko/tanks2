@@ -3,18 +3,20 @@
 // map is in the address (?map=piran), else the one played last (localStorage).
 const KEY = 'tromostovje.map';
 
+const LJUBLJANA = {
+  name: 'LJUBLJANA', icon: '🐉', title: 'TROMOSTOVJE', loading: 'Nalagam Ljubljano …',
+  data: 'data/',
+  spawn: [490, 555],       // Tromostovje in map metres: where players start and what is flown over meanwhile
+  spawnRadius: 140,
+  castleHeight: 18,        // Ljubljana Castle: OSM has no height for the main ring
+  defence: 'castle',       // castle.js
+  // the mechanic's workshop (garage.js), in the Franciscan church: door: the middle of it on the south front, and its width;
+  // room: x0, y0, x1, y1 between the walls
+  garage: { id: 'w176487479', door: [479, 597.3], width: 5.6, room: [468.9, 599.2, 489.9, 632] },
+};
+
 export const MAPS = {
-  ljubljana: {
-    name: 'LJUBLJANA', icon: '🐉', title: 'TROMOSTOVJE', loading: 'Nalagam Ljubljano …',
-    data: 'data/',
-    spawn: [490, 555],       // Tromostovje in map metres: where players start and what is flown over meanwhile
-    spawnRadius: 140,
-    castleHeight: 18,        // Ljubljana Castle: OSM has no height for the main ring
-    defence: 'castle',       // castle.js
-    // the mechanic's workshop (garage.js), in the Franciscan church: door: the middle of it on the south front, and its width;
-    // room: x0, y0, x1, y1 between the walls
-    garage: { id: 'w176487479', door: [479, 597.3], width: 5.6, room: [468.9, 599.2, 489.9, 632] },
-  },
+  ljubljana: LJUBLJANA,
   piran: {
     name: 'PIRAN', icon: '⚓', title: 'PIRAN', loading: 'Nalagam Piran …',
     data: 'data/piran/',
@@ -30,6 +32,8 @@ export const MAPS = {
     ],
     loot: { boxes: 36, radius: 330 },   // boxes strewn around `spawn` in battle (powerups.js, Loot)
   },
+  // the same place with 3 x 3 km round it (city.js); not for the editor, whose corrections and tracks it takes from the small one
+  ljubljana3: { ...LJUBLJANA, name: 'LJUBLJANA 3 KM', icon: '🏙️', loading: 'Nalagam širši center Ljubljane …', city: 'data/city/' },
 };
 
 function pick() {

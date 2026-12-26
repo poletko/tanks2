@@ -182,21 +182,96 @@
              width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg);
              font-size: 22px; font-weight: 800; cursor: pointer; }
   body.editing #helpbtn { display: none; }
-  #help { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
-  #help[hidden] { display: none; }
-  #help .panel { width: min(1080px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 18px 24px; border-radius: 16px;
+  #help, #settings { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
+  #help[hidden], #settings[hidden] { display: none; }
+  #help .panel, #settings .panel { width: min(1080px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 18px 24px; border-radius: 16px;
                  background: #191b17; font-size: 14px; font-weight: 400; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
-  #help header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  #help h1 { margin: 0; font-size: 26px; letter-spacing: 2px; }
+  #help header, #settings header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #help h1, #settings h1 { margin: 0; font-size: 26px; letter-spacing: 2px; }
   #help p { margin: 4px 0 10px; opacity: 0.7; }
-  #help .close { border: 0; border-radius: 10px; padding: 10px 14px; background: #ffe678; color: #191b17; font: inherit; font-weight: 700; cursor: pointer; }
+  #help .close, #settings .close { border: 0; border-radius: 10px; padding: 10px 14px; background: #ffe678; color: #191b17; font: inherit; font-weight: 700; cursor: pointer; }
   #help .cols { columns: 2 380px; column-gap: 32px; }
   #help section { break-inside: avoid; margin-bottom: 16px; }
-  #help h2 { margin: 0 0 6px; font-size: 16px; color: #ffe678; }
+  #help h2, #settings h2 { margin: 0 0 6px; font-size: 16px; color: #ffe678; }
   #help dl { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 4px 12px; margin: 0; }
   #help dt { font-weight: 700; max-width: 150px; }
   #help dt img { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
   #help dd { margin: 0; opacity: 0.9; }
+  #setbtn { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 104px); right: max(10px, env(safe-area-inset-right));
+            width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--shade); color: var(--fg); font-size: 22px; cursor: pointer; }
+  body.editing #setbtn { display: none; }
+  #settings .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 36px; margin-top: 12px; }
+  #settings .line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+  #settings label.line { grid-template-columns: 1fr minmax(90px, 150px) 52px; }
+  #settings .line b { text-align: right; }
+  #settings small { display: block; font-weight: 400; opacity: 0.7; }
+  #settings input { width: 100%; height: 30px; accent-color: #ffe678; touch-action: pan-x; }
+  #settings section button, #settings .reset { border: 2px solid #4a4d44; border-radius: 9px; background: #2a2d26; color: var(--fg);
+            font: 700 14px/1.2 inherit; font-family: inherit; font-size: 14px; font-weight: 700; padding: 9px 14px; cursor: pointer; }
+  #settings section button.on { background: #2f7d43; border-color: #58b970; }
+  #settings .next { margin-top: 16px; }
+  #settings .switch { min-width: 62px; }
+  #settings .two { display: flex; gap: 6px; }
+  #settings .keyline { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+  #settings .keyline button { min-width: 130px; padding: 5px 10px; }
+  #settings .keyline button.wait { border-color: #ffe678; color: #ffe678; }
+  #settings .keyline button.off { min-width: 0; }
+  #settings .keyline button:disabled { opacity: 0.3; }
+  #settings .player { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+  #settings .player i { flex: none; width: 22px; height: 22px; border-radius: 50%; }
+  #settings .player input { height: 36px; padding: 0 10px; border: 2px solid #4a4d44; border-radius: 9px; background: #2a2d26; color: var(--fg); font: inherit;
+            font-size: 16px; font-weight: 700; touch-action: auto; user-select: text; -webkit-user-select: text; }
+  #settings .player input.bad { border-color: #ff5a4a; }
+  #settings .padnote { min-height: 2.8em; margin: 6px 0; }
+  #settings .note { min-height: 1.4em; color: #ffe678; opacity: 1; }
+  /* touch controls (touch.js) */
+  #touch { position: fixed; inset: 0; z-index: 1; pointer-events: none; --r: 70px; -webkit-tap-highlight-color: transparent; }
+  #touch[hidden], #touch [hidden] { display: none !important; }
+  #touch .ring, #touch .round { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: none; }
+  #touch .ring { width: calc(var(--r) * 2); height: calc(var(--r) * 2); bottom: max(calc(var(--r) * 0.6), env(safe-area-inset-bottom));
+                 left: max(calc(var(--r) * 0.5), env(safe-area-inset-left)); border: 2px solid rgba(255, 255, 255, 0.45); background: rgba(20, 22, 18, 0.35); opacity: 0.75; }
+  #touch .ring.fire { left: auto; right: max(calc(var(--r) * 0.5), env(safe-area-inset-right)); }
+  #touch .ring::before { content: ''; position: absolute; inset: calc(var(--r) * -0.4); border-radius: 50%; }   /* a finger may land beside it */
+  #touch .ring i { width: calc(var(--r) * 0.95); height: calc(var(--r) * 0.95); border-radius: 50%; background: rgba(255, 255, 255, 0.5); pointer-events: none; }
+  #touch .ring.fire i { width: calc(var(--r) * 1.25); height: calc(var(--r) * 1.25); background: rgba(225, 60, 45, 0.75); }
+  #touch .ring.on { opacity: 1; }
+  #touch .round { width: calc(var(--r) * 1.15); height: calc(var(--r) * 1.15); right: max(calc(var(--r) * 1.3), env(safe-area-inset-right));
+                  bottom: calc(max(calc(var(--r) * 0.6), env(safe-area-inset-bottom)) + var(--r) * 2.45);
+                  border: 2px solid #f0dc78; background: rgba(70, 58, 16, 0.75); font-size: 13px; font-weight: 800; line-height: 1; }
+  #touch .round.small { width: calc(var(--r) * 0.8); height: calc(var(--r) * 0.8); right: max(calc(var(--r) * 0.3), env(safe-area-inset-right));
+                        border-color: rgba(255, 255, 255, 0.5); background: rgba(20, 22, 18, 0.7); font-size: 22px; }
+  #touch .round img { width: 58%; height: auto; pointer-events: none; }
+  #touch .round.on, #touch .bar button.on { filter: brightness(1.6); }
+  #touch .bar { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; }
+  #touch .bar button { pointer-events: auto; min-height: 44px; min-width: 48px; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--shade);
+                       color: var(--fg); font: inherit; font-weight: 800; white-space: nowrap; }
+  #touch .bar button.go { background: #2f7d43; } #touch .bar button.sure { background: #b5402f; }
+  .keypad { display: none; }
+  .touching .keypad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px auto 0; width: min(420px, 100%); }
+  .keypad b { display: grid; place-items: center; min-height: 44px; border-radius: 9px; background: #323848; font-size: 20px; cursor: pointer; }
+  .keypad b:last-child { background: #2f7d43; }
+  .touching .desk .keypad b { min-height: 36px; font-size: 15px; } .touching .desk .keypad { gap: 3px; }
+  .opts .opt, .shop:not(.off) .tile { cursor: pointer; }
+  .touching .opts .opt { min-height: 44px; } .touching .desk .opts .opt { min-height: 36px; }
+  .touching .desk { pointer-events: auto; z-index: 2; } .touching .desk.tab { padding: 10px 14px; }
+  .touching .desk.d2, .touching .desk.d3 { bottom: 300px; }
+  .shut { display: inline-block; padding: 9px 16px; border-radius: 9px; background: #b5402f; font-size: 13px; font-weight: 800; }
+  body.touching #prompt.small, body.touching[data-mode=castle] #prompt.small { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 54px); max-width: calc(100% - 420px); }
+  .touching #prompt.big { top: 42%; }
+  .touching #modes { gap: 6px; } .touching #modes button { min-height: 38px; font-size: 14px; padding: 6px 14px; opacity: 0.85; }
+  .touching #modes button.on { font-size: 19px; opacity: 1; }
+  .touching .qhelp { display: none; }
+  .deskhint:has(.shut) { font-size: 13px; opacity: 1; padding-top: 5px; } .shut.buy { background: #2f7d43; }
+  /* the mechanic's menu by touch: all of the height, scrolling, its buttons always in sight */
+  .desk.finger:has(.garage) { top: 60px; bottom: auto; width: min(300px, 40vw); max-height: calc(100vh - 70px); overflow-y: auto; touch-action: pan-y; }
+  .desk.finger:has(.garage) .deskhint { position: sticky; bottom: 0; padding: 6px 0; background: rgba(20, 22, 18, 0.95); }
+  .garage s { text-decoration: none; cursor: pointer; } .garage [data-g] { cursor: pointer; }
+  .touching .grow { padding: 5px; } .touching .garage s { display: inline-block; min-width: 34px; padding: 5px 0; text-align: center; border-radius: 6px; background: #4a5030; }
+  @media (max-height: 480px) {   /* a phone on its side */
+    .touching #prompt .title { font-size: 28px; margin-bottom: 4px; } .touching #prompt.big { padding: 12px 20px; font-size: 14px; }
+    #setbtn { top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 52px); }
+    #quiz { justify-content: flex-start; }
+  }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 20px; }
 </style>
 </head>
@@ -215,9 +290,11 @@
 <div id="soundhint" hidden>🔇 Zvok se vklopi ob kliku, dotiku ali pritisku tipke.</div>
 <button id="fullscreen" title="Celozaslonski način" aria-label="Celozaslonski način">⛶</button>
 <button id="helpbtn" title="Navodila (H)" aria-label="Navodila">?</button>
+<button id="setbtn" title="Nastavitve (O)" aria-label="Nastavitve">⚙</button>
 <div id="credit"></div>
 <div id="fps"></div>
 <div id="help" hidden></div>
+<div id="settings" hidden></div>
 <div id="loading">Nalagam Ljubljano …</div>
 <script>
   // Browsers block modules, data and WebGL textures on file:// pages: say how to start the game instead.

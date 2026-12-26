@@ -10,6 +10,7 @@ import { SLOTS, mixOf, partOf, statsOf, textColor } from './parts.js';
 import { Quiz } from './quiz.js';
 import { TankModel } from './tankmodel.js';
 import { sound } from './audio.js';
+import { YES } from './keytext.js';
 
 const STEP = 15, HOLD = 0.35, REPEAT = 0.07;   // a slider's step; seconds a button is held before it repeats, and how often
 const CHANNELS = [['Rdeča', '#ff6a5a'], ['Zelena', '#6fe06f'], ['Modra', '#6aa8ff']];
@@ -157,13 +158,24 @@ export class Workshop {
     }
   }
 
+  // a tap on something with data-g: 'row N', 'leaf N', 'mix CHANNEL N', 'choose' or 'back'
+  tap(what) {
+    const [act, a, b] = what.split(' ');
+    if (act === 'back') { if (this.back()) this.player.desk = null; }
+    else if (this.quiz) return;
+    else if (act === 'choose') this.choose();
+    else if (this.mixing) { if (act === 'mix') this.slide(+a, +b); }
+    else if (act === 'leaf') this.leaf(+a);
+    else if (act === 'row' && +a !== this.row) this.move(+a - this.row);
+  }
+
   // card: QuizView's drawing of a question; key: which of the players' panels this is
-  html(card, key, keyboard) {
+  html(card, key, keyboard, finger = false) {
     const { game, name } = this, bank = game.bank, color = this.player.color, coins = bank.coins(name);
-    const head = `<div class="ghead"><img src="${avatarURL(name, color)}" alt=""><b>MEHANIK · ${name}</b><span class="coins">🪙 ${coins}</span></div>`;
+    const head = `<div class="ghead"><img src="${avatarURL(name, color)}" alt=""><b>MEHANIK · ${this.player.shown}</b><span class="coins">🪙 ${coins}</span></div>`;
     const css = `style="--c:rgb(${textColor(color)})"`;
     if (this.quiz) return `<div class="garage" ${css}>${head}<div class="gbody">${card(this.quiz.slots[0])}</div></div>`;
-    if (this.mixing) return `<div class="garage" ${css}>${head}<div class="gview" data-k="${key}"></div><div class="gbody">${this.mixer(keyboard)}</div></div>`;
+    if (this.mixing) return `<div class="garage" ${css}>${head}<div class="gview" data-k="${key}"></div><div class="gbody">${this.mixer(keyboard, finger)}</div></div>`;
     const on = bank.fitOf(name), now = statsOf(on), next = statsOf(this.fit);
     const bars = BARS.map(([label, f]) => {
       const a = Math.round(Math.min(1, f(now)) * 100), b = Math.round(Math.min(1, f(next)) * 100);
@@ -173,12 +185,12 @@ export class Workshop {
     const rows = SLOTS.map((s, i) => {
       const id = i === this.row ? this.fit[s.key] : on[s.key], part = partOf(s.key, id), sel = i === this.row;
       const dot = s.key === 'paint' && id === 'mix' ? `<em style="background:rgb(${i === this.row ? this.fit.mix : on.mix})"></em>` : '';
-      return `<div class="grow${sel ? ' sel' : ''}"><span>${keyboard ? `${i + 1} ` : ''}${s.name}</span><b>${sel ? '◀ ' : ''}${dot}${part.name}${sel ? ' ▶' : ''}</b></div>`;
-    }).join('') + `<div class="grow${this.slot ? '' : ' sel'}"><span>${keyboard ? '0 ' : ''}Vprašanje</span><b>+${COINS_PER_ANSWER} 🪙</b></div>`;
+      return `<div class="grow${sel ? ' sel' : ''}" data-g="row ${i}"><span>${keyboard ? `${i + 1} ` : ''}${s.name}</span><b>${sel ? '<s data-g="leaf -1">◀</s> ' : ''}${dot}${part.name}${sel ? ' <s data-g="leaf 1">▶</s>' : ''}</b></div>`;
+    }).join('') + `<div class="grow${this.slot ? '' : ' sel'}" data-g="row ${SLOTS.length}"><span>${keyboard ? '0 ' : ''}Vprašanje</span><b>+${COINS_PER_ANSWER} 🪙</b></div>`;
     let about = '<div class="gabout">Reši vprašanje za več cekinov.</div>';
     if (this.slot) {
       const id = this.fit[this.slot.key], part = partOf(this.slot.key, id), owned = bank.owns(name, this.slot.key, id);
-      const state = id === 'mix' && owned ? 'imaš · <b>A</b> / Enter: premešaj' : on[this.slot.key] === id ? 'na tanku'
+      const state = id === 'mix' && owned ? (finger ? 'imaš' : `imaš · <b>${YES()}</b> / Enter: premešaj`) : on[this.slot.key] === id ? 'na tanku'
         : owned ? 'imaš · namesti brezplačno' : `<strong class="${coins < part.price ? 'cant' : ''}">${part.price} 🪙</strong>`;
       about = `<div class="gabout"><div>${state}</div>` + (part.good ? `<div class="good">+ ${part.good}</div>` : '') +
               (part.bad ? `<div class="bad">− ${part.bad}</div>` : '') + '</div>';
@@ -188,11 +200,11 @@ export class Workshop {
   }
 
   // the three sliders, each showing what it would do to the colour
-  mixer(keyboard) {
+  mixer(keyboard, finger) {
     const { mix } = this.fit, end = (c, v) => `rgb(${mix.map((m, i) => (i === c ? v : m))})`;
     const rows = CHANNELS.map(([label, css], c) =>
       `<div class="gmix${c === this.channel && !keyboard ? ' sel' : ''}"><span style="color:${css}">${keyboard ? `${c * 2 + 1}− ${c * 2 + 2}+ ` : ''}${label}</span>` +
-      `<i style="background:linear-gradient(to right, ${end(c, 0)}, ${end(c, 255)})"><u style="left:${mix[c] / 2.55}%"></u></i><b>${mix[c]}</b></div>`).join('');
+      `<i style="background:linear-gradient(to right, ${end(c, 0)}, ${end(c, 255)})"><u style="left:${mix[c] / 2.55}%"></u></i>${finger ? `<s data-g="mix ${c} -1">−</s><s data-g="mix ${c} 1">+</s>` : ''}<b>${mix[c]}</b></div>`).join('');
     const owned = this.game.bank.owns(this.name, 'paint', 'mix'), note = this.clash ? '<div class="bad">Preveč podobna barvi drugega igralca.</div>'
       : `<div>${owned ? 'Prebarvaj brezplačno' : `Mešalec: <strong>${partOf('paint', 'mix').price} 🪙</strong>, potem mešaš brezplačno`}</div>`;
     return `${rows}<div class="gabout"><div class="gswatch" style="background:rgb(${mix})"></div>${note}</div>`;

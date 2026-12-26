@@ -12,12 +12,15 @@ const FLAKES = 2600, FLAKE = 0.0045;     // how many, and how big: share of the 
 const FALL = 0.13, WIND = [0.035, 0.02]; // of the box of flakes per second
 const BARE_N = 4096, STAMPS = 256;       // the texture's side in pixels; marks pressed into it per frame at most
 const CELL = 2;                          // metres, the coarse grid
+const PATCH = 1024;                      // metres the texture covers; a bigger map shares it, every PATCH metres the same marks (they fill in within REFILL)
 
 // what the snowed-on materials share
-const U = { snowLevel: { value: 0 }, snowBare: { value: null }, snowWater: { value: null }, snowSize: { value: 1024 } };
+const U = { snowLevel: { value: 0 }, snowBare: { value: null }, snowWater: { value: null },
+            snowMap: { value: new THREE.Vector3(0, 0, 1024) } };   // the map's south-west corner and its size
 
 const COVER = `
-  uniform float snowLevel, snowSize;
+  uniform float snowLevel;
+  uniform vec3 snowMap;
   uniform sampler2D snowBare, snowWater;
   varying vec3 vSnow;
   float snowHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -28,12 +31,12 @@ const COVER = `
   }
   vec3 snowOn(vec3 col, bool ground) {
     if (snowLevel <= 0.0) return col;
-    vec2 p = vSnow.xy, uv = p / snowSize;
+    vec2 p = vSnow.xy, uv = p / ${PATCH}.0;
     float bare = 0.0, edge = 0.0, land = 1.0;
     if (ground) {
-      land = smoothstep(0.0, 0.7, (texture2D(snowWater, uv).r * 255.0 - 128.0) / 10.0);
+      land = smoothstep(0.0, 0.7, (texture2D(snowWater, (p - snowMap.xy) / snowMap.z).r * 255.0 - 128.0) / 10.0);
       bare = texture2D(snowBare, uv).r;
-      edge = texture2D(snowBare, uv + vec2(0.45, -0.89) * 0.55 / snowSize).r - bare;   // the rims of tracks catch the sun
+      edge = texture2D(snowBare, uv + vec2(0.45, -0.89) * 0.55 / ${PATCH}.0).r - bare;   // the rims of tracks catch the sun
     }
     float depth = snowLevel * (1.0 - bare);
     // flakes first land here and there, then the patches grow together
@@ -46,16 +49,17 @@ const COVER = `
     return mix(col, white, cover * (ground ? 0.9 : 0.82));
   }`;
 
-// let snow settle on a MeshBasicMaterial. ground: tracks and water show in it (not on roofs)
-export function snowy(mat, ground = true) {
+// let snow settle on a MeshBasicMaterial. ground: tracks and water show in it (not on roofs); photos: what colours it (city.js)
+export function snowy(mat, ground = true, photos = null) {
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, photos?.uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnow;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSnow = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COVER)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COVER + (photos?.glsl() || ''))
+      .replace('#include <map_fragment>', photos ? 'diffuseColor.rgb *= groundAt(vSnow.xy);' : '#include <map_fragment>')
       .replace('#include <opaque_fragment>', `outgoingLight = snowOn(outgoingLight, ${ground});\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'snow' + ground;
+  mat.customProgramCacheKey = () => 'snow' + ground + !!photos;
   return mat;
 }
 
@@ -76,9 +80,9 @@ export class Snow {
     this.since = new Float32Array(this.n * this.n).fill(-9);   // `fallen` then
     this.stamps = [];
     this.fade = 0;
-    U.snowSize.value = S;
+    U.snowMap.value.set(game.map.x0, game.map.y0, S);
     U.snowWater.value = waterTexture(game.map.water);
-    this.makeBare(S);
+    this.makeBare(Math.min(S, PATCH));
     this.makeFlakes(game.scene);
   }
 
@@ -103,7 +107,7 @@ export class Snow {
   // ------------------------------------------------------------------ for the game
 
   cell(x, y) {
-    const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+    const c = Math.floor((x - this.game.map.x0) / CELL), r = Math.floor((y - this.game.map.y0) / CELL);
     return c < 0 || r < 0 || c >= this.n || r >= this.n ? -1 : r * this.n + c;
   }
 
@@ -212,7 +216,7 @@ export class Snow {
     if (n) {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1), look = this.press.geometry.attributes.look;
       this.stamps.forEach(([x, y, a, l, w, much, round], i) => {
-        m.compose(new THREE.Vector3(x, y, 0), q.setFromAxisAngle(up, a), new THREE.Vector3(l, w, 1));
+        m.compose(new THREE.Vector3(x - Math.floor(x / PATCH) * PATCH, y - Math.floor(y / PATCH) * PATCH, 0), q.setFromAxisAngle(up, a), new THREE.Vector3(l, w, 1));
         this.press.setMatrixAt(i, m);
         look.setXY(i, much, round);
       });
@@ -236,7 +240,7 @@ export class Snow {
   // ------------------------------------------------------------------ set up
 
   makeBare(S) {
-    this.bare = new THREE.WebGLRenderTarget(BARE_N, BARE_N, { format: THREE.RedFormat, depthBuffer: false });
+    this.bare = new THREE.WebGLRenderTarget(BARE_N, BARE_N, { format: THREE.RedFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
     U.snowBare.value = this.bare.texture;
     this.top = new THREE.OrthographicCamera(0, S, S, 0, -1, 1);
     // marks: the deepest wins
@@ -314,7 +318,7 @@ function waterTexture(field) {
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
       const i = r * 2 * field.n + c * 2, s = field.sdf;
-      data[r * n + c] = Math.max(0, Math.min(255, Math.round((s[i] + s[i + 1] + s[i + field.n] + s[i + field.n + 1]) * 2.5) + 128));
+      data[r * n + c] = Math.max(0, Math.min(255, Math.round((s[i] + s[i + 1] + s[i + field.n] + s[i + field.n + 1]) * 2.5 / field.scale) + 128));
     }
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);

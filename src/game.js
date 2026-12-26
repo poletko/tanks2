@@ -15,6 +15,7 @@ import { PowerUps, POWERUPS, Loot, LOOT } from './powerups.js';
 import { Jumps, HEIGHT as RAMP_HEIGHT } from './jumps.js';
 import { Stunts, CHAIN, TURBO_SPEED } from './stunts.js';
 import { MAP, switchMap } from './maps.js';
+import { loadCity } from './city.js';
 import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { Bank } from './bank.js';
@@ -30,6 +31,8 @@ import { Preview, Workshop } from './workshop.js';
 import { STANDARD, alike, mixOf, statsOf } from './parts.js';
 import { avatarTexture } from './avatars.js';
 import { autoAim, autoZap, autoMend } from './gadgets.js';
+import { settings } from './settings.js';
+import { PLAYER_COLORS, shownName } from './names.js';
 
 const TANK_SCALE = 0.7;       // tanks are 30% smaller than Tank Arena's 4 m
 const DRAW_SCALE = TANK_SCALE * 1.12;   // drawn this much larger than what bumps into walls and is hit (TANK_R): the user's wish
@@ -86,19 +89,7 @@ const GHOST_Z = 2.2 * DRAW_SCALE;   // above the tank, so only a building over i
 const WRECK_FLAT = 0.4;       // wrecks are squashed, so tanks can drive over them
 const MAX_WRECKS = 24;
 const MAX_RENDER_PIXELS = 2.4e6;   // drawing buffer cap, a bit over 1080p
-const FOV = 40;
-const QUIZ_INTERVAL = 480;     // seconds of play between breaks (quiz.js)                // vertical field of view: how strongly walls lean out toward the screen edges
-
-// the players, by name: each keeps their colour, and their coins and items (bank.js) between visits
-export const PLAYER_COLORS = [
-  [[255, 125, 195], 'Klara'],   // pink
-  [[225, 50, 45], 'Žiga'],      // red
-  [[80, 200, 80], 'Tilen'],     // green
-  [[145, 80, 235], 'Eva'],      // purple, well apart from Klara's pink
-  [[55, 135, 245], 'Filip'],    // blue
-  // Czech, learning Slovenian: the game talks to them in Czech (vprasanja/fando.txt, lang.js). Uncomment to add this player:
-  // [[245, 150, 35], 'Fando'],    // orange
-];
+const FOV = 40;                // vertical field of view: how strongly walls lean out toward the screen edges
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 function approachAngle(a, target, step) {
@@ -312,6 +303,8 @@ class Player {
     this.label = null;    // power-up just taken, shown on the player's chip: { text, time }
   }
 
+  get shown() { return shownName(this.name); }   // on screen; `name` is what everything of theirs is kept under
+
   setSlot(slot) {
     this.slot = slot;
     const [color, name] = PLAYER_COLORS[slot];
@@ -348,6 +341,7 @@ export class Game {
 
   async start() {
     this.map = await loadMap(MAP.data);
+    if (MAP.city) this.map = await loadCity(MAP.city, this.map);
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
     this.corrections = await fetchRetry(MAP.data + 'corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
@@ -545,6 +539,7 @@ export class Game {
   spawnPoint() {
     const others = this.players.filter(p => p.tank && p.tank.alive).map(p => p.tank);
     const [hw, hh] = this.halfView(this.cam.view);
+    const home = MAP.city && others.length ? [this.cam.x, this.cam.y] : SPAWN_CENTER;   // on the big map the others may be a long way off
     let best = null, bestD = -1;
     for (let i = 0; i < 500; i++) {
       if (i === 300 && best) break;   // on screen, if not quite 30 m from everyone
@@ -554,12 +549,11 @@ export class Game {
         y = this.cam.y + rand(-1, 1) * Math.max(0, hh - SPAWN_EDGE);
       } else {
         const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * SPAWN_RADIUS;
-        x = SPAWN_CENTER[0] + Math.cos(a) * r;
-        y = SPAWN_CENTER[1] + Math.sin(a) * r;
+        x = home[0] + Math.cos(a) * r;
+        y = home[1] + Math.sin(a) * r;
       }
-      const cell = Math.floor(y / GRID_RES) * this.map.tank.n + Math.floor(x / GRID_RES);
       if (this.garage?.inside({ x, y })) continue;
-      if (!this.reach[cell] || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
+      if (!this.reachable(x, y) || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
       const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
       if (d > 30) return [x, y];
       if (d > bestD) { bestD = d; best = [x, y]; }
@@ -592,7 +586,7 @@ export class Game {
 
   // is (x, y) on ground tanks can get to from the city centre
   reachable(x, y) {
-    const n = this.map.tank.n, c = Math.floor(x / GRID_RES), r = Math.floor(y / GRID_RES);
+    const n = this.map.tank.n, c = Math.floor((x - this.map.x0) / GRID_RES), r = Math.floor((y - this.map.y0) / GRID_RES);
     return c >= 0 && r >= 0 && c < n && r < n && !!this.reach[r * n + c];
   }
 
@@ -1018,14 +1012,14 @@ export class Game {
 
   // ------------------------------------------------------------------ math break
 
-  // every QUIZ_INTERVAL seconds of play, at the next calm moment: a race waits until it is over, battle and
+  // every settings.breakMinutes of play, at the next calm moment: a race waits until it is over, battle and
   // co-op stop where they are
   checkQuiz(dt) {
     if (this.mode === 'castle') return;   // everyone has their own there
     if (!this.players.some(p => !p.padId.startsWith('demo'))) return;
     this.quizClock += dt;
     const racing = this.mode === 'race' && (this.race.state === 'countdown' || this.race.state === 'racing');
-    if (this.quizClock >= QUIZ_INTERVAL && !racing) {
+    if (this.quizClock >= settings.breakMinutes * 60 && !racing) {
       this.quizClock = 0;
       this.openQuiz();
     }
@@ -1048,6 +1042,7 @@ export class Game {
   }
 
   handleJoins() {
+    this.input.pads.get('touch').joined = this.players.some(p => p.padId === 'touch');
     // a controller press doesn't count as a user gesture for audio in most browsers, but try anyway
     if (!sound.ready() && [...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.size)) sound.unlock();
     // players come, go and change names in a lobby only
@@ -1111,7 +1106,8 @@ export class Game {
   // ------------------------------------------------------------------ simulation
 
   updateReach() {
-    this.reach = reachable(this.map.tank, this.map.water, SPAWN_CENTER[0], SPAWN_CENTER[1], TANK_R + 0.3);
+    this.reach = this.map.reach ||   // the big map has it worked out beforehand
+      reachable(this.map.tank, this.map.water, SPAWN_CENTER[0], SPAWN_CENTER[1], TANK_R + 0.3);
   }
 
   // re-run the corrections over a changed area (metres) and refresh what depends on the field
@@ -1121,7 +1117,7 @@ export class Game {
     const rubble = this.destruction.areas();
     const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.garage?.ground() || [])], bounds);
     applyAreas(this.map.shot, [...rubble, ...this.castle.areas()], bounds);
-    updateFieldTexture(this.world.fieldTex, this.map, range);
+    updateFieldTexture(this.renderer, this.world.fieldTex, this.map, range);
     if (reach) this.updateReach();
   }
 
@@ -1131,7 +1127,7 @@ export class Game {
       this.updateEngines(true);
       return;
     }
-    if (this.paused) {   // the help is open (help.js): a controller's B closes it
+    if (this.paused) {   // the help or the settings are open (help.js, settings.js): a controller's B closes them
       this.input.poll();
       this.updateEngines(true);
       if ([...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.has('b'))) this.paused();
@@ -1609,9 +1605,9 @@ export class Game {
 
   applyCamera() {
     // never show beyond the edge of the map
-    const [hw, hh] = this.halfView(this.cam.view), S = this.map.size;
-    this.cam.x = hw * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.x, hw), S - hw);
-    this.cam.y = hh * 2 >= S ? S / 2 : Math.min(Math.max(this.cam.y, hh), S - hh);
+    const [hw, hh] = this.halfView(this.cam.view), { x0, y0, size: S } = this.map;
+    this.cam.x = hw * 2 >= S ? x0 + S / 2 : Math.min(Math.max(this.cam.x, x0 + hw), x0 + S - hw);
+    this.cam.y = hh * 2 >= S ? y0 + S / 2 : Math.min(Math.max(this.cam.y, y0 + hh), y0 + S - hh);
     const c = this.camera;
     c.aspect = this.aspect;
     c.position.set(this.cam.x, this.cam.y, hh / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
@@ -1634,6 +1630,7 @@ export class Game {
     this.update(dt);
     for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
     const t1 = performance.now();
+    this.map.photos?.update(this.cam.x, this.cam.y, ...this.halfView(this.cam.view), dt);
     this.snow.draw(this.renderer, this.camera, this.halfView(this.cam.view), this.paused ? 0 : dt, this.editor.active);
     this.renderer.render(this.scene, this.camera);
     this.preview.draw(this);

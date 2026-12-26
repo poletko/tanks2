@@ -186,10 +186,10 @@ export class Destruction {
   // keeps TANK_R + 0.3 from walls, so a tank along a wall is a cell or two outside it)
   offReach(t) {
     if (this.game.garage?.inside(t)) return false;   // at the mechanic's
-    const g = this.game, n = g.map.tank.n, c0 = Math.floor(t.x / GRID_RES), r0 = Math.floor(t.y / GRID_RES);
+    const g = this.game;
     const k = Math.ceil(REACH_SLACK / GRID_RES);
-    for (let r = Math.max(0, r0 - k); r <= Math.min(n - 1, r0 + k); r++) {
-      for (let c = Math.max(0, c0 - k); c <= Math.min(n - 1, c0 + k); c++) if (g.reach[r * n + c]) return false;
+    for (let r = -k; r <= k; r++) {
+      for (let c = -k; c <= k; c++) if (g.reachable(t.x + c * GRID_RES, t.y + r * GRID_RES)) return false;
     }
     return true;
   }
