@@ -248,6 +248,21 @@ Some houses look like the real ones: `data/facades.json` and `data/piran/facades
 windows and ground floors by OSM id, read by eye from photos on Wikimedia Commons (each house names its photo; authors
 and licences are in the files). The fields are described in `src/facades.js`; add a house there and reload.
 
+`tools/facades.py` helps with adding more, on every map (`--map piran`, `zeliv`, or `ljubljana3` for the houses round the small
+map). It needs numpy and Pillow. What a house looks like is still read by eye, yours or an AI assistant's:
+
+1. `python3 tools/facades.py links` writes `foto/links-ljubljana.md`: the views in Google Earth that show the most houses not done yet.
+2. Open one, wait until it has loaded, take a screenshot of the whole browser window and copy the address (it changes as you move).
+3. `python3 tools/facades.py outline NAME shot.png 'ADDRESS' --tiles` draws each house's outline and number on it, in
+   `foto/outlines/`: green with a * for those done. If they are off, `--ground` moves them up or down.
+4. `python3 tools/facades.py colour NAME 710=1240,980 --white 940,550` gives house 710's colour at that pixel of the screenshot;
+   `--white` is a white wall in the same light. Count the storeys above the ground floor and look at the windows yourself.
+5. `python3 tools/facades.py set 710 wall=#e6d2a8 floors=3 ground=shop src=NAME --photo 'what it shows, author, licence'` writes it down.
+6. `python3 tools/facades.py check` finds mistakes; `python3 tools/browser_test.py --only facades` checks that the game draws it so.
+
+`colour`, `set` and `check` work with any photo, your own or one from Wikimedia Commons too. Screenshots stay in `foto/`, which is not in
+git: Google's pictures may not be passed on, and its terms also limit making data from them, so prefer your own or free photos.
+
 All other building walls get generated facades: old-town plaster with
 windows and shop fronts, or one of eight concrete and glass styles for buildings at least 15 m tall whose roof
 on the orthophoto isn't clay tiles (`fetch_map.py` measures that with `tools/roof_colors.py`), varied so
@@ -257,7 +272,7 @@ For another place in Slovenia add a map to `tools/maps.py` and `src/maps.js`. Wh
 delete its `tiles/` first: existing tiles are not downloaded again.
 
 Sources: orthophoto © GURS, DOF025 (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL);
-looks of real houses after photos on Wikimedia Commons, listed in the two `facades.json`.
+looks of real houses after photos on Wikimedia Commons, listed in the `facades.json` files.
 
 ## Test
 

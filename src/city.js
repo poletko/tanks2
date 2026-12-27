@@ -38,7 +38,9 @@ export async function loadCity(base, small) {
       }
     }
   };
-  const [plan, more] = await Promise.all([loadImage(base + 'plan.png'), fetchRetry(base + 'houses.json').then(r => r.json()), ...Array.from({ length: 6 }, line)]);
+  const [plan, more, real] = await Promise.all([loadImage(base + 'plan.png'), fetchRetry(base + 'houses.json').then(r => r.json()),
+    fetchRetry(base + 'facades.json').then(r => (r.ok ? r.json() : {}), () => ({})), ...Array.from({ length: 6 }, line)]);
+  for (const b of more) if (real.houses?.[b.id]) b.real = real.houses[b.id];   // how a house really looks, as in map.js
   const field = (data, base = null) => Object.assign(new Field(data, n, origin, 10), { base });   // base: map.js applyAreas
   return {
     ...small,

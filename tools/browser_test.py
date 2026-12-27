@@ -506,6 +506,8 @@ async def snow(args, base, cdp_port):
 
 async def facades(args, base, cdp_port):
     """real houses (data/facades.json): each known one gets its own colours, storeys and window spacing, the rest stay generated"""
+    for name in ('ljubljana', 'piran', 'ljubljana3', 'zeliv'):   # the files themselves
+        print(subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'facades.py'), 'check', '--map', name], check=True, capture_output=True, text=True).stdout.strip())
     for name, folder in (('ljubljana', ''), ('piran', 'piran/')):
         with open(os.path.join(ROOT, 'data', folder, 'facades.json'), encoding='utf-8') as f:
             data = json.load(f)

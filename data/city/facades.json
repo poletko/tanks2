@@ -1,0 +1,5 @@
+{
+ "about": "Colours, windows and storeys of real houses in Ljubljana outside the small map (its own are in data/facades.json), by OSM id; written with tools/facades.py. Fields: src/facades.js; src: which of the photos.",
+ "photos": {},
+ "houses": {}
+}

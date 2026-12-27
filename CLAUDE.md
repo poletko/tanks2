@@ -169,6 +169,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   height/levels when known (~36%).
 - `tools/roof_colors.py`: share of each roof in clay tiles on the orthophoto -> `rt` per building in `map.json`
   (run by `fetch_map.py`, or on its own).
+- `tools/facades.py`: for adding real houses to a `facades.json` (README has the steps): `links` (views worth a screenshot), `outline` (houses' numbers
+  drawn on one, from the camera in its address), `colour`, `set`, `check` (`wrong` lists the fields allowed: keep it in step with facades.js).
+  The houses only the 3 km maps have are in `data/city/facades.json` and `data/zeliv/facades.json` (read by city.js; still empty).
 - `tools/build_collision.py`: rasterises obstacles at 0.5 m and stores signed distance fields in `collision.png`
   (R tanks = buildings, G shells = buildings, B water; 128 + 10 * metres; row 0 north). Computing them in the
   browser took ~2 s per field. First widens narrow streets (passages near an OSM street that open into drivable
