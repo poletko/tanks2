@@ -251,6 +251,26 @@ async def controls(args, base, cdp_port):
         await page.eval("document.querySelector('#settings .panel').scrollTo(0, 9999)")
         await page.shot(os.path.join(args.shots, 'settings2.png'))
         await page.eval("keyOn('KeyO')")
+    # ---- the list of maps: by key, controller and mouse; big ones tagged; the game holds still, nobody joins, and it stays shut during a battle
+    r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, M = g.hud.maps, open = () => !$('#maps .list').hidden && !!g.paused, sel = () => $('#maps .sel').dataset.map;
+      const pad = (...on) => { window.__pad = { axes: [0, 0, 0, 0], buttons: Object.fromEntries(on.map(i => [i, 1])) }; step(); };
+      keyOn('KeyP'); out.key = [open(), sel()]; out.maps = [...document.querySelectorAll('#maps [data-map]')].map(b => b.dataset.map + (b.querySelector('.big')?.textContent === 'VELIK' ? '*' : '')).join();
+      keyOn('ArrowDown'); out.down = sel(); keyOn('KeyP'); keyOn('KeyP'); out.round = sel(); keyOn('KeyW'); out.up = sel(); keyOn('Escape'); out.esc = !open() && !g.paused;
+      pad(); pad(10); out.pad = [open(), sel()]; pad(); pad(13); out.padDown = sel(); pad(); pad(12); pad(); pad(12); out.padUp = sel(); pad(); pad(0); pad(); out.same = [open(), g.players.length]; pad(10); pad(); pad(1); out.b = open(); pad(); window.__pad = null; step();
+      const b = $('#maps > button').getBoundingClientRect(); $('#maps > button').click(); out.mouse = [open(), sel()]; const l = $('#maps .list').getBoundingClientRect(); out.inside = l.left >= 0 && l.right <= innerWidth && l.bottom <= innerHeight;
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); out.away = open();
+      g.join('kb1'); g.startBattle(); step(); keyOn('KeyP'); out.battle = open(); g.stopBattle(); g.leave(g.players[0]); step(); return out; })()""")
+    print('maps:', r)
+    assert r == {'key': [True, 'piran'], 'maps': 'ljubljana,piran,ljubljana3*,zeliv*', 'down': 'ljubljana3', 'round': 'ljubljana', 'up': 'zeliv', 'esc': True, 'pad': [True, 'piran'],
+                 'padDown': 'ljubljana3', 'padUp': 'ljubljana', 'same': [False, 0], 'b': False, 'mouse': [True, 'ljubljana'], 'inside': True, 'away': False, 'battle': False}, r
+    if args.shots:
+        await page.eval("document.querySelector('#maps > button').click()")
+        await page.shot(os.path.join(args.shots, 'maps.png'))
+        await page.send('Emulation.setDeviceMetricsOverride', width=740, height=360, deviceScaleFactor=1, mobile=False)
+        await page.eval("keyOn('Escape'); document.body.classList.add('touching'); document.querySelector('#maps > button').click()")
+        await page.shot(os.path.join(args.shots, 'maps-phone.png'))
+        await page.send('Emulation.clearDeviceMetricsOverride')
+        await page.eval("keyOn('Escape'); document.body.classList.remove('touching')")
     # a Shanwan's own numbering goes through too
     r = await page.eval("""(async () => { const { Pad } = await import('./src/input.js'), p = new Pad('x', 'pad', 0, 'ShanWan (Vendor: 2563 Product: 0526)'), out = [];
       for (const i of [0, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14]) { const g = { connected: true, mapping: '', axes: [0, 0, 0, 0, -1, -1, 0, 0], buttons: Array.from({ length: 15 }, (_, k) => ({ pressed: k === i, value: +(k === i) })) }; p.poll([g]); out.push([...p.held].sort().join()); } return out; })()""")
@@ -319,6 +339,11 @@ async def controls(args, base, cdp_port):
     await page.wait_for('window.game && window.game.last && !document.querySelector("#loading")', timeout=60)
     kept = await page.eval("import('./src/input.js').then(async m => [m.KB_MAPS.kb1.fire, m.KB_MAPS.kb1.up, (await import('./src/pads.js')).buttons.map.cycle[0], Object.values((await import('./src/names.js')).ownNames()).join()])")
     assert kept == ['KeyG', 'KeyS', 11, 'Ana'], kept
+    # picking another map from the list loads it
+    await page.eval("(() => { document.querySelector('#maps > button').click(); setTimeout(() => document.querySelector('#maps [data-map=piran]').click(), 50); })()")
+    await asyncio.sleep(1)
+    await page.wait_for('location.search.includes("map=piran") && window.game && window.game.last && !document.querySelector("#loading")', timeout=60)
+    assert 'PIRAN' in await page.eval("document.querySelector('#maps > button').textContent")
     await page.ws.close()
 
 
@@ -375,6 +400,59 @@ async def city(args, base, cdp_port):
         for k, (x, y) in enumerate([(-300, 700), (1300, 1000), (500, 560)]):
             await page.eval(f"(async () => {{ const g = window.game; g.update = () => {{}}; for (let i = 0; i < 60; i++) {{ Object.assign(g.cam, {{ x: {x}, y: {y}, view: 130, shake: 0 }}); g.applyCamera(); g.frame(performance.now()); await new Promise(r => setTimeout(r, 40)); }} }})()")
             await page.shot(os.path.join(args.shots, f'city{k}.png'))
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
+async def zeliv(args, base, cdp_port):
+    """Želiv: loads by itself, its monastery is defended all the way round, every mode, a bot lap of its ten tracks"""
+    page = await open_page(cdp_port, base + '?map=zeliv&snow=0', ready='window.game.last')
+    r = await page.eval("""(async () => { const g = window.game, real = g.update.bind(g), m = g.map, out = {}, c = g.castle; g.update = () => {};
+      const st = t => { for (let i = 0; i < t * 60; i++) real(1 / 60); };
+      out.map = [m.x0, m.size, m.buildings.length, g.editor.available, g.race.tracks.length, g.garage.ok]; out.credit = document.querySelector('#credit').textContent;
+      const D = g.destruction, i = m.buildings.findIndex((q, k) => q.k !== 'castle' && D.state[k].max < 40 && q.o[0].length === 5 && m.tank.at(...[0, 1].map(a => (q.o[0][0][a] + q.o[0][2][a]) / 2)) < -1);
+      const o = m.buildings[i].o[0], at = [0, 1].map(k => (o[0][k] + o[2][k]) / 2); out.wall = m.tank.at(...at); D.collapse(i); st(6); out.ruin = m.tank.at(...at); D.restoreAll(); out.again = m.tank.at(...at);
+      g.join('kb1'); g.join('kb2'); g.startBattle(); st(1); out.battle = g.players.map(p => [Math.hypot(p.tank.x - 555, p.tank.y - 494) < 160, m.tank.at(p.tank.x, p.tank.y) > 1, m.water.at(p.tank.x, p.tank.y) > 1]); g.stopBattle();
+      // the monastery: every stretch of wall has a foot the monsters can get to, and left alone they do; none in the courtyard
+      g.setMode('castle'); out.castle = [c.ok, c.parts.length, c.walled.length];
+      const near = f => [0, 1, 2, 3, 4, 5, 6, 7].some(q => g.reachable(f.x + Math.cos(q * 0.785) * 3, f.y + Math.sin(q * 0.785) * 3));
+      out.foot = Array.from({ length: 12 }, (_, s) => c.foot.filter(f => f.segment === s && near(f)).length);
+      g.startOrAbort(); st(1); out.prepare = c.state; c.timer = 0; st(0.2); out.wave = c.state;
+      let yard = 0, hit = null; for (let s = 0; s < 100 && c.state === 'wave'; s++) { for (const p of g.players) if (p.tank) p.tank.invuln = 9; st(1); yard += c.zombies.filter(z => c.courtyard(z.x, z.y)).length; if (hit == null && c.strength < 1) hit = s; }
+      out.hit = hit; out.yard = yard; if (c.state !== 'over') { c.state = 'wave'; for (let s = 0; s < 12; s++) c.hitWall(s, 99); } st(1); out.end = [c.state, c.strength];
+      g.setMode('coop'); g.selectTrack(0); st(0.1); g.startOrAbort(); st(8); out.coop = [g.coop.state, Math.round(g.coop.d), g.coop.zombies.length]; g.abortRace(); g.setMode('battle');
+      while (g.players.length) g.leave(g.players[0]); g.update = real; return out; })()""")
+    print('zeliv:', r)
+    assert r['map'] == [-1024, 3072, 751, False, 10, False] and 'ČÚZK' in r['credit'], r
+    assert r['wall'] < 0 < r['ruin'] and r['again'] < 0 and all(all(b) for b in r['battle']), r
+    assert r['castle'] == [True, 2, 2] and min(r['foot']) > 1 and r['prepare'] == 'prepare' and r['wave'] == 'wave', r
+    assert r['hit'] is not None and r['yard'] == 0 and r['end'] == ['over', 0] and r['coop'][0] == 'play' and r['coop'][1] > 5, r
+    # a tank up on the wall-walk drives all the way round it
+    walk = await page.eval("""(() => { const g = window.game, real = g.update.bind(g), c = g.castle, D = c.deck; g.update = () => {}; g.join('kb1'); g.setMode('castle'); g.startOrAbort(); real(1 / 60);
+      const t = g.players[0].tank; [t.x, t.y] = D.pts[0]; t.z = 8.4; const F = c.fieldFor(t);
+      const out = [Math.min(...D.pts.map(p => F.at(...p))), D.length]; g.startOrAbort(); g.setMode('battle'); while (g.players.length) g.leave(g.players[0]); g.update = real; return out; })()""")
+    print('zeliv walk: narrowest to the edge, length', walk)
+    assert walk[0] > 2 and walk[1] > 150, walk
+    # co-op in open country, with no narrow street for a sheep: the others come all the same, as many as pace() says
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, real = g.update.bind(g), kill = g.killTank, out = []; g.update = () => {}; g.killTank = () => {}; g.join('kb1'); g.setMode('coop');
+      for (const i of [5, 7]) { g.selectTrack(i); for (let k = 0; k < 300; k++) real(1 / 60); g.startOrAbort(); c.clock = 24; const kinds = new Set(); let want = 0;
+        for (let k = 0; k < 3600; k++) { const t = g.players[0].tank; [t.x, t.y] = c.spawnSpot(0); t.invuln = 9; t.carried = null; real(1 / 60); want += 1 / 60 / c.pace().every; for (const z of c.zombies) { kinds.add(z.kind); if (k % 300 === 0) z.hp = 0, z.dead = true; } }
+        out.push([c.spawned, Math.round(want), kinds.size]); g.abortRace(); }
+      g.killTank = kill; g.setMode('battle'); while (g.players.length) g.leave(g.players[0]); g.update = real; return out; })()""")
+    print('zeliv co-op, open country: monsters come, due, kinds:', r)
+    assert all(came > due * 0.75 and came <= due + 2 and kinds >= 3 for came, due, kinds in r), r
+    if args.shots:
+        for k, (x, y, view, mode) in enumerate([(560, 520, 130, 'battle'), (1000, 500, 130, 'battle'), (597, 532, 168, 'castle')]):
+            await page.eval(f"(async () => {{ const g = window.game; g.setMode('{mode}'); g.update = () => {{}}; for (let i = 0; i < 50; i++) {{ Object.assign(g.cam, {{ x: {x}, y: {y}, view: {view}, shake: 0 }}); g.applyCamera(); g.frame(performance.now()); await new Promise(r => setTimeout(r, 40)); }} }})()")
+            await page.shot(os.path.join(args.shots, f'zeliv{k}.png'))
+    assert not page.errors, page.errors
+    await page.ws.close()
+    page = await open_page(cdp_port, base + '?map=zeliv&snow=0&race=1&laps=1&demo=1', ready='window.game.last')
+    await page.eval('window.game.renderer.setAnimationLoop(null)')
+    for i in range(10):
+        time_, wet, clear, name, length = await page.eval(BOT_LAP % i)
+        print(f'zeliv lap {i + 1}: {name} {length} m, {time_} s, {wet} falls, clear {clear:.2f}')
+        assert time_ and wet <= 1 and clear > 0.5, (name, time_, wet, clear)
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -2284,6 +2362,8 @@ async def run(args, base, cdp_port):
         await mechanic(args, base, cdp_port)
     if want('city'):
         await city(args, base, cdp_port)
+    if want('zeliv'):
+        await zeliv(args, base, cdp_port)
     if want('controls'):
         await controls(args, base, cdp_port)
     if want('snow'):
@@ -2304,7 +2384,7 @@ def main():
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--only', choices=['demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
-                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'controls', 'city'],
+                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'controls', 'city', 'zeliv'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     ap.add_argument('--gpu', action='store_true', help='draw on the real graphics card, where the software renderer is too slow')
     args = ap.parse_args()

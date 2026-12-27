@@ -10,8 +10,8 @@ top left shows which one is on (click, Y or Tab to change it). In every mode, bu
 takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
 after 2 minutes, and switching modes brings the whole city back; the castle only falls in its own mode. On-screen text is in Slovenian.
 
-There is a second map, **Piran**: the button under the mode switcher, P or L3 (left stick pressed in) in a lobby changes
-the map. Battle there has ? boxes strewn around town (extras, coins, rockets, mines; a taken one turns up elsewhere) and a
+The button under the mode switcher, P or L3 (left stick pressed in) in a lobby opens the list of maps; the big ones (3 x 3 km)
+are tagged VELIK. The second map is **Piran**. Battle there has ? boxes strewn around town (extras, coins, rockets, mines; a taken one turns up elsewhere) and a
 jump from the end of the pier over the harbour mouth: too slow and the tank lands in the water. Races run on six loops, and castle
 defence holds the town walls instead.
 
@@ -233,8 +233,9 @@ The editor only appears with the local server, not on a static host.
     python3 tools/build_collision.py   # data/map.json -> data/collision.png (distance fields), widens narrow streets
     python3 tools/build_tracks.py      # data/streets.json + collision.png -> data/tracks.json (~3 min)
 
-**Ljubljana 3 km** (the third map) has its walls, houses and tracks in `data/city/`; its aerial photos (about 40 MB) are not in git:
+**Ljubljana 3 km** (in the list: Ljubljana, VELIK) has its walls, houses and tracks in `data/city/`; its aerial photos (about 40 MB) are not in git:
 `python3 tools/fetch_photos.py` downloads them once. Without them the game shows a drawn plan there.
+**Želiv** (a big map in the Czech Republic) is made the same way, in `data/zeliv/`; its photos (© ČÚZK, CC BY 4.0): `python3 tools/fetch_photos.py --map zeliv`.
 
 All three take `--map piran` for Piran (`data/piran/`; settings of both maps in `tools/maps.py` and `src/maps.js`).
 `python3 tools/street_test.py --map piran` then checks that a tank fits through every street.

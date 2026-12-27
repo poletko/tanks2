@@ -14,7 +14,7 @@ import { loadTracks, Race, TrackMarks, Gates, LAPS, FINISH_WAIT, COUNTDOWN, MISS
 import { PowerUps, POWERUPS, Loot, LOOT } from './powerups.js';
 import { Jumps, HEIGHT as RAMP_HEIGHT } from './jumps.js';
 import { Stunts, CHAIN, TURBO_SPEED } from './stunts.js';
-import { MAP, switchMap } from './maps.js';
+import { MAP } from './maps.js';
 import { loadCity } from './city.js';
 import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
@@ -336,14 +336,14 @@ export class Game {
     this.quiz = null;       // the math break (quiz.js), while it is on
     this.quizClock = 0;     // seconds played since the last one
     this.dt = 0;
-    this.paused = null;   // while the help is open: closes it
+    this.paused = null;   // while the help, the settings or the list of maps is open: closes it
   }
 
   async start() {
-    this.map = await loadMap(MAP.data);
+    this.map = MAP.data ? await loadMap(MAP.data) : { attribution: MAP.attribution };
     if (MAP.city) this.map = await loadCity(MAP.city, this.map);
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
-    this.corrections = await fetchRetry(MAP.data + 'corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
+    this.corrections = !MAP.data ? {} : await fetchRetry(MAP.data + 'corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
     this.corrections.heights = this.corrections.heights || {};
     for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
@@ -612,7 +612,7 @@ export class Game {
       e.preventDefault();
       this.nextMode();   // not while a race or co-op game is on
     } else if (e.code === 'KeyP') {
-      this.nextMap();
+      this.pickMap();
     } else if (e.code === 'KeyN') {
       if (!e.repeat) this.snow.toggle();
     } else {
@@ -661,7 +661,7 @@ export class Game {
   handleMenu(pad) {
     const pr = pad.pressed;
     if (pr.has('y')) this.nextMode();
-    if (pr.has('map')) this.nextMap();
+    if (pr.has('map')) this.pickMap();
     if (pr.has('lb')) this.selectTrack(this.race.index - 1);   // none in battle
     if (pr.has('rb')) this.selectTrack(this.race.index + 1);
     if (pr.has('start') && pad.kind !== 'kb1' && pad.kind !== 'kb2') this.startOrAbort();   // keyboards: Enter in onKey
@@ -856,10 +856,10 @@ export class Game {
     });
   }
 
-  // the other map: L3 or P in a lobby or before anyone has joined, or its button (main.js) while no game is running
-  nextMap(sure = false) {
+  // the list of maps (mapmenu.js): L3 or P in a lobby or before anyone has joined, or its button (main.js) while no game is running
+  pickMap(sure = false) {
     if (this.running() || this.quiz || (!sure && this.players.length && !this.inLobby())) return;
-    switchMap();
+    this.hud.maps?.toggle(true, sure ? 0 : 1);
   }
 
   selectTrack(i) {
@@ -1130,7 +1130,11 @@ export class Game {
     if (this.paused) {   // the help or the settings are open (help.js, settings.js): a controller's B closes them
       this.input.poll();
       this.updateEngines(true);
-      if ([...this.input.pads.values()].some(p => p.kind === 'pad' && p.pressed.has('b'))) this.paused();
+      for (const p of this.input.pads.values()) {
+        if (!this.paused || p.kind !== 'pad') continue;
+        if (this.paused.pad) this.paused.pad(p);   // the list of maps (mapmenu.js)
+        else if (p.pressed.has('b')) this.paused();
+      }
       return;
     }
     this.time += dt;

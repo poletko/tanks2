@@ -46,7 +46,7 @@ export function buildingHeight(b, i, heights) {
 
 function guessHeight(b, i) {
   const area = Math.abs(ringArea(b.o[0]));
-  if (b.k === 'castle') return MAP.castleHeight;
+  if (b.k === 'castle' && MAP.castleHeight) return MAP.castleHeight;
   if (b.real?.floors != null) return 4.6 + b.real.floors * 3.1;   // as many storeys as the real one has
   if (area < 40) return 3.5 + hash(i) * 1.5;   // sheds and kiosks
   if (b.d) return 6.6 + hash(i) * 1.6;   // a house on its own (Piran's hillside): two storeys
@@ -154,7 +154,7 @@ function facadeStyles(map, heights) {
   const styles = [], modern = [], real = useReal(map.buildings);
   map.buildings.forEach((b, i) => {
     const h = buildingHeight(b, i, heights);
-    if (b.k === 'castle') styles.push(CASTLE_STYLE);
+    if (b.k === 'castle' && !MAP.castle?.plain) styles.push(CASTLE_STYLE);
     else if (real[i] >= 0) styles.push(real[i]);
     else if (OLD_KINDS && (h < MODERN_H || b.u || (b.rt ?? 1) >= 0.3)) {   // Piran
       // what suits the building, and among that what no house close by has, or is furthest from one that has

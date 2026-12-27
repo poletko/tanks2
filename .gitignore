@@ -5,8 +5,9 @@ data/tiles/
 data/piran/osm_raw.json
 data/piran/osm_streets_raw.json
 data/piran/tiles/
-# aerial photos of the 3 km map (tools/fetch_photos.py)
+# aerial photos of the 3 km maps (tools/fetch_photos.py)
 data/city/photo/
+data/zeliv/photo/
 # debug output
 data/tracks_debug.png
 data/piran/tracks_debug.png

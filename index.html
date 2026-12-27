@@ -131,6 +131,18 @@
   #modes.running button:not(.on) { display: none; }
   #modes button.map { opacity: 0.85; margin-top: 4px; }
   body.editing #modes { display: none; }
+  #modes.running #maps { display: none; }
+  #maps { position: relative; z-index: 3; }
+  #maps .arrow { font-size: 16px; line-height: 1; }
+  #maps .big { font-size: 10px; font-weight: 800; font-style: normal; line-height: 1.4; letter-spacing: 0.5px; padding: 1px 6px; border-radius: 6px; background: #ffc23a; color: #14150f; }
+  #maps .list { margin-top: 4px; padding: 5px; border-radius: 12px; background: rgba(20, 22, 18, 0.95); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
+  #maps .list[hidden] { display: none; }
+  #maps .list.side { position: fixed; bottom: 10px; margin: 0; }
+  #maps .list button { width: 100%; opacity: 1; background: transparent; font-size: 14px; padding: 8px 12px 8px 6px; white-space: nowrap; }
+  #maps .list button.sel { background: #f4f1e8; color: #1a1c18; }
+  #maps .list .tick { width: 14px; }
+  #maps .list small { display: block; padding: 5px 8px 3px; opacity: 0.7; font-size: 11px; white-space: nowrap; }
+  .touching #maps .list button { min-height: 44px; } .touching #maps .list small { display: none; }
   #modebanner { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
                 padding: 16px 38px; border-radius: 18px; background: rgba(14, 15, 12, 0.86); border: 4px solid var(--m);
                 font-size: 18px; transition: opacity 0.35s; max-width: calc(100% - 32px); }

@@ -1,6 +1,6 @@
-// The 3 km map of Ljubljana (maps.js, `ljubljana3`), round the same middle and in the same coordinates as the 1 km one, so it runs
-// from -1024 to 2048 and the castle, the workshop, corrections and tracks stay where they are. Data from Peter's branch, in
-// data/city/: walls and water in squares of 256 m, the houses the small map doesn't have, and a drawn plan. Walls and houses are all
+// The 3 km maps (maps.js, those with `city`): Želiv, data/zeliv/, and Ljubljana (`ljubljana3`), data/city/, the latter round the same middle and in the same coordinates as the 1 km one, so it runs
+// from -1024 to 2048 and the castle, the workshop, corrections and tracks stay where they are. Data from Peter's branch:
+// walls and water in squares of 256 m, the houses the small map doesn't have, and a drawn plan. Walls and houses are all
 // loaded at the start, as on the other maps. The aerial photos (tools/fetch_photos.py, not in git) are too much for a graphics
 // card at once: `Photos` keeps those round the camera, each square always in the same one of SLOTS x SLOTS places, so driving on
 // overwrites those left behind. Where there is no photo the plan shows.
@@ -15,7 +15,7 @@ const LOADS = 4;                         // photos fetched at a time
 const RETRY = 60;                        // seconds until a missing photo is asked for again
 const nameOf = (i, j) => `${i - 2}_${j - 2}`;   // files are counted from the middle of the map
 
-// as map.js loadMap; small: what that gives for the 1 km map
+// as map.js loadMap; small: what that gives for the 1 km map in the middle, where there is one (else just its credits)
 export async function loadCity(base, small) {
   const n = SIDE * CELLS, origin = FIRST * SQ;
   const walls = new Int8Array(n * n), water = new Int8Array(n * n), reach = new Uint8Array(n * n);
@@ -43,7 +43,7 @@ export async function loadCity(base, small) {
   return {
     ...small,
     x0: origin, y0: origin, size: SIDE * SQ,
-    buildings: [...small.buildings, ...more],   // the small map's keep their numbers, and with them their looks
+    buildings: [...(small.buildings || []), ...more],   // the small map's keep their numbers, and with them their looks
     tank: field(walls.slice(), walls), shot: field(walls.slice(), walls), water: field(water), reach,
     photos: new Photos(base + 'photo/', plan, origin, SIDE * SQ),
   };

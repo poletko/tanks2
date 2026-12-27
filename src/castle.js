@@ -1,4 +1,4 @@
-// Castle defence (`game.mode === 'castle'`): waves of monsters storm Ljubljana Castle and the tanks hold its walls.
+// Castle defence (`game.mode === 'castle'`): waves of monsters storm Ljubljana Castle, or the monastery at Želiv, and the tanks hold its walls.
 // The ring of castle buildings is too narrow in places for a tank, so a wall-walk (`Deck`, WALK wide: room to overtake)
 // runs all the way round on top of it, reached by an elevator (`Lift`). Phases: lobby -> prepare (mine the outskirts,
 // answer questions, shop) -> wave -> prepare -> ... -> over, when the walls are in ruins or every tank is destroyed.
@@ -11,20 +11,17 @@ import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { Coop, COOP_HP } from './coop.js';
 import { Field, pointInPolygon } from './map.js';
+import { MAP } from './maps.js';
 import { Traps } from './traps.js';
 import { Rig, part, pivot, BOX, CLOD, DRUM } from './rig.js';
 import { Z, setBuildingHeight, setBuildingDamage, buildingHeight } from './world.js';
 import { SNOW_LEVEL } from './snow.js';
 
 const CASTLE_VIEW = 168;     // shorter screen side, metres: the castle and some 35 m around it
-const CENTRE = [671, 283];
+const { centre: CENTRE, ring: RING, lift: LIFT_AT, whole: WHOLE } = MAP.castle || {};   // maps.js; Piran has none
 export const CASTLE_H = 7;                 // the buildings are lowered to this here, so walls don't hide what is at their foot
 export const DECK_Z = 8.4;          // the wall-walk, just over their battlements
 export const WALK = 7, HALF = WALK / 2;    // a tank is 2.1 m across
-const RING = [[625, 256], [628, 266], [632, 278], [634, 290], [637, 303], [648, 313], [658, 320.5], [672, 323.5], [684, 325],
-              [696, 315], [707, 305], [716, 296], [709, 286], [701, 274], [696, 262], [690, 251], [678, 250], [664, 250],
-              [652, 243.5], [640, 240], [629, 242.5], [623.5, 249]];   // the wall-walk's centreline, clockwise from the west
-const LIFT_AT = [705, 280];         // the elevator is on the outer side of the wall-walk nearest this
 // what the wall-walk and elevator are built from; townwall.js has Piran's. open: the walk has two ends; liftSide: 1 on
 // its outer side, -1 inner; body: [thickness, colour(i)] of a wall drawn under it (the castle has its buildings)
 const PLAN = { ring: RING, open: false, liftAt: LIFT_AT, liftSide: 1, body: null };
@@ -262,6 +259,7 @@ export class Castle extends Coop {
     this.parts = B.map((b, i) => (b.k === 'castle' ? i : -1)).filter(i => i >= 0);
     this.main = this.parts.reduce((m, i) => (m == null || B[i].o[0].length > B[m].o[0].length ? i : m), null);
     this.ok = this.main != null;
+    this.walled = WHOLE ? this.parts : [this.main];   // the buildings under the wall-walk
     if (!this.ok) return;
     this.deck = new Deck(game.scene, this.plan);
     this.lift = new Lift(game.scene, this.deck);
@@ -269,7 +267,7 @@ export class Castle extends Coop {
     this.walkField = new Shape((x, y) => (this.lift.up ? Math.max(this.deck.at(x, y), this.lift.gateway(x, y)) : this.deck.at(x, y)));
     this.groundField = new Shape((x, y) => (this.lift.z > 0 ? Math.min(game.map.tank.at(x, y), -this.lift.inside(x, y)) : game.map.tank.at(x, y)));
     // the foot of the walls, every 2 m: what the monsters attack
-    this.foot = this.buildFoot(B[this.main].o[0]);
+    this.foot = this.buildFoot(this.walled.map(i => B[i].o[0]));
     this.rocks = [];
     this.traps = new Traps(game, this);
     this.deck.build();
@@ -298,13 +296,16 @@ export class Castle extends Coop {
   // the shorter screen side, metres
   get view() { return CASTLE_VIEW; }
 
-  buildFoot(ring) {
-    const foot = [];
-    for (let k = 0; k < ring.length - 1; k++) {
-      const [a, b] = [ring[k], ring[k + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(len / 2));
-      for (let j = 0; j < m; j++) {
-        const x = a[0] + (b[0] - a[0]) * (j + 0.5) / m, y = a[1] + (b[1] - a[1]) * (j + 0.5) / m;
-        foot.push({ x, y, r: 0.9, wall: true, segment: this.deck.segment(this.deck.nearest(x, y)) });
+  buildFoot(rings) {
+    const foot = [], open = (x, y) => [0, 1, 2, 3, 4, 5, 6, 7].some(q => this.game.reachable(x + Math.cos(q * 0.785) * 4, y + Math.sin(q * 0.785) * 4));
+    for (const ring of rings) {
+      for (let k = 0; k < ring.length - 1; k++) {
+        const [a, b] = [ring[k], ring[k + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(len / 2));
+        for (let j = 0; j < m; j++) {
+          const x = a[0] + (b[0] - a[0]) * (j + 0.5) / m, y = a[1] + (b[1] - a[1]) * (j + 0.5) / m;
+          if (rings.length > 1 && !open(x, y)) continue;   // between two buildings
+          foot.push({ x, y, r: 0.9, wall: true, segment: this.deck.segment(this.deck.nearest(x, y)) });
+        }
       }
     }
     return foot;
@@ -353,10 +354,13 @@ export class Castle extends Coop {
 
   // areas opened or closed for tanks and monsters on the ground (refreshArea): the courtyard, which has a way in but is no
   // place to get at the walls from, so monsters wandered in and stayed there; townwall.js: the gate and breaches
-  ground() { return this.active ? this.game.map.buildings[this.main].i.map(pts => ({ kind: 'block', pts })) : []; }
+  ground() { return this.active ? this.walled.flatMap(i => this.game.map.buildings[i].i.map(pts => ({ kind: 'block', pts }))) : []; }
 
   // the fields around the castle again, after it changed
-  refresh() { this.game.refreshArea(this.game.destruction.footprint(this.main), { reach: false }); }
+  refresh() {
+    const all = this.walled.map(i => this.game.destruction.footprint(i));
+    this.game.refreshArea([0, 1, 2, 3].map(k => Math[k < 2 ? 'min' : 'max'](...all.map(f => f[k]))), { reach: false });
+  }
 
   // ---------------------------------------------------------------- entering and leaving
 
@@ -769,7 +773,7 @@ export class Castle extends Coop {
   }
 
   courtyard(x, y) {
-    return this.game.map.buildings[this.main].i.some(r => pointInPolygon(x, y, r));
+    return this.walled.some(i => this.game.map.buildings[i].i.some(r => pointInPolygon(x, y, r)));
   }
 
   // ---------------------------------------------------------------- walls

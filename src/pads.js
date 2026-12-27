@@ -10,7 +10,7 @@ const HOME = 16;   // belongs to the computer or iPad
 export const PAD_ACTIONS = [
   ['fire', 'Strel', [7, 5, 0]], ['special', 'Orožje', [2, 6]], ['cycle', 'Naslednje orožje', [4]], ['back', 'Trgovina', [8]],
   ['start', 'Začni, prekini', [9]], ['a', 'Pridruži se, potrdi', [0]], ['b', 'Izstop, zapri', [1]], ['rename', 'Zamenjaj igralca', [11]],
-  ['y', 'Drug način igre', [3]], ['lb', 'Prejšnja proga', [4]], ['rb', 'Naslednja proga', [5]], ['map', 'Drug zemljevid', [10]],
+  ['y', 'Drug način igre', [3]], ['lb', 'Prejšnja proga', [4]], ['rb', 'Naslednja proga', [5]], ['map', 'Izbira zemljevida', [10]],
 ];
 // these two groups may share a button: the first counts while playing, the second in a lobby or an open menu
 const PLAY = ['fire', 'special', 'cycle'], LOBBY = ['a', 'rename', 'y', 'lb', 'rb', 'map'];

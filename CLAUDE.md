@@ -6,13 +6,15 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 
 ## Files
 - `index.html`: page, HUD styles. `src/main.js`: HUD and boot. `src/game.js`: everything in play.
-- `src/maps.js`: the maps, Ljubljana (`data/`), Piran (`data/piran/`) and Ljubljana 3 km (`ljubljana3`, city.js), and what differs between them (`MAP`: spawn, jumps,
+- `src/maps.js`: the maps, Ljubljana (`data/`), Piran (`data/piran/`), Ljubljana 3 km (`ljubljana3`, city.js) and Želiv (`zeliv`, city.js; no `data`: nothing but squares), and what differs between them (`MAP`: spawn, jumps,
   loot, facades, defence); `switchMap` reloads the page with `?map=` and remembers it. `tools/maps.py` is the data tools'
-  side: all of them take `--map piran`. Buttons: P, L3 (`map` action) in a lobby, or the one under the modes.
+  side: all of them take `--map piran`. P, L3 (`map` action) in a lobby or the button under the modes opens
+  the list of them (`src/mapmenu.js`, `MapMenu`, `hud.maps`; the game is `paused` meanwhile, `paused.pad` gets the controllers); those with `city` are tagged VELIK.
 - `src/city.js`: the 3 km map (`loadCity`): the 1 km one's houses, tracks and corrections plus `data/city/` (from Peter's branch), in the same coordinates,
   so x and y run from -1024 to 2048: use `map.x0`, `map.y0`, `map.size` and `Field.at`, never cells counted from 0. Its fields are bytes (`Field.scale` 10), `map.reach`
   comes ready. `Photos` keeps the aerial photos round the camera on the graphics card (`data/city/photo/`, `tools/fetch_photos.py`, not in git); the drawn plan shows where there are none.
-  The editor is off there: edit on the small map.
+  The editor is off there: edit on the small map. Želiv (`data/zeliv/`, the middle 3 km of Peter's 19.5 km) has only these files, no small map, corrections or
+  mechanic; its monastery is `MAP.castle` with `whole`: several buildings under one wall-walk. `MAP.words`: what the HUD calls each map's castle.
 - `src/jumps.js`: ramps over the water (`Jumps`, from the end of Piran's pier over the harbour mouth, battle and race only): `t.fly` while in the air (no driving, no
   water, `t.lift` drawn); below `need` of full speed the tank lands short, in the water.
 - `src/stunts.js`: jumps on race tracks (`Stunts`, `game.stunts`; race only): turbo pad, ramp and burning ring, saved per track in
@@ -192,6 +194,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
   `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
   `city`: the 3 km map against the small one, photos, snow, a ruin, every mode, a bot lap of its ten tracks.
+  `zeliv`: it loads by itself, a ruin, the monastery's defence, a bot lap of its ten tracks.
   `controls`: the settings, other keys, music, and touch in every mode, the shop and the mechanic.
   `facades`: every house in `facades.json` is drawn in its colour and with its storeys.
   `taunts`: the red outline, a tank's cheer and every kind of monster's taunt.

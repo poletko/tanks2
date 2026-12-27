@@ -10,7 +10,8 @@ import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { sound } from './audio.js';
 import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
-import { MAP, MAPS } from './maps.js';
+import { MAP } from './maps.js';
+import { MapMenu } from './mapmenu.js';
 import { btn, keyOf, or, YES, START, MODE, MAPKEY, SHOP, LBRB, SHUT } from './keytext.js';
 import { SettingsPanel, applySound } from './settings.js';
 import { touch } from './touch.js';
@@ -60,12 +61,8 @@ class Hud {
     for (const b of this.modes.children) {
       b.addEventListener('click', () => { if (!game.running() && !game.quiz) game.setMode(b.dataset.mode); });
     }
-    const maps = Object.values(MAPS), other = maps[(maps.indexOf(MAP) + 1) % maps.length], map = document.createElement('button');
-    map.className = 'map';
-    map.title = 'Drug zemljevid (P)';
-    map.innerHTML = `🗺️ ${MAP.icon} ${MAP.name} → ${other.icon} ${other.name}`;
-    map.addEventListener('click', () => { map.blur(); game.nextMap(true); });
-    this.modes.append(map);
+    this.maps ||= new MapMenu(game);
+    this.modes.append(this.maps.el);
     const snow = document.createElement('button');
     snow.className = 'map';
     snow.title = 'Sneženje (N)';
@@ -146,7 +143,7 @@ class Hud {
     } else if (game.mode === 'castle') {
       ({ prompt, big } = this.castlePrompt(game, free));
     } else if (!race) {
-      if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG()}<div class="hint">${MODE()}: dirka po mestu, nato zombiji · ${MAPKEY()}: drug zemljevid · H ali ?: navodila · O ali ⚙: nastavitve</div>`;
+      if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG()}<div class="hint">${MODE()}: dirka po mestu, nato zombiji · ${MAPKEY()}: izbira zemljevida · H ali ?: navodila · O ali ⚙: nastavitve</div>`;
       else if (game.running()) {
         prompt = `${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · ` + `${SHOP()}: tvoja trgovina` +
                  '<br>' + (game.garage.ok ? '🔧 Mehanik: v cerkvi na Prešernovem trgu (ključ na tleh pred vrati) · ' : '') +
@@ -228,7 +225,7 @@ class Hud {
     } else {
       const c = game.castle, pct = Math.ceil(c.strength * 100), next = BOSS_TEXT[c.bossOf(Math.max(1, c.wave || 1))];
       const lives = MAP.defence === 'wall' ? ` · Mesto ${'❤️'.repeat(c.lives)}` : '';
-      if (c.state === 'lobby') return none ? title(MAP.defence === 'wall' ? 'OBRAMBA OBZIDJA' : 'OBRAMBA GRADU', MAP.defence === 'wall' ? 'Branite piransko obzidje pred valovi pošasti.' : 'Branite Ljubljanski grad pred valovi pošasti.')
+      if (c.state === 'lobby') return none ? title(MAP.words.title, MAP.words.goal)
         : { big: false, prompt: 'Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.' };
       if (c.state === 'prepare') return { big: false, prompt: `<b>${c.wave}. val čez ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti · obzidje ${pct} %${lives}` };
       if (c.state === 'wave') return { big: false, prompt: `<b>${c.wave}. VAL</b>${c.boss ? ` · 👑 ${BOSS_TEXT[c.boss.kind].name}` : ''} · še ${c.zombies.length + c.queue.length} pošasti · obzidje ${pct} %${lives}` };
@@ -269,18 +266,18 @@ class Hud {
     const c = game.castle, pct = Math.ceil(c.strength * 100);
     const bar = `<div class="walls">Obzidje ${c.walls.map(h => `<i style="--k:${Math.round(h / 25 * 100)}%"></i>`).join('')} ${pct} %</div>`;
     const shop = `${SHOP()}: vprašanja in trgovina`;
-    const town = MAP.defence === 'wall', name = town ? 'OBRAMBA OBZIDJA' : 'OBRAMBA GRADU';
+    const town = MAP.defence === 'wall', name = MAP.words.title;
     const lives = town ? ` · Mesto ${'❤️'.repeat(c.lives)}${'🖤'.repeat(LIVES - c.lives)}` : '';
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
         ? `<b>${name}</b> · ${START()}: začni · ${MODE()}: bitka<br>${CHANGE_CASTLE()}` + (free ? ` · ${JOIN_SMALL()}` : '') +
           '<br>Z dvigalom (rumena ploščad) se pelješ na obzidje in nazaj.'
-        : `<div class="title">${name}</div>${town ? 'Branite piransko obzidje. Če pade, pošasti stečejo na Tartinijev trg!' : 'Branite Ljubljanski grad pred valovi pošasti.'}<div class="hint">${JOIN_BIG()}</div>` +
+        : `<div class="title">${name}</div>${MAP.words.goal}<div class="hint">${JOIN_BIG()}</div>` +
           `<div class="hint">${MODE()}: bitka</div>` };
     }
     if (c.state === 'prepare') {
       const next = BOSS_TEXT[c.bossOf(c.wave)];
-      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (${SPECIAL()}; naslednja: ${CYCLE()}) ${town ? 'pred obzidjem' : 'okoli gradu'}, nato z dvigalom na obzidje${lives}` +
+      return { big: false, prompt: `<b>PRIPRAVA na ${c.wave}. val: ${Math.ceil(Math.max(0, c.timer))} s</b> · šef: ${next.icon} ${next.name} · nastavi mine in pasti (${SPECIAL()}; naslednja: ${CYCLE()}) ${MAP.words.round}, nato z dvigalom na obzidje${lives}` +
         `<br>${shop} · ${START()}: val takoj${bar}` };
     }
     if (c.state === 'wave') {
@@ -289,7 +286,7 @@ class Hud {
       return { big: false, prompt: `<b>${c.wave}. VAL</b>${boss} · še ${c.zombies.length + c.queue.length} pošasti${lives} · ${shop} · ${START()}: prekini${bar}` };
     }
     const rows = [...game.players].sort((a, b) => b.score - a.score).map(p => `<div class="row">${p.shown} · ${p.score}</div>`).join('');
-    return { big: true, prompt: `<div class="title">${town ? (c.lives > 0 ? 'KONEC' : 'MESTO JE PADLO') : c.strength > 0 ? 'KONEC' : 'GRAD JE PADEL'}</div>` +
+    return { big: true, prompt: `<div class="title">${(town ? c.lives > 0 : c.strength > 0) ? 'KONEC' : MAP.words.fallen}</div>` +
       `${town ? (c.lives > 0 ? 'Vsi tanki so uničeni.' : 'Pošasti so zavzele Tartinijev trg.') : c.strength > 0 ? 'Vsi tanki so uničeni.' : 'Obzidje je v ruševinah.'} Prišli ste do ${c.wave}. vala in ustavili pošasti: ${c.kills}.${rows}` +
       `<div class="hint keys">${START()}: znova · ${MODE()}: bitka</div>` };
   }
@@ -299,10 +296,10 @@ class Hud {
     const metres = `${Math.round(c.d)} m · ${c.kills} ${c.kills === 1 ? 'zombi' : c.kills === 2 ? 'zombija' : c.kills === 3 || c.kills === 4 ? 'zombiji' : 'zombijev'}`;
     if (c.state === 'lobby') {
       return { big: !game.players.length, prompt: game.players.length
-        ? `<b>ZOMBIJI</b> · ${route}<br>${START()}: začni · ${or(LBRB(), '1–0')}: pot · ${MODE()}: obramba gradu<br>${CHANGE()}` +
+        ? `<b>ZOMBIJI</b> · ${route}<br>${START()}: začni · ${or(LBRB(), '1–0')}: pot · ${MODE()}: ${MAP.words.title.toLowerCase()}<br>${CHANGE()}` +
           (free ? ` · ${JOIN_SMALL()}` : '')
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
-          `<div class="hint">${route} · ${or(LBRB(), '1–0')}: pot · ${MODE()}: obramba gradu</div><div class="hint">${JOIN_BIG()}</div>` };
+          `<div class="hint">${route} · ${or(LBRB(), '1–0')}: pot · ${MODE()}: ${MAP.words.title.toLowerCase()}</div><div class="hint">${JOIN_BIG()}</div>` };
     }
     if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + ` · ${START()}: prekini` };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
@@ -310,7 +307,7 @@ class Hud {
     const k = c.kills % 100, stopped = `${c.kills} ${k === 1 || k === 2 ? 'zombija' : k === 3 || k === 4 ? 'zombije' : 'zombijev'}`;
     return { big: true, prompt: `<div class="title">KONEC</div>Prišli ste ${Math.round(c.d)} m daleč in ` +
       `ustavili ${stopped}.${rows}` +
-      `<div class="hint keys">${START()}: znova · ${LBRB() || '1–0'}: druga pot · ${MODE()}: obramba gradu</div>` };
+      `<div class="hint keys">${START()}: znova · ${LBRB() || '1–0'}: druga pot · ${MODE()}: ${MAP.words.title.toLowerCase()}</div>` };
   }
 
   // the track (or co-op route) and every tank on it, top left; zombies too

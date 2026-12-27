@@ -359,18 +359,19 @@ export class Coop {
 
   // what comes next: zombies, then kamikaze bunnies from 15 s, a sheep from 25 s, a worm from 40 s,
   // a hermit from 60 s, a spider from 80 s, a bad Santa from 95 s, a dinosaur from 110 s and an alien from 140 s
-  pickKind() {
+  // skip: a kind there is no place for just now
+  pickKind(skip = null) {
     const t = this.clock, count = k => this.zombies.filter(z => z.kind === k && !z.dead).length;
     // the first of each kind comes on time, so everyone gets to meet it
     for (const [k, from] of [['bunny', 15], ['sheep', 25], ['worm', 40], ['hermit', 60], ['spider', 80], ['santa', 95], ['dino', 110], ['alien', 140]]) {
-      if (t > from && !this.met.has(k)) {
+      if (k !== skip && t > from && !this.met.has(k)) {
         this.met.add(k);
         return k;
       }
     }
     const w = [['zombie', 1]];
     if (t > 15) w.push(['bunny', Math.min(0.35, 0.1 + t / 600)]);
-    if (t > 25 && count('sheep') < 2) w.push(['sheep', 0.12]);
+    if (skip !== 'sheep' && t > 25 && count('sheep') < 2) w.push(['sheep', 0.12]);
     if (t > 40 && count('worm') < (t > 240 ? 2 : 1)) w.push(['worm', 0.12]);
     if (t > 60 && count('hermit') < (t > 200 ? 2 : 1) + (t > 400 ? 1 : 0)) w.push(['hermit', 0.09]);
     if (t > 80 && count('spider') < (t > 300 ? 2 : 1)) w.push(['spider', 0.08]);
@@ -386,10 +387,14 @@ export class Coop {
   spawn() {
     const g = this.game, [hw, hh] = g.halfView(COOP_VIEW), reach = Math.hypot(hw, hh) + 6;
     const [bx0, by0, bx1, by1] = this.bounds();
-    const ahead = Math.random() < SPAWN_AHEAD, kind = this.pickKind();
+    const ahead = Math.random() < SPAWN_AHEAD;
+    let kind = this.pickKind();
+    if (kind === 'sheep') {
+      if (this.spawnSheep(reach)) return true;
+      kind = this.pickKind('sheep');   // only wide streets or fields ahead: another monster in its place, not none
+    }
     const walks = kind === 'zombie' || kind === 'bunny' || kind === 'dino' || kind === 'hermit' || kind === 'santa';
     const room = kind === 'dino' || kind === 'santa' ? DINO_R + 0.5 : 1.5;
-    if (kind === 'sheep') return this.spawnSheep(reach);
     for (const side of ahead ? [1, -1] : [-1, 1]) {
       for (let tries = 0; tries < 30; tries++) {
         const [rx, ry] = this.at(this.d + side * (reach + rand(0, 25)));
