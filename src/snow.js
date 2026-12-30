@@ -166,7 +166,7 @@ export class Snow {
   }
 
   footprints(z) {
-    if (z.under || z.kind === 'alien') return;
+    if (z.under || z.kind === 'alien' || z.flies || z.held || z.air) return;
     const [x, y] = z.snowed || [-99, -99], d = Math.hypot(z.x - x, z.y - y), r = Math.min(1.6, (z.r || 0.6) * 0.6);
     if (d < r * 1.5) return;
     if (d < 20) {

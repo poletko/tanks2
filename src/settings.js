@@ -34,7 +34,7 @@ export function applySound() {
 const ACTIONS = [['up', 'Naprej'], ['down', 'Nazaj'], ['left', 'Levo'], ['right', 'Desno'], ['ccw', 'Cev levo'], ['cw', 'Cev desno'],
                  ['fire', 'Strel'], ['special', 'Orožje'], ['cycle', 'Naslednje orožje'], ['leave', 'Izstop'], ['rename', 'Zamenjaj igralca']];
 // keys with a meaning for everybody can't be given to one tank
-const SHARED = /^(Escape|Enter|NumpadEnter|Tab|F\d+|Digit\d|KeyH|KeyL|KeyM|KeyN|KeyO|KeyP|PageUp|PageDown|Backspace|Meta.*|CapsLock)$/;
+const SHARED = /^(Escape|Enter|NumpadEnter|Tab|F\d+|Digit\d|KeyH|KeyL|KeyM|KeyN|KeyO|KeyP|KeyT|PageUp|PageDown|Backspace|Meta.*|CapsLock)$/;
 
 export class SettingsPanel {
   constructor(el, button, game) {

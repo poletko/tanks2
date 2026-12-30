@@ -306,12 +306,34 @@ export function setBuildingHeight(city, i, h, bounds = true) {
     if (k === 2 || k === 4 || k === 5) {   // each wall quad is bottom, bottom, top, bottom, top, top
       wp.setZ(v, top);
       wuv.setY(v, top);
-    }
+    } else wp.setZ(v, 0);
     ww.setY(v, top);   // floors are fitted to the building's height
   }
   touch(rp, r.roofStart, r.roofEnd);
   for (const a of [wp, wuv, ww]) touch(a, r.wallStart, r.wallEnd);
   if (bounds) city.roofs.geometry.computeBoundingSphere();
+}
+
+// building i's own vertices as they stand, for sinkBuilding
+export function buildingShape(city, i) {
+  const r = city.ranges[i], cut = (mesh, a, b) => mesh.geometry.attributes.position.array.slice(a * 3, b * 3);
+  return { roof: cut(city.roofs, r.roofStart, r.roofEnd), walls: cut(city.walls, r.wallStart, r.wallEnd) };
+}
+
+// building i moved from its shape: every column of it at (x, y) down into the ground by drop(x, y), its top aside by lean
+// [x, y], all of it by shake [x, y]. The facades go down with it instead of being squashed. No arguments: the shape itself
+export function sinkBuilding(city, i, shape, drop = null, height = 1, lean = [0, 0], shake = [0, 0]) {
+  const r = city.ranges[i];
+  for (const [mesh, from, start, end] of [[city.roofs, shape.roof, r.roofStart, r.roofEnd], [city.walls, shape.walls, r.wallStart, r.wallEnd]]) {
+    const attr = mesh.geometry.attributes.position, to = attr.array;
+    for (let k = 0, o = start * 3; k < from.length; k += 3, o += 3) {
+      const x = from[k], y = from[k + 1], z = from[k + 2], up = drop ? z / height : 0;
+      to[o] = x + lean[0] * up + shake[0];
+      to[o + 1] = y + lean[1] * up + shake[1];
+      to[o + 2] = drop ? z - drop(x, y) : z;
+    }
+    touch(attr, start, end);
+  }
 }
 
 // building i's roof out of sight, under the ground, until setBuildingHeight puts it back (garage.js)

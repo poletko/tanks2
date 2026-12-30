@@ -58,7 +58,7 @@ const HELP = {
     ]],
     ['Načini igre', [
       ['⚔️ Bitka', 'Vsak proti vsakemu. Tank uničijo 3 zadetki; po 3 sekundah se vrne. Uničen nasprotnik prinese točko.'],
-      ['🔧 Mehanik', 'V bitki v Ljubljani, tudi pred začetkom, zapelji s Prešernovega trga v cerkev (pred vrati je na tleh narisan ključ) in ustavi na dvigalu: ob robu zaslona se odpre tvoj meni. Za cekine kupiš kolesa, široke gosenice, močnejši motor, dolge prestave, hitrostrelni top, samodejno merjenje (obrni cev proti nasprotniku, naprej mu sledi sama) ali tesla stolp (oboje hkrati ne gre), samopopravilo, anteno z avatarjem, mešalec barv (rdeča, zelena, modra: zmešaj katerokoli barvo) ali kamuflažni vzorec. Vsak del ima prednost in slabost, ostane tvoj za vedno in deluje v vseh načinih; dele, ki jih imaš, menjaš brezplačno. V cerkvi te nihče ne more zadeti. D-križ gor / dol: kaj, levo / desno: kateri del, {yes}: kupi. Na tipkovnici 1–9 (še enkrat: naslednji del) in Enter. Zadnja vrstica (0) je vprašanje za 3 cekine.'],
+      ['🔧 Mehanik', 'V bitki v Ljubljani, tudi pred začetkom, zapelji s Prešernovega trga v cerkev (pred vrati je na tleh narisan ključ) in ustavi na dvigalu: ob robu zaslona se odpre tvoj meni. Za cekine kupiš drugo vozilo (hiter, a šibkejši buggy ali počasen težki tank z dvema življenjema več), kolesa, široke gosenice, močnejši motor, dolge prestave, hitrostrelni top, samodejno merjenje (obrni cev proti nasprotniku, naprej mu sledi sama) ali tesla stolp (oboje hkrati ne gre), samopopravilo, anteno z avatarjem, mešalec barv (rdeča, zelena, modra: zmešaj katerokoli barvo) ali kamuflažni vzorec. Vsak del ima prednost in slabost, ostane tvoj za vedno in deluje v vseh načinih; dele, ki jih imaš, menjaš brezplačno. V cerkvi te nihče ne more zadeti. D-križ gor / dol: kaj, levo / desno: kateri del, {yes}: kupi. Na tipkovnici 1–9 (še enkrat: naslednji del) in Enter. Zadnja vrstica (0) je vprašanje za 3 cekine.'],
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo. Kdor zgreši vrata, se mora vrniti skoznje: kdor se od njih odpelje več kot 30 m naprej, eksplodira in začne pred njimi. Na nekaterih progah so turbo polja (⚡), skakalnice in goreči obroči: zapelji naravnost čez turbo in skoči skozi sredino. Več turbo polj zapored se sešteva: 1,5×, 2×, 3×, 4× in 5× hitrosti, če naslednje ujameš, preden prejšnje poneha. Najbližji sredini dobi 3 dodatke, tisti vmes po enega, najslabši ali kdor zgreši pa zagori in dobi popravilo ({first:special}, F ali /).'],
       ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Po poti so raztresene škatle ? z dodatki, cekini, raketami in minami. Kdor izpade, čaka do konca igre.'],
       ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top in stolpe pa postaviš kar na obzidje. V trgovini ({back}) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica, pa stolpi, ki sami ves čas branijo grad: tesla, ognjeni, minometni in ledeni. Ostanejo od vala do vala, dokler se ne porabijo, pošasti pa top in stolpe napadajo in jih lahko porušijo. Napadeni del obzidja zažari rdeče, pošast za obzidjem pa se vidi kot rdeč obris. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
@@ -103,6 +103,18 @@ const HELP = {
       ['Hudobni Božiček', '10 zadetkov. Če te ujame, te dvigne nad glavo in vrže v hišo. 3 zadetki in te izpusti.'],
       ['Šefi (Grad)', 'V vsakem valu pride en šef z zlatim sijem pod sabo: po vrsti ovca, črv, puščavnik, pajek, Božiček, vesoljec, dinozaver.'],
     ]],
+    ['Nove pošasti', [
+      ['🦟 Komar', 'Prileti na kupolo in vsake 3 sekunde spije eno življenje. Svojega komarja ne moreš zadeti: ustreliti ga mora soigralec. Če igraš sam, ga ni.'],
+      ['🐍 Kača', 'Ovije se okoli tanka: ne moreš se premakniti, stiska pa te vsaki 2 sekundi. Streljaj! Vse, kar izstreliš, zadene kačo. Pomaga lahko tudi soigralec.'],
+      ['❄️ Jeti', 'Pograbi zombija v bližini in ga vrže v tank, na gradu tudi na obzidje. Umakni se iz rdečega kroga. Brez zombijev tolče s pestmi.'],
+      ['🪲 Govnač', 'Kotali kroglo in jo spusti proti tebi. Umazan tank 10 sekund slabše zavija in strelja postrani. Ščit te obvaruje.'],
+    ]],
+    ['🏆 Dosežki', [
+      ['100 dosežkov', 'Vsak prinese 10 cekinov, poseben top, nalepko za na tank, letalo ali teleporter. Seznam odpre gumb 🏆, tipka T ali pred začetkom igre {back}: tam vidiš, kaj je treba narediti in koliko ti še manjka.'],
+      ['Topovi in nalepke', '10 topov omejene izdaje in 26 nalepk. Osvojeni ostanejo tvoji za vedno, v vseh načinih in na vseh zemljevidih. Na tank jih daš na seznamu dosežkov (pred začetkom igre) ali pri mehaniku.'],
+      ['Letalo', 'Za 200 porušenih stavb. Na kupolo ga daš na seznamu dosežkov (pred začetkom igre) ali pri mehaniku; tam je naenkrat samo eno: letalo, teleporter, samodejno merjenje ali tesla. Izbereš ga kot orožje iz trgovine in pokličeš s {special}; na bitko ali val imaš en polet, ne pa na dirki. Letiš 15 sekund: smer daješ kot tanku, {fire} so strojnice, {special} spusti eno od 3 bomb. Tank medtem stoji in ga lahko zadenejo; če je uničen, je konec tudi poleta.'],
+      ['Teleporter', 'Za 1000 m v eni igri z zombiji. Na kupolo ga daš enako kot letalo. Izbereš ga kot orožje, držiš {special}, da krog odpotuje v smeri cevi, in spustiš: tank skoči tja. Rdeč krog: tam ni prostora. Polni se 20 sekund. Ne deluje na dirki in na obzidju.'],
+    ]],
     ['Orožja in dodatki iz trgovine', 'ITEMS'],
     ['Za skrbnika igre', [
       ['Zagon', 'V mapi igre zaženi ./run.sh in odpri http://localhost:8000.'],
@@ -128,7 +140,7 @@ const HELP = {
     ]],
     ['Game modes', [
       ['⚔️ Battle', 'Everyone for themselves. 3 hits destroy a tank; it is back after 3 seconds. A destroyed opponent is a point.'],
-      ['🔧 Mechanic', 'In battle mode in Ljubljana, before the start too, drive from Prešernov trg into the church (a spanner is painted on the ground at its door) and stop on a lift: your menu opens at the edge of the screen. Coins buy wheels, wide tracks, a stronger engine, long gears, a quick-firing gun, automatic aim (turn the turret towards an enemy and it follows them) or a tesla tower (not both at once), automatic repair, an aerial with an avatar, a colour mixer (red, green, blue: mix any colour) or a camouflage pattern. Every part has a good and a bad side, stays yours for good and works in every mode; parts you own are swapped for free. Nobody can hit you in the church. D-pad up / down: what, left / right: which part, {yes}: buy. On a keyboard 1–9 (again: the next part) and Enter. The last line (0) is a question for 3 coins.'],
+      ['🔧 Mechanic', 'In battle mode in Ljubljana, before the start too, drive from Prešernov trg into the church (a spanner is painted on the ground at its door) and stop on a lift: your menu opens at the edge of the screen. Coins buy another vehicle (a fast but weaker buggy, or a slow heavy tank with two more hit points), wheels, wide tracks, a stronger engine, long gears, a quick-firing gun, automatic aim (turn the turret towards an enemy and it follows them) or a tesla tower (not both at once), automatic repair, an aerial with an avatar, a colour mixer (red, green, blue: mix any colour) or a camouflage pattern. Every part has a good and a bad side, stays yours for good and works in every mode; parts you own are swapped for free. Nobody can hit you in the church. D-pad up / down: what, left / right: which part, {yes}: buy. On a keyboard 1–9 (again: the next part) and Enter. The last line (0) is a question for 3 coins.'],
       ['🏁 Race', 'Three laps through the marked gates. Whoever is behind is faster. A destroyed or sunk tank comes back on the track. Whoever misses a gate must go back through it: a tank more than 30 m on past it blows up and starts again before it. Some tracks have turbo pads (⚡), ramps and burning rings: drive straight over the pad and jump through the middle. Turbo pads in a row add up: 1.5x, 2x, 3x, 4x and 5x the speed, if you reach the next before the last one wears off. Whoever is nearest the middle gets 3 power-ups, those between one each, and the worst, or whoever misses, burns and gets a repair ({first:special}, F or /).'],
       ['🧟 Zombies', 'Together against the monsters. The camera leads you through the city; the screen edge can crush whoever falls behind against a wall. ? boxes with extras, coins, rockets and mines are strewn along the way. Whoever is out waits until the game ends.'],
       ['🏰 Castle', 'There is time to prepare before every wave: lay mines and traps around the castle (6 free mines and a bear trap every wave; they wait without a timer) and take the elevator, the yellow platform, up to the walls. From the walls a mine or trap is thrown where the turret points; a gun or tower is set down right on the walls. The shop ({back}) also has an automatic gun, ice mine, bear trap, pit and barbed wire, and towers that defend the castle by themselves all the time: tesla, fire, mortar and frost. They stay from wave to wave until used up, but monsters attack the gun and the towers and can wreck them. A stretch of wall under attack glows red, and a monster behind the walls shows as a red outline. The game ends when all the walls have fallen or every tank is destroyed.'],
@@ -177,6 +189,18 @@ const HELP = {
       ['Bad Santa', '10 hits. If he catches you, he lifts you over his head and throws you into a house. 3 hits make him let go.'],
       ['Bosses (Castle)', 'Every wave has one boss with a golden glow under it: in turn the sheep, worm, hermit, spider, Santa, alien, dinosaur.'],
     ]],
+    ['New monsters', [
+      ['🦟 Mosquito', 'Lands on a turret and drinks a hit point every 3 seconds. You can\'t hit your own: a teammate has to shoot it. It never comes to somebody playing alone.'],
+      ['🐍 Snake', 'Winds round the tank: you can\'t move, and it squeezes every 2 seconds. Shoot! Whatever you fire hits the snake. A teammate can help too.'],
+      ['❄️ Yeti', 'Grabs a zombie near it and throws it at a tank, at the castle up onto the walls too. Get out of the red circle. Without zombies it pounds with its fists.'],
+      ['🪲 Dung beetle', 'Rolls a ball and lets it go at you. A dirty tank turns worse and shoots askew for 10 seconds. A shield protects you.'],
+    ]],
+    ['🏆 Achievements', [
+      ['100 achievements', 'Each gives 10 coins, a special gun, a sticker for the tank, the plane or the teleporter. The 🏆 button, T, or {back} before a game opens the list: what there is to do and how much is missing.'],
+      ['Guns and stickers', '10 limited-edition guns and 26 stickers. Once won they are yours for good, in every mode and on every map. Put them on in the list of achievements (before a game) or at the mechanic.'],
+      ['Plane', 'For 200 buildings destroyed. Put it on the turret in the list of achievements (before a game) or at the mechanic; only one thing fits there: the plane, the teleporter, automatic aim or the tesla tower. Picked like a weapon from the shop and called with {special}; one flight a battle or wave, none in a race. It flies for 15 seconds: steer as you do the tank, {fire} is the machine guns, {special} drops one of 3 bombs. The tank stands still meanwhile and can be hit; if it is destroyed, the flight is over too.'],
+      ['Teleporter', 'For 1000 m in one co-op game. It goes on the turret just as the plane does. Pick it like a weapon, hold {special} to send the ring out where the turret points, and let go: the tank jumps there. A red ring: no room. It takes 20 seconds to charge. Not in a race, nor on the castle walls.'],
+    ]],
     ['Weapons and extras from the shop', 'ITEMS'],
     ['For whoever runs the game', [
       ['Starting', 'Run ./run.sh in the game\'s folder and open http://localhost:8000.'],
@@ -222,7 +246,7 @@ export class Help {
 
   html() {
     const row = ([what, text]) => `<dt>${what}</dt><dd>${typeof text === 'function' ? text() : text}</dd>`;
-    const items = () => Object.entries(ITEMS).map(([key, it]) =>
+    const items = () => Object.entries(ITEMS).filter(([, it]) => !it.won).map(([key, it]) =>
       row([`<img src="${iconURL(key)}" alt="">${it.label}`, `${it.desc}${it.castle ? ` · ${HELP.castleOnly}` : ''} · ${it.price} 🪙 (×${it.count})`])).join('');
     return fill(`<div class="panel"><header><h1>${HELP.title}</h1><button class="close">${HELP.close}</button></header>` +
       `<p>${HELP.paused}</p><div class="cols">` +

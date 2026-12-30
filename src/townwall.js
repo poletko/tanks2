@@ -309,7 +309,7 @@ export class TownWall extends Castle {
 
   // one that gets no nearer to the square for a while (a corner, a crowd) is set on the way a few metres on
   keepGoing(z, dt) {
-    if (z.stop > 0 || z.kind === 'alien' || z.kind === 'hermit') return;
+    if (z.stop > 0 || z.held || z.air || z.prey || z.kind === 'alien' || z.kind === 'hermit') return;
     if (!this.lanes) return;
     const w = this.lanes[0], i = w.near(z.x, z.y), d = i < 0 ? Infinity : w.dist[i];
     if (d < (z.nearest ?? Infinity) - 5) {

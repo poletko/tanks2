@@ -103,7 +103,7 @@ function wordProblem(q) {
 }
 
 // the shop's tiles: every item, then "another question" and "done"; castle defence's traps first in its own shop
-export const SHOP = [...ITEM_KEYS.filter(k => !ITEMS[k].castle), 'more', 'done'];
+export const SHOP = [...ITEM_KEYS.filter(k => !ITEMS[k].castle && !ITEMS[k].won), 'more', 'done'];
 // (the first ten can be bought from the keyboard with 1-9 and 0)
 export const CASTLE_SHOP = [...ITEM_KEYS.filter(k => ITEMS[k].castle), 'mina', 'raketa', 'repair', 'shield', 'minomet',
   ...SHOP.filter(k => !['mina', 'raketa', 'repair', 'shield', 'minomet'].includes(k))];

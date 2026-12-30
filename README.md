@@ -7,7 +7,7 @@ get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then co
 Four modes: a battle, races on ten loops through the city, co-op against zombies and monsters, and the defence of
 Ljubljana Castle. The switcher at the
 top left shows which one is on (click, Y or Tab to change it). In every mode, buildings can be shot down: each
-takes more hits the bigger it is, then collapses into rubble you can drive and shoot over. Ruins rise again
+takes more hits the bigger it is, then sinks in a cloud of dust into a heap of rubble you can drive and shoot over. Ruins rise again
 after 2 minutes, and switching modes brings the whole city back; the castle only falls in its own mode. On-screen text is in Slovenian.
 
 The button under the mode switcher, P or L3 (left stick pressed in) in a lobby opens the list of maps; the big ones (3 x 3 km)
@@ -133,6 +133,10 @@ at 80 s, a bad Santa at 95 s, a dinosaur at 110 s, an alien at 140 s):
 | Bad Santa | waddles after the nearest tank; catching it, he lifts it over his head and throws it at the nearest house he can see (2 hit points to the tank, 3 hits to the house), or onto the ground (1). 3 hits while he holds it make him drop it. Takes 10 hits, 5 points |
 | | **How they die:** a spider and a dinosaur fall apart into their pieces (legs, body, tail, head and jaw), which fly off and stay lying on the ground; a bad Santa goes up in smoke and leaves his suit behind; a hermit turns into a column of light rising to the sky. Each has its own sound. What is left stays until the game restarts |
 | Alien | an octopus from space, floating over roofs and the river straight at the nearest tank. Within 10 m it grabs one with a tentacle, reels it in and squeezes (1 hit point every 1.3 s, up to 5 s); 3 hits make it let go. Takes 12 hits, 5 points |
+| Dung beetle | from 50 s: pushes a ball of dung and lets it roll at a tank. The tank is dirty for 10 s: it turns half as fast and its shells stray. A shield keeps it off. The beetle rolls itself a new ball. 8 hits |
+| Mosquito | from 70 s, only with two or more tanks in the game: settles on a turret and drinks a hit point every 3 s. That tank can't hurt it, only a teammate can (2 hits). It flies off when one tank is left |
+| Snake | from 100 s: creeps up and winds round a tank, which can't move and is squeezed every 2 s; but whatever that tank fires hits the snake. 9 hits |
+| Yeti | from 125 s: grabs a zombie near it and throws it at a tank (a red spot shows where). With none about it pounds with its fists (2 hit points). 12 hits |
 
 
 **Piran's town walls (GRAD on the Piran map):** the same waves, traps and shop, but monsters come only from outside the
@@ -179,6 +183,8 @@ owned are swapped for free. Nobody can fire or be hit inside.
 
 | Part | Price | Better | Worse |
 | --- | --- | --- | --- |
+| buggy | 40 | speed +15 %, turning +15 %, picks up 1.6 times as fast | one hit point fewer, slides a little |
+| heavy tank | 40 | two hit points more | speed -20 %, turning -25 %, picks up slowly |
 | wheels | 20 | speed +6 % | turning -25 %, slides |
 | wide tracks | 20 | turning +35 % | speed -5 % |
 | strong engine | 25 | picks up 2.2 times as fast | turning -12 % |
@@ -192,6 +198,29 @@ owned are swapped for free. Nobody can fire or be hit inside.
 | 5 camouflage patterns | 10 each | woodland, digital, tiger, splinter, leopard, in shades of the tank's colour | |
 
 Coins, items and parts are kept in the browser, and by `run.sh`'s server in `data/bank.json` (not in git).
+
+### Achievements
+
+100 of them (`src/achievements.js`), counted for each player's name in any mode and on any map; bots win nothing. Each gives 10 coins, one of 10 limited-edition
+guns, one of 26 stickers for the turret's roof, the plane (200 buildings) or the teleporter (1000 m in one co-op game). The 🏆 button, T, or Back in a lobby opens the list with everyone's progress; won guns and stickers
+stay for good and are put on there (not during a game) or at the mechanic. *Uničevalec zgodovine*: a historic building (`src/historic.js`)
+destroyed in a battle. *Uničevalec božiča*: 10 bad Santas. Like the mechanic's parts, every gun has something it does worse:
+
+Both sit on the turret, one at a time, instead of automatic aim or the tesla tower; they are fitted in that list or at the mechanic's. The plane is picked with LB and called with X: 15 s of flying within the screen, machine guns and 3 bombs, once a battle or wave, while the
+tank stands still. The teleporter: hold X, let go, and the tank is up to 60 m away, every 20 s. Neither works in a race.
+
+| Gun | Better | Worse |
+| --- | --- | --- |
+| Plečnik's | a shell counts as three against a building | slow shells, fires less often |
+| Christmas snow cannon | whoever is hit is slow for 2 s | fires less often |
+| rabbit's shotgun | 3 shells at once | short range, fires less often |
+| rubber | shells bounce off walls four times | slower shells |
+| sniper's | very fast shells, long range | fires seldom |
+| golden machine gun | fires like mad | shells scatter, short range |
+| castle howitzer | a shell explodes and hurts all around | very slow |
+| alien seeker | shells turn towards their target | slow shells, fires less often |
+| two-way | fires forward and back at once | fires less often |
+| dragon's | balls of fire go through every target | short range |
 
 ### Traps
 

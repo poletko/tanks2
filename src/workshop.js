@@ -1,6 +1,6 @@
 // One player's menu at the mechanic's (garage.js), at their edge of the screen like the shop (it takes the place of
 // `p.desk`, Game.updateDesks and deskKey). Up / down pick what to change, left / right leaf through its parts, A buys or
-// fits; on a keyboard 1-9 do both (0: the question) and Enter buys. The part looked at is already on the tank in the picture (`Preview`).
+// fits; on a keyboard 1-9 do both (0: the question, again the tenth and eleventh) and Enter buys, Backspace leafs. The part looked at is already on the tank in the picture (`Preview`).
 // The last line asks a question for coins, as the shop does. The colour mixer (`mixing`) has a slider each for red, green and
 // blue: up / down and left / right (held: on and on), or 1-6 on a keyboard.
 import * as THREE from '../vendor/three.module.js';
@@ -15,8 +15,8 @@ import { YES } from './keytext.js';
 const STEP = 15, HOLD = 0.35, REPEAT = 0.07;   // a slider's step; seconds a button is held before it repeats, and how often
 const CHANNELS = [['Rdeča', '#ff6a5a'], ['Zelena', '#6fe06f'], ['Modra', '#6aa8ff']];
 const ROWS = SLOTS.length + 1;   // and the question
-const BARS = [['hitrost', s => (s.speed - 0.7) / 0.45], ['pospešek', s => s.accel / 2.2], ['obračanje', s => s.turn / 1.35],
-              ['streljanje', s => 0.55 / s.cool]];
+const BARS = [['hitrost', s => (s.speed - 0.65) / 0.6], ['pospešek', s => s.accel / 2.6], ['obračanje', s => s.turn / 1.35],
+              ['streljanje', s => 0.55 / s.cool], ['oklep', s => (3 + s.hp) / 5]];
 
 export class Workshop {
   constructor(game, player) {
@@ -60,7 +60,9 @@ export class Workshop {
 
   leaf(d) {
     if (!this.slot) return;
-    const { key, parts } = this.slot, i = parts.findIndex(p => p.id === this.fit[key]);
+    const { key } = this.slot, bank = this.game.bank;
+    const parts = this.slot.parts.filter(p => !p.award || bank.owns(this.name, key, p.id));   // what is only won shows once it is
+    const i = parts.findIndex(p => p.id === this.fit[key]);
     this.fit = { ...this.fit, [key]: parts[(i + d + parts.length) % parts.length].id };
     if (key === 'paint' && !this.fit.mix) this.fit.mix = [...this.player.own];   // where the mixer starts
     this.msg = null;
@@ -148,11 +150,13 @@ export class Workshop {
       else if (k === 'backspace') this.quiz.backspace(padOf);
       else this.quiz.typeDigit(k, padOf);
     } else if (k === 'enter') this.choose();
+    else if (k === 'backspace') this.leaf(1);
     else if (this.mixing) {
       if (k >= 1 && k <= 6) this.slide((k - 1) >> 1, k % 2 ? -1 : 1);
     }
-    else if (k <= SLOTS.length) {
-      const row = k ? k - 1 : SLOTS.length;   // 0: the last line, the question
+    else if (k <= 9) {
+      // 0: the last line, the question, and pressed again the tenth part, the eleventh and back
+      const ask = SLOTS.length, row = k ? k - 1 : this.row < 9 ? ask : this.row === ask ? 9 : this.row + 1;
       if (this.row === row) this.leaf(1);
       else this.move(row - this.row);
     }
@@ -185,14 +189,15 @@ export class Workshop {
     const rows = SLOTS.map((s, i) => {
       const id = i === this.row ? this.fit[s.key] : on[s.key], part = partOf(s.key, id), sel = i === this.row;
       const dot = s.key === 'paint' && id === 'mix' ? `<em style="background:rgb(${i === this.row ? this.fit.mix : on.mix})"></em>` : '';
-      return `<div class="grow${sel ? ' sel' : ''}" data-g="row ${i}"><span>${keyboard ? `${i + 1} ` : ''}${s.name}</span><b>${sel ? '<s data-g="leaf -1">◀</s> ' : ''}${dot}${part.name}${sel ? ' <s data-g="leaf 1">▶</s>' : ''}</b></div>`;
+      return `<div class="grow${sel ? ' sel' : ''}" data-g="row ${i}"><span>${keyboard ? `${i < 9 ? i + 1 : i === 9 ? '0 0' : '0 0 0'} ` : ''}${s.name}</span><b>${sel ? '<s data-g="leaf -1">◀</s> ' : ''}${dot}${part.name}${sel ? ' <s data-g="leaf 1">▶</s>' : ''}</b></div>`;
     }).join('') + `<div class="grow${this.slot ? '' : ' sel'}" data-g="row ${SLOTS.length}"><span>${keyboard ? '0 ' : ''}Vprašanje</span><b>+${COINS_PER_ANSWER} 🪙</b></div>`;
     let about = '<div class="gabout">Reši vprašanje za več cekinov.</div>';
+    const none = this.slot?.key === 'sticker' && !this.slot.parts.some(p => p.award && bank.owns(name, 'sticker', p.id));
     if (this.slot) {
       const id = this.fit[this.slot.key], part = partOf(this.slot.key, id), owned = bank.owns(name, this.slot.key, id);
       const state = id === 'mix' && owned ? (finger ? 'imaš' : `imaš · <b>${YES()}</b> / Enter: premešaj`) : on[this.slot.key] === id ? 'na tanku'
-        : owned ? 'imaš · namesti brezplačno' : `<strong class="${coins < part.price ? 'cant' : ''}">${part.price} 🪙</strong>`;
-      about = `<div class="gabout"><div>${state}</div>` + (part.good ? `<div class="good">+ ${part.good}</div>` : '') +
+        : owned && part.award ? 'dosežek · namesti brezplačno' : owned ? 'imaš · namesti brezplačno' : `<strong class="${coins < part.price ? 'cant' : ''}">${part.price} 🪙</strong>`;
+      about = none ? '<div class="gabout">Nalepke dobiš z dosežki 🏆.</div>' : `<div class="gabout"><div>${state}</div>` + (part.good ? `<div class="good">+ ${part.good}</div>` : '') +
               (part.bad ? `<div class="bad">− ${part.bad}</div>` : '') + '</div>';
     }
     const msg = `<div class="qmsg" style="color:${this.msg ? this.msg[1] : 'inherit'}">${this.msg ? this.msg[0] : '&nbsp;'}</div>`;
@@ -233,7 +238,7 @@ export class Preview {
     if (!windows.length) return;
     r.setScissorTest(true);
     for (const [p, box] of windows) {
-      const { fit } = p.desk, color = mixOf(fit) || p.own, key = [fit.under, fit.engine, fit.gear, fit.gun, fit.extra, fit.repair, fit.aerial].join();
+      const { fit } = p.desk, color = mixOf(fit) || p.own, key = [fit.body, fit.under, fit.engine, fit.gear, fit.gun, fit.extra, fit.repair, fit.aerial, fit.sticker].join();
       if (!this.models.has(key)) {
         if (this.models.size > 12) {
           for (const m of this.models.values()) m.remove();

@@ -95,6 +95,7 @@ export class PowerUps {
       const on = b.wait <= 0;
       b.mesh.visible = on;
       if (!on) continue;
+      b.mesh.position.z = this.z + (this.ground ? this.ground(b.x, b.y) : 0);   // on a heap of rubble
       b.mesh.rotation.z = Math.sin(time * 2 + b.phase) * 0.35;
       b.mesh.scale.setScalar(1 + 0.08 * Math.sin(time * 5 + b.phase));
       for (const t of tanks) {

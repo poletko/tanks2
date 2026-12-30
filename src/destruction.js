@@ -1,8 +1,10 @@
 // Destructible buildings, in every mode: shells wear a building down until the whole of it collapses
-// into rubble tanks can drive and shoot over. Nothing here is saved: a mode switch, the editor and time bring
+// into a heap of rubble (rubble.js) tanks can drive and shoot over. What takes long, the heap and the fields to drive on, is
+// worked out by `jobs`, a few milliseconds a frame, so nothing stops while a building comes down. Nothing here is saved: a mode switch, the editor and time bring
 // every building back.
 import * as THREE from '../vendor/three.module.js';
-import { buildingHeight, setBuildingDamage, setBuildingHeight, Z } from './world.js';
+import { buildingHeight, buildingShape, setBuildingDamage, setBuildingHeight, sinkBuilding, Z } from './world.js';
+import { Debris, Heap, noise } from './rubble.js';
 import { pointInPolygon, GRID_RES } from './map.js';
 import { MAP } from './maps.js';
 import { sound } from './audio.js';
@@ -10,7 +12,7 @@ import { snowy } from './snow.js';
 
 const HP_PER = 600;          // m3 of building per hit point
 const HP_MIN = 2, HP_MAX = 30;
-export const COLLAPSE_TIME = 1.2;   // seconds a building takes to sink to the ground
+export const COLLAPSE_TIME = 1.6;   // seconds a building takes to come down
 export const GROW = 0.35;    // metres a footprint is grown when opened, so no raster sliver of wall remains
 export const REBUILD_TIME = 120;    // seconds after collapse before a ruin rises again
 const HIT_MARGIN = 1.0;      // metres outside a footprint an impact still counts for that building
@@ -19,6 +21,10 @@ const REACH_SLACK = 1.0;     // metres, see offReach
 const TANK_R = 1.05;         // game.js TANK_R: a ruin waits to rise until no tank is this close to it (plus GROW)
 export const SHAKE = 1.5;           // metres of camera shake as a building comes down
 export const SHAKE_TIME = 0.6;      // seconds it takes to fade
+const JOB_TIME = 4;          // milliseconds a frame for what is worked out bit by bit
+const UNEVEN = 0.45;         // the share of the fall by which its last part starts after the first
+const LEAN = 1.6;            // metres its top goes aside
+const DUST = [0.6, 0.54, 0.45];
 const RUBBLE_TILE = 6;       // metres the rubble texture repeats over
 
 // broken grey-brown blocks, tiling
@@ -115,64 +121,216 @@ export class Destruction {
         : Math.max(HP_MIN, Math.min(HP_MAX, Math.ceil(area * h / HP_PER)));
       return { hp: max, max, phase: 'standing', t: 0 };
     });
-    this.rubble = new Map();   // building index -> { mesh, areas }
-    this.texture = null;
+    this.rubble = new Map();   // building index -> { mesh, rings, areas, heap, mound }
+    this.jobs = [];            // { i: building, start(): a generator, done(what it returns) }, one after another
+    this.texture = rubbleTexture();
+    this.flat = snowy(new THREE.MeshBasicMaterial({ map: this.texture, depthWrite: false }));
+    this.rough = snowy(new THREE.MeshBasicMaterial({ map: this.texture, vertexColors: true }));
+    this.heaps = new THREE.Group();
+    game.scene.add(this.heaps);
+    this.debris = new Debris(game.scene, 8.5, {
+      wall: (x, y, i) => game.map.shot.at(x, y) < 0 && this.distance(i, x, y) > 0,
+      wet: (x, y) => game.map.water.at(x, y) < 0,
+    });
+    // ready before the first building falls: the original fields, and the shaders (a triangle of no size draws nothing)
+    for (const f of [game.map.tank, game.map.shot]) if (!f.base) f.base = f.sdf.slice();
+    for (const mat of [this.flat, this.rough]) {
+      const geo = new THREE.BufferGeometry();
+      for (const [name, n] of [['position', 3], ['uv', 2], ['color', 3]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n));
+      const m = new THREE.Mesh(geo, mat);
+      m.frustumCulled = false;
+      game.scene.add(m);
+    }
   }
 
-  // building i comes down
-  collapse(i) {
-    const s = this.state[i], g = this.game;
-    s.phase = 'collapsing';
-    s.t = 0;
-    s.h0 = buildingHeight(g.map.buildings[i], i, g.corrections.heights);
-    this.addRubble(i);
+  // building i comes down; by: the tank that shot it down, if one did
+  collapse(i, by = null) {
+    const s = this.state[i], g = this.game, h = buildingHeight(g.map.buildings[i], i, g.corrections.heights);
+    const a = Math.random() * Math.PI * 2;
+    Object.assign(s, { phase: 'collapsing', t: 0, h0: h, way: [Math.cos(a), Math.sin(a)], shape: buildingShape(g.world.city, i),
+                       thrown: 0, dusted: 0, bared: false, solving: false });
+    this.addRubble(i, h);
+    g.deeds.house(i, by);
     sound.collapse();
     g.cam.shake = SHAKE_TIME;
   }
 
   update(dt) {
-    const g = this.game, B = g.map.buildings;
     this.state.forEach((s, i) => {
       if (s.phase === 'standing') return;
       s.t += dt;
-      if (s.phase === 'ruin') {
-        if (s.t >= REBUILD_TIME && !this.occupied(i)) this.restore(i);
-        return;
-      }
-      const k = Math.min(1, s.t / COLLAPSE_TIME);
-      setBuildingHeight(g.world.city, i, s.h0 * (1 - k) ** 2, false);
-      const ring = B[i].o[0], p = ring[Math.floor(Math.random() * (ring.length - 1))];
-      g.burst(p[0], p[1], 3, [150, 140, 125], 5, 0.9, 4);
-      if (k >= 1) this.ruin(i);
+      if (s.phase === 'collapsing') this.fall(i, s);
+      else if (s.t >= REBUILD_TIME && !s.solving && !this.occupied(i)) this.rise(i);
     });
+    this.work();
+    this.debris.update(dt);
   }
 
-  // rubble over the grown footprint, hiding the roof the orthophoto shows on the ground (open for driving
-  // only once the building is down: ruin)
-  addRubble(i) {
-    const rings = this.game.map.buildings[i].o.map(r => grow(r, GROW));
-    if (!this.texture) this.texture = rubbleTexture();
+  // the jobs, for a few milliseconds
+  work() {
+    const until = performance.now() + JOB_TIME, g = this.game;
+    while (this.jobs.length && performance.now() < until) {
+      const j = this.jobs[0];
+      if (!j.run || j.version !== g.fieldsVersion) {   // new, or what it began with has changed meanwhile
+        j.run = j.start();
+        j.version = g.fieldsVersion;
+      }
+      const step = j.run.next();
+      if (!step.done) continue;
+      this.jobs.shift();
+      j.done(step.value);
+    }
+  }
+
+  // a frame of building i falling: a shudder, then it goes down unevenly, the side it leans to first
+  fall(i, s) {
+    const g = this.game, city = g.world.city, r = this.rubble.get(i), k = Math.min(1, s.t / COLLAPSE_TIME);
+    if (k >= 1) {
+      if (s.solving) return;
+      sinkBuilding(city, i, s.shape);
+      setBuildingHeight(city, i, 0, false);
+      if (r.mound) r.mound.scale.z = 1;
+      s.solving = true;
+      const areas = r.rings.map(pts => ({ kind: 'open', pts }));
+      this.jobs.push({ i, start: () => g.solveFields(this.footprint(i), [...this.areas(), ...areas]), done: p => this.ruin(i, areas, p) });
+      return;
+    }
+    const [x0, y0, x1, y1] = this.bounds[i], [wx, wy] = s.way, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const half = (Math.abs(wx) * (x1 - x0) + Math.abs(wy) * (y1 - y0)) / 2 || 1, deep = s.h0 + 1.5;   // with its parapet
+    const drop = (x, y) => {
+      const late = 0.5 - ((x - cx) * wx + (y - cy) * wy) / half / 2;   // 0 on the side it leans to, 1 across from it
+      const u = Math.max(0, (k - UNEVEN * (0.6 * late + 0.4 * noise(x / 5, y / 5))) / (1 - UNEVEN));
+      return deep * Math.min(1, u) ** 2;
+    };
+    const lean = LEAN * k * k, shake = 0.22 * (1 - k);
+    sinkBuilding(city, i, s.shape, drop, s.h0, [wx * lean, wy * lean], [(Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake]);
+    if (r.mound) {
+      r.mound.scale.z = Math.max(0.01, Math.min(1, (k - 0.2) / 0.6));
+      if (!s.bared) this.bare(r.heap);   // fresh rubble has no snow on it yet
+      s.bared = true;
+    }
+    this.throwOff(i, s, r, k, drop);
+  }
+
+  // lumps from its walls and roof, and dust, as many as are due at k (0-1) of the fall
+  throwOff(i, s, r, k, drop) {
+    const B = this.game.map.buildings[i], [x0, y0, x1, y1] = this.bounds[i], d = this.debris;
+    const due = Math.min(1, k / 0.85), ground = (x, y) => r.heap.at(x, y);
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    for (; s.thrown < r.lumps * due; s.thrown++) {
+      const kind = Math.random(), shade = rnd(0.65, 1.1);
+      let x, y, v, size, color;
+      if (kind < 0.5) {   // off a wall, outwards
+        const [px, py, nx, ny] = this.onWall(B);
+        const out = rnd(0.5, 4.5);
+        x = px;
+        y = py;
+        v = [nx * out + rnd(-1, 1), ny * out + rnd(-1, 1), rnd(-2, 4)];
+        const l = rnd(0.35, 1.15);
+        size = [l, l * rnd(0.5, 0.9), l * rnd(0.3, 0.6)];
+        color = Math.random() < 0.6 ? r.paint : [0.24, 0.2, 0.17];
+      } else {   // out of the roof and the floors
+        for (let n = 0; n < 12; n++) {
+          x = rnd(x0, x1);
+          y = rnd(y0, y1);
+          if (pointInPolygon(x, y, B.o[0])) break;
+        }
+        v = [rnd(-2, 2), rnd(-2, 2), rnd(0, 6)];
+        if (kind < 0.8) {   // tiles, or slabs of a flat roof
+          size = [rnd(0.4, 0.9), rnd(0.3, 0.6), 0.12];
+          color = (B.rt ?? 1) >= 0.3 ? [0.4, 0.13, 0.06] : [0.26, 0.26, 0.27];
+        } else {   // beams
+          size = [rnd(1.6, 3.4), 0.2, 0.2];
+          color = [0.13, 0.075, 0.04];
+        }
+      }
+      const top = Math.max(0.5, s.h0 - drop(x, y));
+      d.chunk(i, x, y, kind < 0.5 ? rnd(0.4, 1) * top : top, v, size, color.map(c => c * shade), ground);
+    }
+    for (; s.dusted < r.puffs * Math.min(1, k * 1.1); s.dusted++) {
+      // some rolls out along the ground, most wells up through the roof, where the houses next door don't hide it
+      const [px, py, nx, ny] = this.onWall(B), g = rnd(0.85, 1.15), low = Math.random() < 0.35, out = low ? rnd(2, 8) : rnd(-1, 3);
+      const inwards = low ? 0 : rnd(0, 0.9), x = px + ((x0 + x1) / 2 - px) * inwards, y = py + ((y0 + y1) / 2 - py) * inwards;
+      d.puff(x, y, low ? rnd(1, 4) : Math.max(1, s.h0 - drop(x, y)) + rnd(1, 3), nx * out + rnd(-1.5, 1.5), ny * out + rnd(-1.5, 1.5),
+             low ? rnd(0.5, 3) : rnd(2, 6), rnd(3, 5), rnd(5, 9), rnd(1.8, 3.4), DUST.map(c => c * g), rnd(0.65, 0.95));
+    }
+  }
+
+  // a random spot on building b's walls and the way out from there: [x, y, nx, ny]
+  onWall(b) {
+    const ring = b.o[Math.floor(Math.random() * b.o.length)], sign = ringArea(ring) > 0 ? 1 : -1;
+    let at = Math.random() * ring.reduce((l, p, k) => (k ? l + Math.hypot(p[0] - ring[k - 1][0], p[1] - ring[k - 1][1]) : 0), 0);
+    for (let k = 1; k < ring.length; k++) {
+      const [ax, ay] = ring[k - 1], dx = ring[k][0] - ax, dy = ring[k][1] - ay, l = Math.hypot(dx, dy);
+      if (at <= l && l > 0) return [ax + dx * at / l, ay + dy * at / l, dy / l * sign, -dx / l * sign];
+      at -= l;
+    }
+    return [...ring[0], 0, 0];
+  }
+
+  bare(heap) {
+    const { x0, y0, x1, y1 } = heap, gap = Math.max(4, Math.sqrt((x1 - x0) * (y1 - y0) / 50));
+    for (let y = y0; y <= y1; y += gap) {
+      for (let x = x0; x <= x1; x += gap) if (heap.at(x, y) > 0) this.game.snow.clear(x, y, gap * 0.75);
+    }
+  }
+
+  // how high the rubble lies at (x, y); 0 where there is none
+  heightAt(x, y) {
+    let h = 0;
+    for (const r of this.rubble.values()) h = Math.max(h, r.heap.at(x, y));
+    return h;
+  }
+
+  // rubble over the grown footprint: flat, hiding the roof the orthophoto shows on the ground, and the heap on it (open for
+  // driving only once the building is down: ruin)
+  addRubble(i, height) {
+    const b = this.game.map.buildings[i], rings = b.o.map(r => grow(r, GROW)), city = this.game.world.city;
     const geo = new THREE.ShapeGeometry(rings.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y)))));
     const uv = geo.attributes.uv;
     for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) / RUBBLE_TILE, uv.getY(v) / RUBBLE_TILE);
-    const mesh = new THREE.Mesh(geo, snowy(new THREE.MeshBasicMaterial({ map: this.texture, depthWrite: false })));
+    const mesh = new THREE.Mesh(geo, this.flat);
     mesh.position.z = Z.overlay - 0.01;
     mesh.renderOrder = 0.5;
-    this.game.scene.add(mesh);
-    this.rubble.set(i, { mesh, rings, areas: [] });
+    this.heaps.add(mesh);
+    // in the colour of its walls
+    const at = city.ranges[i].wallStart, wall = city.walls.geometry.attributes.paint;
+    const paint = new THREE.Color().setRGB(wall.getX(at), wall.getY(at), wall.getZ(at), THREE.SRGBColorSpace).toArray();
+    const grey = Math.max(0.05, (paint[0] + paint[1] + paint[2]) / 3), area = b.o.reduce((s, r) => s + Math.abs(ringArea(r)), 0);
+    const heap = new Heap(rings, height, paint.map(c => 1.25 * (0.6 + 0.4 * c / grey)));
+    const r = { mesh, rings, heap, mound: null, areas: [], paint, lumps: Math.round(Math.max(45, Math.min(260, area * 0.45))),
+                puffs: Math.round(Math.max(20, Math.min(70, Math.sqrt(area) * 2.4))) };
+    this.rubble.set(i, r);
+    this.jobs.unshift({ i, start: () => heap.build(), done: () => {   // before any fields: it is wanted at once
+      r.mound = new THREE.Mesh(heap.geometry, this.rough);
+      r.mound.position.z = Z.overlay;
+      r.mound.scale.z = 0.01;
+      this.heaps.add(r.mound);
+    } });
   }
 
   // fallen: the rubble opens for tanks and shells
-  ruin(i) {
+  ruin(i, areas, patches) {
     const g = this.game, s = this.state[i], r = this.rubble.get(i);
-    s.phase = 'ruin';
-    s.t = 0;
-    r.areas = r.rings.map(pts => ({ kind: 'open', pts }));
+    Object.assign(s, { phase: 'ruin', t: 0, solving: false, shape: null });
+    r.areas = areas;
+    g.commitFields(patches);
     for (let k = 0; k < 8; k++) {
       const p = r.rings[0][Math.floor(Math.random() * r.rings[0].length)];
       g.burst(p[0], p[1], 4, [150, 140, 125], 7, 1.2, 5);
     }
-    g.refreshArea(this.footprint(i), { reach: false });
+  }
+
+  // time for a ruin to be a building again: once the fields without it are ready, if still nobody is in the way
+  rise(i) {
+    const s = this.state[i], own = this.rubble.get(i).areas;
+    s.solving = true;
+    this.jobs.push({ i, start: () => this.game.solveFields(this.footprint(i), this.areas().filter(a => !own.includes(a))), done: patches => {
+      s.solving = false;
+      if (this.occupied(i)) return;
+      this.restore(i, false);
+      this.game.commitFields(patches);
+    } });
   }
 
   // a live tank on or next to building i's rubble, or anywhere the intact city doesn't reach (a yard it got
@@ -198,13 +356,20 @@ export class Destruction {
   restore(i, refresh = true) {
     const g = this.game, s = this.state[i], city = g.world.city;
     if (s.phase === 'standing' && s.hp === s.max) return false;
+    this.jobs = this.jobs.filter(j => j.i !== i);
+    if (s.phase === 'collapsing') sinkBuilding(city, i, s.shape);
+    s.shape = null;
+    s.solving = false;
     if (s.phase !== 'standing') setBuildingHeight(city, i, buildingHeight(g.map.buildings[i], i, g.corrections.heights));
     setBuildingDamage(city, i, 0);
     const r = this.rubble.get(i);
     if (r) {
-      g.scene.remove(r.mesh);
-      r.mesh.geometry.dispose();
-      r.mesh.material.dispose();
+      for (const m of [r.mesh, r.mound]) {
+        if (!m) continue;
+        this.heaps.remove(m);
+        m.geometry.dispose();
+      }
+      this.debris.clear(i);
       this.rubble.delete(i);
     }
     s.hp = s.max;
@@ -264,8 +429,11 @@ export class Destruction {
     return best;
   }
 
-  // a shell met a wall at (x, y)
-  hit(x, y) {
+  // one of the biggest
+  giant(i) { return this.state[i].max === HP_MAX; }
+
+  // a shell, or something as heavy, met a wall at (x, y); by: the tank whose it is
+  hit(x, y, by = null) {
     const g = this.game;
     const i = this.buildingAt(x, y, HIT_MARGIN, true);
     if (i < 0) return;
@@ -274,6 +442,6 @@ export class Destruction {
     s.hp -= 1;
     setBuildingDamage(g.world.city, i, 1 - Math.max(0, s.hp) / s.max);
     g.burst(x, y, 10, [170, 160, 145], 8, 0.5, 1.4);
-    if (s.hp <= 0 && this.collapse) this.collapse(i);
+    if (s.hp <= 0 && this.collapse) this.collapse(i, by);
   }
 }

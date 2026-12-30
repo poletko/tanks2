@@ -10,6 +10,7 @@ import { Z, buildingHeight } from './world.js';
 import { BunnyRig, SheepRig, DinoRig, WormRig, AlienRig, HermitRig, SantaRig, moundTexture, Trail, TRAIL_STEP, spiderTexture, SPIDER_SIZE, SpiderRig, BODY_UP,
          Gore } from './monsters.js';
 import { Remains } from './remains.js';
+import { BEASTS, aloft, busy, crew, updateBalls } from './beasts.js';
 import { startTaunt, updateTaunt, poseTaunt, endTaunt } from './taunts.js';
 
 export const COOP_VIEW = 105;     // shorter screen side in metres: close enough to see tanks, far enough for side streets
@@ -32,7 +33,7 @@ const SLOW_TIME = 1.2;            // a hit slows a zombie to half speed
 const CRUSH = 1.0;                // metres a tank may be pushed past the screen edge before it counts as crushed
 const LAYER = 6;
 // the other monsters (monsters.js), mixed in as the game goes on (pickKind)
-export const POINTS = { zombie: 1, bunny: 1, sheep: 2, worm: 3, hermit: 3, spider: 4, alien: 5, santa: 5, dino: 6 };
+export const POINTS = { zombie: 1, bunny: 1, sheep: 2, worm: 3, hermit: 3, spider: 4, alien: 5, santa: 5, dino: 6, mosquito: 2, beetle: 3, snake: 4, yeti: 5 };
 const BUNNY_R = 0.85, BUNNY_SPEED = 12, BUNNY_HOP = 1.3;   // hop: metres up
 const BUNNY_BLAST = 4.5, BUNNY_DAMAGE = 2;
 const SHEEP_R = 1.9, SHEEP_HP = 3, SHEEP_FEAR = 6.5, SHEEP_FUSE = 0.5;   // a tank within FEAR sets it off
@@ -241,6 +242,8 @@ export class Coop {
     for (const b of this.beams || []) this.game.scene.remove(b.mesh);
     this.beams = [];          // hermits' laser beams fading out
     for (const f of this.flights || []) Object.assign(f.t, { carried: null, lift: 0, tumble: 0 });
+    for (const b of this.balls || []) b.rig.remove();
+    this.balls = [];          // dung beetles' balls rolling (beasts.js)
     this.flights = [];        // tanks a bad Santa threw (or dropped), in the air
   }
 
@@ -315,6 +318,7 @@ export class Coop {
     this.clock += dt;
     this.speed = Math.min(SPEED_MAX, this.speed + SPEED_GROW * dt);
     this.d += this.speed * dt;
+    g.deeds.along(this.d);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       const { every, crowd } = this.pace();
@@ -336,6 +340,7 @@ export class Coop {
       const cx = Math.min(Math.max(t.x, x0 + m), x1 - m), cy = Math.min(Math.max(t.y, y0 + m), y1 - m);
       if (cx === t.x && cy === t.y) continue;
       const [nx, ny] = g.map.tank.collideCircle(cx, cy, g.tankR);
+      if (t.bound) this.release(t.bound);   // the snake round it lets go, so it can get away from the edge
       // the wall pushed it back out past the edge: left behind in a dead end
       const out = Math.max(x0 + m - nx, nx - (x1 - m), y0 + m - ny, ny - (y1 - m));
       if (this.state === 'play' && (out > CRUSH || g.map.tank.at(nx, ny) < g.tankR - 0.3)) {
@@ -358,13 +363,16 @@ export class Coop {
   }
 
   // what comes next: zombies, then kamikaze bunnies from 15 s, a sheep from 25 s, a worm from 40 s,
-  // a hermit from 60 s, a spider from 80 s, a bad Santa from 95 s, a dinosaur from 110 s and an alien from 140 s
+  // a dung beetle from 50 s, a hermit from 60 s, a mosquito from 70 s (only while there are two tanks), a spider from 80 s, a bad Santa from
+  // 95 s, a snake from 100 s, a dinosaur from 110 s, a yeti from 125 s and an alien from 140 s
   // skip: a kind there is no place for just now
   pickKind(skip = null) {
     const t = this.clock, count = k => this.zombies.filter(z => z.kind === k && !z.dead).length;
+    const company = crew(this.game) > 1;
     // the first of each kind comes on time, so everyone gets to meet it
-    for (const [k, from] of [['bunny', 15], ['sheep', 25], ['worm', 40], ['hermit', 60], ['spider', 80], ['santa', 95], ['dino', 110], ['alien', 140]]) {
-      if (k !== skip && t > from && !this.met.has(k)) {
+    for (const [k, from] of [['bunny', 15], ['sheep', 25], ['worm', 40], ['beetle', 50], ['hermit', 60], ['mosquito', 70], ['spider', 80], ['santa', 95],
+                             ['snake', 100], ['dino', 110], ['yeti', 125], ['alien', 140]]) {
+      if (k !== skip && (k !== 'mosquito' || company) && t > from && !this.met.has(k)) {
         this.met.add(k);
         return k;
       }
@@ -378,6 +386,10 @@ export class Coop {
     if (t > 95 && count('santa') < (t > 330 ? 2 : 1)) w.push(['santa', 0.07]);
     if (t > 110 && count('dino') < (t > 300 ? 2 : 1)) w.push(['dino', 0.08]);
     if (t > 140 && count('alien') < (t > 360 ? 2 : 1)) w.push(['alien', 0.07]);
+    if (t > 50 && count('beetle') < (t > 300 ? 2 : 1)) w.push(['beetle', 0.08]);
+    if (company && t > 70 && count('mosquito') < (t > 240 ? 2 : 1)) w.push(['mosquito', 0.08]);
+    if (t > 100 && count('snake') < (t > 330 ? 2 : 1)) w.push(['snake', 0.07]);
+    if (t > 125 && count('yeti') < (t > 360 ? 2 : 1)) w.push(['yeti', 0.07]);
     let r = Math.random() * w.reduce((a, [, v]) => a + v, 0);
     for (const [k, v] of w) if ((r -= v) < 0) return k;
     return 'zombie';
@@ -393,8 +405,9 @@ export class Coop {
       if (this.spawnSheep(reach)) return true;
       kind = this.pickKind('sheep');   // only wide streets or fields ahead: another monster in its place, not none
     }
-    const walks = kind === 'zombie' || kind === 'bunny' || kind === 'dino' || kind === 'hermit' || kind === 'santa';
-    const room = kind === 'dino' || kind === 'santa' ? DINO_R + 0.5 : 1.5;
+    const walks = kind === 'zombie' || kind === 'bunny' || kind === 'dino' || kind === 'hermit' || kind === 'santa'
+      || kind === 'beetle' || kind === 'snake' || kind === 'yeti';
+    const room = kind === 'dino' || kind === 'santa' || kind === 'yeti' ? DINO_R + 0.5 : 1.5;
     for (const side of ahead ? [1, -1] : [-1, 1]) {
       for (let tries = 0; tries < 30; tries++) {
         const [rx, ry] = this.at(this.d + side * (reach + rand(0, 25)));
@@ -455,7 +468,9 @@ export class Coop {
     if (kind === 'zombie') return this.addWalker(x, y);
     const g = this.game;
     let z;
-    if (kind === 'bunny') {
+    if (BEASTS[kind]) {
+      z = BEASTS[kind].make(this, x, y);
+    } else if (kind === 'bunny') {
       z = { kind, x, y, r: BUNNY_R, angle: 0, hp: 1, speed: BUNNY_SPEED * rand(0.9, 1.1), bite: 0, slow: 0, flash: 0,
             walk: Math.random(), rig: new BunnyRig(g.scene), shadow: this.shadow(3.2) };
     } else if (kind === 'sheep') {
@@ -510,13 +525,15 @@ export class Coop {
     endTaunt(this.game, z);
     for (const k of ['mesh', 'shadow', 'glow', 'mark', 'crown', 'ghost']) if (z[k]) scene.remove(z[k]);
     if (z.kind === 'santa') this.dropTank(z);   // gone (shot, left behind): what he held falls
+    BEASTS[z.kind]?.release(this, z);
+    z.dung?.remove();
     if (z.rig) z.rig.remove();
   }
 
-  // height of the ground at (x, y): a standing building's roof, else 0
+  // height of the ground at (x, y): a standing building's roof, a fallen one's rubble, else 0
   groundAt(x, y) {
     const g = this.game, i = g.destruction.buildingAt(x, y, 0, true);
-    return i < 0 ? 0 : buildingHeight(g.map.buildings[i], i, g.corrections.heights);
+    return i < 0 ? g.destruction.heightAt(x, y) : buildingHeight(g.map.buildings[i], i, g.corrections.heights);
   }
 
   addWalker(x, y) {
@@ -553,6 +570,7 @@ export class Coop {
         z.dead = true;
         continue;
       }
+      if ((z.held || z.air) && aloft(this, z, dt)) continue;   // in a yeti's hands, or thrown
       if (z.stop > 0) {   // held by a trap or frozen (traps.js, castle defence)
         z.stop -= dt;
         continue;
@@ -560,8 +578,10 @@ export class Coop {
       if (this.celebrate(z, dt)) continue;
       if (z.kind === 'worm') { this.updateWorm(z, dt, tanks); continue; }
       if (z.kind === 'sheep') { this.updateSheep(z, dt, tanks); continue; }
+      if (z.kind === 'mosquito') { BEASTS.mosquito.update(this, z, dt, null, 0, tanks); continue; }
       const [target, best] = this.quarry(z, tanks);
       if (!target || z.dead) continue;
+      if (BEASTS[z.kind]) { BEASTS[z.kind].update(this, z, dt, target, best, tanks); continue; }
       if (z.kind === 'spider') { this.updateSpider(z, dt, target, best); continue; }
       if (z.kind === 'alien') { this.updateAlien(z, dt, target, best); continue; }
       if (z.kind === 'dino') { this.updateDino(z, dt, target, best); continue; }
@@ -581,8 +601,9 @@ export class Coop {
       }
       this.walk(z, dt, target);
     }
+    updateBalls(this, dt);
     // keep walkers from piling into one spot
-    const zs = this.zombies.filter(z => !z.dead && (z.kind === 'zombie' || z.kind === 'bunny' || z.kind === 'hermit'));
+    const zs = this.zombies.filter(z => !z.dead && !z.held && !z.air && (z.kind === 'zombie' || z.kind === 'bunny' || z.kind === 'hermit'));
     for (let i = 0; i < zs.length; i++) {
       for (let j = i + 1; j < zs.length; j++) {
         const a = zs[i], b = zs[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
@@ -594,7 +615,7 @@ export class Coop {
       }
     }
     for (const s of this.zombies) {   // and out of the sheep's and the dinosaur's way
-      if ((s.kind !== 'sheep' && s.kind !== 'dino' && s.kind !== 'santa') || s.dead) continue;
+      if (!['sheep', 'dino', 'santa', 'beetle', 'yeti'].includes(s.kind) || s.dead) continue;
       for (const z of zs) {
         const d = Math.hypot(z.x - s.x, z.y - s.y), min = s.r + z.r;
         if (d > 0 && d < min) this.nudge(z, s.x + (z.x - s.x) / d * min, s.y + (z.y - s.y) / d * min);
@@ -618,7 +639,7 @@ export class Coop {
       return true;
     }
     if (this.state !== 'over' || z.under) return false;
-    if (z.prey || z.fuse) this.release(z);
+    if (z.prey || z.fuse || z.host) this.release(z);
     z.pause = (z.pause ?? rand(0, 1.5)) - dt;
     if (z.pause <= 0) {
       z.pause = rand(0.2, 1.2);
@@ -637,6 +658,7 @@ export class Coop {
   release(z) {
     if (z.kind === 'santa') this.dropTank(z);
     if (z.kind === 'alien') this.letGo(z);
+    BEASTS[z.kind]?.release(this, z);
     z.fuse = 0;
   }
 
@@ -658,6 +680,9 @@ export class Coop {
   biteTarget(z, target, n = 1) {
     this.game.hitTank(target, z, n);
   }
+
+  // a dung beetle's ball at a castle's wall or tower (castle.js): true when it ends there
+  ballHits() { return false; }
 
   // a dinosaur ran into a wall at (x, y)
   ram(x, y, n) {
@@ -936,7 +961,7 @@ export class Coop {
       z.y += Math.sin(z.angle) * v;
       moving = true;
     }
-    if (!z.prey && z.cool <= 0 && dist < ALIEN_REACH && target.alive && !target.sinking && !target.carried) {
+    if (!z.prey && z.cool <= 0 && dist < ALIEN_REACH && target.alive && !target.sinking && !busy(this, target)) {
       z.prey = target;
       z.hold = [target.x, target.y];
       z.timer = ALIEN_GRAB;
@@ -1071,8 +1096,7 @@ export class Coop {
     z.timer -= dt;
     if (z.state === 'chase') {
       ease(0, 6);
-      if (dist < z.r + target.r + 0.5 && z.cool <= 0 && target.alive && !target.sinking && !target.carried
-          && !this.zombies.some(o => o.kind === 'alien' && o.prey === target)) {
+      if (dist < z.r + target.r + 0.5 && z.cool <= 0 && target.alive && !target.sinking && !busy(this, target)) {
         z.prey = target;
         z.state = 'lift';
         z.timer = SANTA_LIFT;
@@ -1195,14 +1219,21 @@ export class Coop {
 
   draw(z) {
     this.drawPlain(z);
+    // up on a heap of rubble; the others see to it themselves (groundAt)
+    const heap = ['spider', 'alien', 'worm', 'mosquito', 'snake'].includes(z.kind) ? 0 : this.game.destruction.heightAt(z.x, z.y);
+    if (heap) {
+      for (const o of [z.rig?.root, z.mesh, z.shadow, z.glow]) if (o) o.position.z += heap;
+      for (const p of [z.eye, z.hands, z.head]) if (p) p[2] += heap;
+    }
     if (z.taunt > 0) poseTaunt(this.game, z);
   }
 
   drawPlain(z) {
     const white = z.flash > 0 ? 3 : 1;
     if (z.mesh) z.mesh.material.color.setRGB(white, white, white);
-    if (z.kind === 'zombie') {
-      z.mesh.position.set(z.x, z.y, Z.body);
+    if (BEASTS[z.kind]) BEASTS[z.kind].draw(this, z);
+    else if (z.kind === 'zombie') {
+      z.mesh.position.set(z.x, z.y, Z.body + (z.lift || 0));
       z.mesh.rotation.z = z.angle;
       z.mesh.material.map = z.look[Math.floor(z.walk) % WALK_FRAMES];
     } else if (z.kind === 'bunny') {
@@ -1275,6 +1306,7 @@ export class Coop {
     z.dead = true;
     this.kills++;
     if (by && by.player) by.player.score += POINTS.bunny;
+    this.game.deeds.monster(z, by);
     this.blast(z, BUNNY_BLAST, BUNNY_DAMAGE, by);
     this.gore.fountain(z.x, z.y);
     g.burst(z.x, z.y, 20, [255, 170, 70], 14, 0.4, 2.6);
@@ -1288,12 +1320,14 @@ export class Coop {
 
   // everything within reach of a monster going off is hurt: tanks and monsters
   blast(z, reach, damage, by) {
-    const g = this.game;
+    const g = this.game, was = g.how;
+    g.how = 'chain';
     for (const t of g.targets()) {
       if (t === z || Math.hypot(t.x - z.x, t.y - z.y) >= reach + t.r) continue;
       if (t.player) g.hitTank(t, null, damage);
       else this.hurt(t, damage, by);
     }
+    g.how = was;
   }
 
   // blood and wool everywhere
@@ -1302,6 +1336,7 @@ export class Coop {
     z.dead = true;
     this.kills++;
     if (by && by.player) by.player.score += POINTS.sheep;
+    this.game.deeds.monster(z, by);
     this.blast(z, SHEEP_BLAST, SHEEP_DAMAGE, by);
     this.gore.wool(z.x, z.y);
     this.gore.fountain(z.x, z.y, 320, 1.15);
@@ -1315,14 +1350,20 @@ export class Coop {
 
   // a shell or weapon hit; by: the tank that fired (gets the kill)
   hurt(z, dmg, by) {
-    if (z.dead) return;
+    if (z.dead || (z.host && by?.player === z.host.player)) return;   // a mosquito: only a teammate can get it off
     const g = this.game;
     z.hp -= z.kind === 'worm' && !z.under ? dmg * WORM_SOFT : dmg;
     z.flash = 0.08;
     z.slow = SLOW_TIME;
-    if (z.kind === 'alien' && z.prey) z.taken += dmg;
-    if (z.kind === 'santa' && z.prey && (z.taken += dmg) >= SANTA_LET) this.dropTank(z);   // shot enough: lets go
-    const goo = z.kind === 'spider' ? [70, 110, 40] : z.kind === 'alien' ? [110, 250, 220] : [150, 30, 30];
+    if (z.kind === 'alien' && z.prey) {
+      if (by?.player && z.taken < ALIEN_LET && z.taken + dmg >= ALIEN_LET) g.deeds.did(by.player, 'rescue');
+      z.taken += dmg;
+    }
+    if (z.kind === 'santa' && z.prey && (z.taken += dmg) >= SANTA_LET) {
+      if (by?.player) g.deeds.did(by.player, 'rescue');
+      this.dropTank(z);
+    }   // shot enough: lets go
+    const goo = z.kind === 'spider' ? [70, 110, 40] : z.kind === 'alien' ? [110, 250, 220] : z.kind === 'yeti' ? [220, 235, 250] : z.kind === 'snake' ? [120, 170, 50] : [150, 30, 30];
     g.burst(z.x, z.y, 6, goo, 8, 0.3, 1);
     if (z.hp > 0) return;
     if (z.kind === 'bunny') return this.explodeBunny(z, by);
@@ -1330,6 +1371,8 @@ export class Coop {
     z.dead = true;
     this.kills++;
     if (by && by.player) by.player.score += POINTS[z.kind];
+    g.deeds.monster(z, by);
+    if (BEASTS[z.kind]) return BEASTS[z.kind].die(this, z);
     if (z.kind === 'spider') {   // falls apart: its body and every leg bone lie about
       g.burst(z.x, z.y, 40, [90, 140, 50], 14, 0.7, 2.4);
       g.splats.add(z.x, z.y, rand(0, 6.3), 7, 7);
@@ -1387,9 +1430,11 @@ export class Coop {
   }
 
   // a shell at (x, y): the monster it hits, if any (a worm that is up and a dinosaur also by the head)
-  zombieAt(x, y, r) {
-    return this.zombies.find(z => !z.dead && (Math.hypot(z.x - x, z.y - y) < z.r + r
-      || (z.head && Math.hypot(z.head[0] - x, z.head[1] - y) < z.r + r)));
+  // not: those it has been through already; by: the tank that fired it
+  zombieAt(x, y, r, not = null, by = null) {
+    return this.zombies.find(z => !z.dead && !not?.has(z) && !(by && z.host === by) && (Math.hypot(z.x - x, z.y - y) < z.r + r
+      || (z.head && Math.hypot(z.head[0] - x, z.head[1] - y) < z.r + r)
+      || (z.line && !z.prey && z.line.some(p => Math.hypot(p[0] - x, p[1] - y) < 0.5 + r))));   // a snake all along
   }
 
   leave() {

@@ -184,6 +184,10 @@ export const sound = {
   bad() { tone(0.3, 220, 140, 0.15, 'square'); },
   buy() { tone(0.12, 988, 988, 0.12, 'triangle'); tone(0.3, 1319, 1319, 0.12, 'triangle', 0.08); },
   rocket() { burst(0.6, 3200, 0.3, 2); tone(0.5, 300, 900, 0.08, 'sawtooth'); },
+  propeller() { tone(0.26, 92, 88, 0.06, 'sawtooth'); tone(0.26, 138, 131, 0.03, 'square'); },   // repeated while a plane flies
+  gun() { burst(0.05, 2600, 0.14); },
+  whistle() { tone(0.7, 1500, 420, 0.08, 'sine'); },
+  teleport() { tone(0.35, 300, 1800, 0.12, 'sine'); tone(0.35, 1500, 260, 0.08, 'triangle', 0.12); },
   mortar() { thump(0.35, 140, 0.55); burst(0.3, 1500, 0.25); },
   zap() { tone(0.35, 120, 90, 0.18, 'sawtooth'); burst(0.3, 5000, 0.25, 3); },
   flame() { burst(0.45, 1100, 0.22, 0.7); burst(0.3, 260, 0.25, 0.6); },   // repeated while it burns
@@ -203,6 +207,11 @@ export const sound = {
   rumble() { thump(1.1, 45, 0.5); burst(1.0, 180, 0.25, 0.5); },             // a worm closing in under the ground
   erupt() { burst(0.9, 600, 0.6, 0.6); thump(0.7, 60, 0.7); tone(0.6, 220, 90, 0.15, 'sawtooth', 0.05); },
   warble() { for (let k = 0; k < 5; k++) tone(0.16, 520 + 260 * (k % 2), 760 - 200 * (k % 2), 0.08, 'sine', k * 0.13); },   // an alien
+  buzz() { for (let k = 0; k < 3; k++) tone(0.3, 620 + 60 * (k % 2), 560 + 110 * (k % 2), 0.05, 'sawtooth', k * 0.22); },   // a mosquito
+  sip() { tone(0.28, 380, 900, 0.09, 'triangle'); burst(0.15, 2200, 0.08, 2); },
+  hiss() { burst(0.8, 5200, 0.22, 1.5); burst(0.5, 7000, 0.1, 2, 0.15); },   // a snake
+  yeti() { tone(0.9, 95, 210, 0.2, 'sawtooth'); tone(0.8, 140, 95, 0.14, 'sawtooth', 0.35); burst(0.9, 500, 0.2, 1); },
+  roll() { thump(0.7, 70, 0.4); burst(0.6, 320, 0.3, 0.8); },   // a dung beetle's ball
   slurp() { tone(0.35, 140, 420, 0.14, 'sawtooth'); burst(0.25, 600, 0.2, 0.7); },   // a tentacle grabbing
   // deaths (remains.js): a dinosaur's last roar and its pieces thudding down, a spider's crunching shell and legs
   // clattering, a bad Santa's puff of smoke with a fading laugh, a hermit's rising choir of light

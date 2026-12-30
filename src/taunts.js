@@ -18,6 +18,10 @@ const TAUNTS = {   // seconds, shouts, sound
   hermit: [2.6, ['HA HA HA!', 'MOJE!'], 'laugh'],
   santa: [2.4, ['HO HO HO!'], 'hoho'],
   alien: [2.4, ['BLUB BLUB!', 'ZMAGA!'], 'warble'],
+  mosquito: [2.0, ['BZZZZ!', 'NJAM!'], 'buzz'],
+  yeti: [2.4, ['UAAARGH!', 'HU HU HU!'], 'yeti'],
+  snake: [2.2, ['SSSSS!'], 'hiss'],
+  beetle: [2.2, ['HI HI HI!', 'FUJ!'], 'laugh'],
   spider: [2.2, ['MLASK!', 'HI HI HI!'], 'laugh'],
 };
 const CHEERS = ['BUM!', 'HA!', 'ADIJO!', 'JUHU!', 'ZADETEK!'];
@@ -110,6 +114,17 @@ export function updateTaunt(game, z, dt, groundAt) {
   } else if (z.kind === 'alien') {
     z.angle += 6 * dt;
     z.pulse += 12 * dt;
+  } else if (z.kind === 'mosquito') {   // looping round
+    z.angle += 7 * dt;
+    z.z += (5.5 + 1.2 * Math.sin(T * 8) - z.z) * Math.min(1, dt * 6);
+    z.sits = Math.max(0, z.sits - dt * 4);
+  } else if (z.kind === 'yeti') {   // drumming on its chest
+    z.arms = 0.35 + 0.35 * Math.sin(T * 22);
+    z.walk += dt * 7;
+  } else if (z.kind === 'snake') z.walk += dt * 14;   // writhing
+  else if (z.kind === 'beetle') {   // round and round with its ball
+    z.angle += 5 * dt;
+    z.walk += dt * 9;
   } else if (z.kind === 'spider') {   // whirling round on drumming legs
     z.angle += 4.5 * dt;
     z.vx = z.vy = 0;
@@ -141,6 +156,7 @@ export function poseTaunt(game, z) {
     z.glow.scale.multiplyScalar(1 + 3 * k);
   } else if (z.kind === 'santa') root.position.z += 0.8 * hop;   // shaking with laughter
   else if (z.kind === 'alien') root.position.z += 1.2 * hop;
+  else if (['yeti', 'beetle', 'snake'].includes(z.kind)) root.position.z += 0.8 * hop;
   if (z.bubble) {
     const w = Math.max(BUBBLE, game.cam.view * BUBBLE_VIEW) * (0.6 + 0.4 * k) * (1 + 0.05 * Math.sin(T * 12));
     z.bubble.scale.set(w, w, 1);

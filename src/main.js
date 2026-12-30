@@ -15,6 +15,7 @@ import { MapMenu } from './mapmenu.js';
 import { btn, keyOf, or, YES, START, MODE, MAPKEY, SHOP, LBRB, SHUT } from './keytext.js';
 import { SettingsPanel, applySound } from './settings.js';
 import { touch } from './touch.js';
+import { Trophies } from './trophies.js';
 import './music.js';
 
 const $ = sel => document.querySelector(sel);
@@ -28,8 +29,9 @@ const JOIN_SMALL = () => `Pridruži se: ${YES()} na kontrolerju · ${keyOf('kb1'
 const SPECIAL = () => or(btn('special'), keyOf('kb1', 'special'), keyOf('kb2', 'special'));
 const CYCLE = () => or(btn('cycle'), keyOf('kb1', 'cycle'), keyOf('kb2', 'cycle'));
 const change = keys => `${keys}: zamenjaj igralca · ${or(btn('b'), keyOf('kb1', 'leave'), keyOf('kb2', 'leave'))}: izstopi`;
-const CHANGE = () => change(SPECIAL());
-const CHANGE_CASTLE = () => change(or(btn('rename'), keyOf('kb1', 'rename'), keyOf('kb2', 'rename')));   // X lays mines there
+const TROPHIES = () => ` · ${or(btn('back'), 'T')}: dosežki 🏆`;
+const CHANGE = () => change(SPECIAL()) + TROPHIES();
+const CHANGE_CASTLE = () => change(or(btn('rename'), keyOf('kb1', 'rename'), keyOf('kb2', 'rename'))) + TROPHIES();   // X lays mines there
 
 class Hud {
   constructor() {
@@ -106,6 +108,7 @@ class Hud {
 
   update(game) {
     this.showBoss(game);
+    this.trophies.update();
     const race = game.mode === 'race' ? game.race : null;
     const players = race ? [...game.players].sort((a, b) => a.race.position - b.race.position) : game.players;
     const bar = players.map(p => {
@@ -118,7 +121,7 @@ class Hud {
       // coins, and the selected special item with how many are left
       const key = game.weapons.selected(p), n = key ? game.weapons.count(p, key) : 0;
       const extra = `<span class="coins">🪙${game.bank.coins(p.name)}</span>` +
-                    (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${itemFor(p.name, key, ITEMS[key]).label}${n > 1 ? ' ×' + n : ''}</span>` : '');
+                    (key ? `<span class="item"><img src="${iconURL(key)}" alt="">${itemFor(p.name, key, ITEMS[key]).label}${n > 1 ? ' ×' + n : ''}${key === 'teleport' && game.weapons.rest(p) ? ` ${Math.ceil(game.weapons.rest(p))} s` : ''}</span>` : '');
       let info = `<span class="score">${p.score}</span><span class="hp">${hp}</span>${ammo}${extra}`;
       if (game.horde && p.label && game.time - p.label.time < 2.5) info += `<span class="pickup">${noteFor(p.name, p.label.text)}</span>`;
       if (race) {
@@ -247,7 +250,7 @@ class Hud {
         const how = finger ? (p.desk.quiz ? '' : `<span class="shut buy" data-g="choose">${p.desk.mixing ? 'Prebarvaj' : p.desk.slot ? 'Kupi ali namesti' : 'Vprašanje'}</span> `) + `<span class="shut" data-g="back">✕ ${p.desk.quiz || p.desk.mixing ? 'Nazaj' : 'Zapri'}</span>`
           : p.desk.mixing ? (kb ? '<b>1–6</b>: manj ali več barve (drži) · <b>Enter</b>: prebarvaj · Esc: nazaj' : `<b>D-križ</b>: gor / dol barva, levo / desno manj ali več (drži) · <b>${YES()}</b>: prebarvaj · <b>${btn('b')}</b>: nazaj`)
           : p.desk.quiz ? (kb ? 'številke in Enter: odgovor · Esc: nazaj' : `<b>D-križ</b>, <b>${YES()}</b>: odgovor · <b>${btn('b')}</b>: nazaj`)
-          : kb ? '<b>1–9</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>0</b>, Enter: vprašanje · Esc: zapri'
+          : kb ? '<b>1–9</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>0</b>, Enter: vprašanje · <b>0 0</b>: vzorec in nalepka · <b>⌫</b>: naslednji del · Esc: zapri'
             : `<b>D-križ</b>: gor / dol del, levo / desno izbira · <b>${YES()}</b>: kupi ali namesti · <b>${btn('b')}</b>: zapri`;
         return `<div class="desk d${k}${finger ? ' finger' : ''}" data-k="${k}">${p.desk.html(card, k, kb, finger)}<div class="deskhint">${how}</div></div>`;
       }
@@ -259,6 +262,10 @@ class Hud {
     this.lastDesks = html;
     const down = $('.desk.finger')?.scrollTop || 0;
     $('#desks').innerHTML = html;
+    // two on one side of the screen don't fit over each other: from the third on, everybody has a column of their own
+    const all = document.querySelectorAll('#desks .desk'), cols = all.length > 2 && [...all].some(e => !e.classList.contains('tab'));
+    $('#desks').classList.toggle('cols', cols);
+    $('#desks').style.setProperty('--n', all.length);
     if (down) $('.desk.finger')?.scrollTo(0, down);
   }
 
@@ -342,7 +349,8 @@ class Hud {
     g.fillRect(sx - 4 * dpr, sy - 4 * dpr, 8 * dpr, 8 * dpr);
     if (coop) {
       const dot = { zombie: ['#9fd07a', 3], bunny: ['#ffffff', 3], sheep: ['#ffd9e0', 6], dino: ['#6fdc3c', 8], worm: ['#c89a6a', 5], spider: ['#ff8a2a', 6], alien: ['#c86bff', 7],
-                    hermit: ['#f4f0e0', 5], santa: ['#ff2a2a', 7] };
+                    hermit: ['#f4f0e0', 5], santa: ['#ff2a2a', 7], mosquito: ['#ff8080', 3], yeti: ['#d8efff', 7],
+                    snake: ['#8fd03a', 5], beetle: ['#5a7dff', 5] };
       for (const z of game.coop.zombies) {
         if (z.under) continue;   // a worm under the ground doesn't show
         const [x, y] = P(z.x, z.y), [color, size] = dot[z.kind];
@@ -388,7 +396,7 @@ function setupFullscreen() {
 // no pinch-zoom, double-tap zoom or page scrolling on touch screens
 for (const ev of ['gesturestart', 'touchmove', 'dblclick']) {
   document.addEventListener(ev, e => {
-    if (!e.target.closest?.('#help, #settings, #quiz, .desk') || ev !== 'touchmove') e.preventDefault();   // these scroll
+    if (!e.target.closest?.('#help, #settings, #trophies, #quiz, .desk') || ev !== 'touchmove') e.preventDefault();   // these scroll
   }, { passive: false });
 }
 
@@ -398,6 +406,7 @@ document.title = MAP.title[0] + MAP.title.slice(1).toLowerCase();
 const game = new Game($('#view'), new Hud());
 new Help($('#help'), $('#helpbtn'), game);
 new SettingsPanel($('#settings'), $('#setbtn'), game);
+game.hud.trophies = new Trophies($('#trophies'), $('#trophy'), $('#trophybtn'), game);
 applySound();
 touch.start(game);
 // questions, shops and the mechanic by finger or mouse: number keys and the mechanic's act at once, since a card is redrawn as

@@ -125,44 +125,27 @@ export function polygonBounds(pts) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-// squared distance (cells) to the nearest cell where mask == target, within a W x H window, capped past M
-function windowDistance(mask, W, H, target, M) {
-  const g = new Float32Array(W * H), cap = M + 1;
+// steps: how many cells down each column to the nearest one where mask == target (0 there), at most cap
+function columnDistance(mask, W, H, target, cap) {
+  const g = new Uint8Array(W * H);
   for (let c = 0; c < W; c++) {
     let d = cap;
-    for (let r = 0; r < H; r++) {
-      const i = r * W + c;
-      d = mask[i] === target ? 0 : Math.min(cap, d + 1);
-      g[i] = d;
-    }
+    for (let i = c; i < W * H; i += W) g[i] = d = mask[i] === target ? 0 : Math.min(cap, d + 1);
     d = cap;
-    for (let r = H - 1; r >= 0; r--) {
-      const i = r * W + c;
+    for (let i = (H - 1) * W + c; i >= 0; i -= W) {
       d = mask[i] === target ? 0 : Math.min(cap, d + 1);
       if (d < g[i]) g[i] = d;
     }
   }
-  const out = new Float32Array(W * H);
-  for (let r = 0; r < H; r++) {
-    const row = r * W;
-    for (let c = 0; c < W; c++) {
-      let best = cap * cap;
-      for (let dx = -M; dx <= M; dx++) {
-        const cc = c + dx;
-        if (cc < 0 || cc >= W) continue;
-        const v = g[row + cc];
-        const d2 = v * v + dx * dx;
-        if (d2 < best) best = d2;
-      }
-      out[row + c] = best;
-    }
-  }
-  return out;
+  return g;
 }
 
-// Recompute field around bounds [x0, y0, x1, y1] (metres) from the original data plus every area in order:
-// {kind: 'block' | 'open', pts: [[x, y], ...]}. Returns the changed cell range [c0, r0, c1, r1].
-export function applyAreas(field, areas, bounds) {
+const ROWS = 6;   // rows of cells worked out between two pauses of solveAreas
+
+// The field around bounds [x0, y0, x1, y1] (metres) from the original data plus every area in order:
+// {kind: 'block' | 'open', pts: [[x, y], ...]}. A generator that pauses every few rows, so that a big change can be spread
+// over several frames (destruction.js); returns { range: the cells [c0, r0, c1, r1], values } for commitAreas.
+export function* solveAreas(field, areas, bounds) {
   const n = field.n, M = REACH, O = field.origin;
   if (!field.base) field.base = field.sdf.slice();
   const cell = v => Math.floor((v - O) / GRID_RES);
@@ -174,6 +157,7 @@ export function applyAreas(field, areas, bounds) {
   for (let r = 0; r < H; r++) {
     for (let c = 0; c < W; c++) mask[r * W + c] = field.base[(w[1] + r) * n + w[0] + c] < 0 ? 1 : 0;
   }
+  yield;
   for (const a of areas) {
     const b = polygonBounds(a.pts);
     const c0 = Math.max(w[0], cell(b[0])), c1 = Math.min(w[2], cell(b[2]));
@@ -183,16 +167,47 @@ export function applyAreas(field, areas, bounds) {
       for (let c = c0; c <= c1; c++) {
         if (pointInPolygon((c + 0.5) * GRID_RES + O, (r + 0.5) * GRID_RES + O, a.pts)) mask[(r - w[1]) * W + c - w[0]] = v;
       }
+      if ((r - r0) % ROWS === ROWS - 1) yield;
     }
   }
-  const toWall = windowDistance(mask, W, H, 1, M), toFree = windowDistance(mask, W, H, 0, M);
+  const cap = M + 1, toWall = columnDistance(mask, W, H, 1, cap);
+  yield;
+  const toFree = columnDistance(mask, W, H, 0, cap);
+  yield;
+  const wide = o[2] - o[0] + 1, values = new field.sdf.constructor(wide * (o[3] - o[1] + 1));
+  let k = 0;
   for (let r = o[1]; r <= o[3]; r++) {
     for (let c = o[0]; c <= o[2]; c++) {
-      const i = (r - w[1]) * W + c - w[0];
-      const d = mask[i] ? -(Math.sqrt(toFree[i]) - 0.5) * GRID_RES : (Math.sqrt(toWall[i]) - 0.5) * GRID_RES;
-      const v = Math.max(-12.8, Math.min(12.7, d));
-      field.sdf[r * n + c] = field.scale === 1 ? v : Math.round(v * field.scale);
+      const at = c - w[0], i = (r - w[1]) * W + at, blocked = mask[i], g = blocked ? toFree : toWall;
+      // sideways from here, until going further can't find anything nearer
+      let best = Math.min(cap * cap, g[i] * g[i]);
+      for (let dx = 1; dx <= M && dx * dx < best; dx++) {
+        if (at >= dx) best = Math.min(best, g[i - dx] * g[i - dx] + dx * dx);
+        if (at + dx < W) best = Math.min(best, g[i + dx] * g[i + dx] + dx * dx);
+      }
+      const d = (Math.sqrt(best) - 0.5) * GRID_RES, v = Math.max(-12.8, Math.min(12.7, blocked ? -d : d));
+      values[k++] = field.scale === 1 ? v : Math.round(v * field.scale);
     }
+    if ((r - o[1]) % ROWS === ROWS - 1) yield;
   }
-  return o;
+  return { range: o, values };
+}
+
+// what solveAreas worked out, into the field; returns the changed cell range [c0, r0, c1, r1]
+export function commitAreas(field, { range, values }) {
+  const [c0, r0, c1, r1] = range, wide = c1 - c0 + 1;
+  for (let r = r0; r <= r1; r++) field.sdf.set(values.subarray((r - r0) * wide, (r - r0 + 1) * wide), r * field.n + c0);
+  return range;
+}
+
+// both at once
+export function applyAreas(field, areas, bounds) {
+  return commitAreas(field, finish(solveAreas(field, areas, bounds)));
+}
+
+// a generator run to its end
+export function finish(job) {
+  let step = job.next();
+  while (!step.done) step = job.next();
+  return step.value;
 }

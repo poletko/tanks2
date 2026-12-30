@@ -16,6 +16,7 @@ import { Traps } from './traps.js';
 import { Rig, part, pivot, BOX, CLOD, DRUM } from './rig.js';
 import { Z, setBuildingHeight, setBuildingDamage, buildingHeight } from './world.js';
 import { SNOW_LEVEL } from './snow.js';
+import { HEAP_MAX } from './rubble.js';
 
 const CASTLE_VIEW = 168;     // shorter screen side, metres: the castle and some 35 m around it
 const { centre: CENTRE, ring: RING, lift: LIFT_AT, whole: WHOLE } = MAP.castle || {};   // maps.js; Piran has none
@@ -45,7 +46,8 @@ const ALARM_TIME = 1.5;             // seconds a stretch of wall glows red after
 const GHOST_Z = 6.8;                // a hidden monster's outline: just under the walls' top, so they alone cover it
 const TOWER_LURE = 16;              // monsters go for a tower (traps.js) this close rather than for the walls
 // a monster at a tower: seconds between its blows, and what each takes off
-const TOWER_BLOW = { zombie: [1, 1], bunny: [1, 1], hermit: [1.2, 1], spider: [1.3, 2], alien: [1.2, 1], santa: [1.4, 3], dino: [1.4, 3] };
+const BALL_BLOW = 2;                // what a dung beetle's ball does to a wall or a tower
+const TOWER_BLOW = { zombie: [1, 1], bunny: [1, 1], hermit: [1.2, 1], spider: [1.3, 2], alien: [1.2, 1], santa: [1.4, 3], dino: [1.4, 3], yeti: [1.6, 2] };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -466,12 +468,14 @@ export class Castle extends Coop {
     this.outPads.clear();
     g.players.forEach((p, k) => {
       p.free = { ...p.free, mina: FREE_MINES, past: FREE_TRAPS };
+      p.flown = false;   // the plane: once a wave
       if (p.out || !p.tank || !p.tank.alive) {   // destroyed in the last wave: in again
         p.out = false;
         this.place(p, k);
       }
       p.tank.hp = p.tank.maxHp;
     });
+    if (this.wave > 1) g.deeds.wave(this.wave - 1);
     if (this.wave > 1) {   // standing walls are patched up; fallen ones stay down
       this.walls = this.walls.map(h => this.mend(h));
       this.walls.forEach((_, s) => this.worn(s));
@@ -494,6 +498,10 @@ export class Castle extends Coop {
     if (n >= 4) add('dino', (n - 2) / 2);
     if (n >= 3) add('hermit', n / 2 + more * 0.5);   // more of the big ones as the waves go on
     if (n >= 5) add('santa', (n - 3) / 2 + more * 0.4);
+    if (n >= 2) add('beetle', n / 3);
+    if (n >= 3) add('snake', n / 3);
+    if (n >= 4) add('yeti', (n - 1) / 3);
+    if (more && n >= 2) add('mosquito', (n + more) / 3);   // (somebody else has to shoot it off)
     for (let i = q.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [q[i], q[j]] = [q[j], q[i]];
@@ -571,7 +579,7 @@ export class Castle extends Coop {
     const boss = kind.startsWith('boss:');
     if (boss) kind = kind.slice(5);
     const g = this.game, [x0, y0, x1, y1] = this.bounds(), CENTRE = this.centre();
-    const [x, y] = this.wayIn(kind === 'dino' || kind === 'santa' ? 2.4 : 1.2), z = this.addMonster(kind === 'thrower' ? 'zombie' : kind, x, y);
+    const [x, y] = this.wayIn(kind === 'dino' || kind === 'santa' || kind === 'yeti' ? 2.4 : 1.2), z = this.addMonster(kind === 'thrower' ? 'zombie' : kind, x, y);
     if (kind === 'thrower') {
       z.thrower = true;
       z.throw = rand(1, THROW_EVERY);
@@ -654,7 +662,7 @@ export class Castle extends Coop {
     const tanks = g.targets().filter(o => o.player);
     this.updateGhosts();
     for (const z of this.zombies) {   // whoever is right at a tower hits it (zombies bite it in Coop.updateZombies)
-      if (z.dead || z.stop > 0 || z.taunt > 0 || z.under || z.bite > 0 || z.kind === 'sheep' || z.kind === 'worm') continue;
+      if (z.dead || z.stop > 0 || z.taunt > 0 || z.under || z.bite > 0 || z.kind === 'sheep' || z.kind === 'worm' || z.flies || z.held || z.air || (z.kind === 'snake' && z.prey)) continue;
       const reach = z.kind === 'alien' ? 9 : z.r + 0.8, high = z.kind === 'spider' || z.kind === 'alien';
       const t = this.traps.towerNear(z.x, z.y, reach, t => high || !(t.z > 0));
       if (!t) continue;
@@ -665,7 +673,7 @@ export class Castle extends Coop {
       (n > 1 ? sound.thud : sound.splatSmall)();
     }
     for (const z of this.zombies) {
-      if (z.dead || z.stop > 0 || z.taunt > 0 || this.state === 'over') continue;
+      if (z.dead || z.stop > 0 || z.taunt > 0 || z.held || z.air || this.state === 'over') continue;
       if (z.thrower) {
         z.throw -= dt;
         if (z.throw > 0) continue;
@@ -688,6 +696,13 @@ export class Castle extends Coop {
         this.hitWall(z.aim.segment, 2);
       }
     }
+  }
+
+  ballHits(b) {
+    const t = this.traps.towerNear(b.x, b.y, b.r + 0.8, t => !(t.z > 0)), f = this.nearFoot(b.x, b.y, b.r + 1.2);
+    if (t) this.traps.hurt(t, BALL_BLOW);
+    else if (f) this.hitWall(f.segment, BALL_BLOW);
+    return !!(t || f);
   }
 
   // room for a charge: at a wall, up to its foot
@@ -782,6 +797,7 @@ export class Castle extends Coop {
     if (this.state !== 'wave' || this.walls[s] <= 0) return;
     const g = this.game;
     this.walls[s] = Math.max(0, this.walls[s] - n);
+    g.deeds.wallHit = true;
     this.alarm[s].t = ALARM_TIME;
     this.worn(s);
     if (this.walls[s] > 0) return;
@@ -829,7 +845,7 @@ export class Castle extends Coop {
         z.ghost.renderOrder = 8;
         this.game.scene.add(z.ghost);
       }
-      const up = z.ground > 1 || z.under;   // on the walls or a roof, seen anyway; under the ground, not at all
+      const up = z.ground > HEAP_MAX || z.under || z.flies;   // on the walls or a roof, seen anyway; under the ground, not at all
       z.ghost.visible = !up && !(z.taunt > 0) && !!(z.mesh || z.rig);
       if (z.kind === 'zombie') {
         z.ghost.position.set(z.x, z.y, Z.body + 0.1);

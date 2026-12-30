@@ -20,6 +20,7 @@ import { sound } from './audio.js';
 import { POINTS } from './coop.js';
 import { Rig, part, pivot, BOX, DRUM, CONE, BALL } from './rig.js';
 import { Z } from './world.js';
+import { HEAP_MAX } from './rubble.js';
 
 export const TRAP_KEYS = ['top', 'ledmina', 'past', 'jama', 'zica', 'strelovod', 'ogenj', 'mozar', 'led'];
 export const TOWER_KEYS = ['top', 'strelovod', 'ogenj', 'mozar', 'led'];
@@ -180,7 +181,10 @@ export class Traps {
     else if (key === 'past') this.makeBearTrap(trap);
     else if (key === 'jama') this.makePit(trap);
     else this.makeWire(trap);
+    const heap = trap.z ? 0 : this.game.destruction.heightAt(x, y);   // on a heap of rubble (rubble.js)
+    if (heap) for (const o of [trap.rig?.root, trap.mesh, trap.fill, trap.light, trap.ring, trap.bar, trap.barBack]) if (o) o.position.z += heap;
     this.list.push(trap);
+    this.game.deeds.laid(t.player, key, TOWER_KEYS.includes(key));
     if (this.list.length > MAX) this.remove(this.list.shift());
     (key === 'jama' ? sound.thud : sound.tick)();
     if (key === 'jama') this.game.burst(x, y, 14, [110, 84, 56], 8, 0.6, 2);
@@ -368,7 +372,7 @@ export class Traps {
 
   // monsters a trap on the ground can catch: on their feet, at ground level
   walkers() {
-    return this.castle.zombies.filter(z => !z.dead && !z.falling && !z.under && z.kind !== 'alien' && !(z.ground > 0));
+    return this.castle.zombies.filter(z => !z.dead && !z.falling && !z.under && z.kind !== 'alien' && !z.flies && !z.held && !z.air && !(z.ground > HEAP_MAX));
   }
 
   update(dt) {
@@ -401,7 +405,7 @@ export class Traps {
     // the nearest monster in range it can see
     let best = null, far = TURRET_RANGE;
     for (const z of c.zombies) {
-      if (z.dead || z.falling || z.under) continue;
+      if (z.dead || z.falling || z.under || z.host) continue;   // (one on a tank is for a teammate to shoot: beasts.js)
       const d = Math.hypot(z.x - ox, z.y - oy);
       if (d < far && this.seen(ox, oy, z.x, z.y, z.r)) { far = d; best = z; }
     }
@@ -483,7 +487,7 @@ export class Traps {
 
   // monsters a tower can reach from (ox, oy): within `range`, not under the ground, in sight if `sight`
   inReach(ox, oy, range, sight = true) {
-    return this.castle.zombies.filter(z => !z.dead && !z.falling && !z.under && Math.hypot(z.x - ox, z.y - oy) < range + z.r
+    return this.castle.zombies.filter(z => !z.dead && !z.falling && !z.under && !z.host && Math.hypot(z.x - ox, z.y - oy) < range + z.r
       && (!sight || this.seen(ox, oy, z.x, z.y, z.r)));
   }
 
@@ -496,7 +500,7 @@ export class Traps {
     if (!foes.length) return;
     trap.cool = TESLA_EVERY;
     let from = { x: ox, y: oy }, best = foes.reduce((a, b) => (Math.hypot(a.x - ox, a.y - oy) < Math.hypot(b.x - ox, b.y - oy) ? a : b));
-    const hit = new Set(), all = this.castle.zombies.filter(z => !z.dead && !z.under);
+    const hit = new Set(), all = this.castle.zombies.filter(z => !z.dead && !z.under && !z.host);
     while (best && hit.size < TESLA_JUMPS) {
       hit.add(best);
       this.game.weapons.bolt(from.x, from.y, best.x, best.y);
@@ -578,7 +582,7 @@ export class Traps {
       g.scorches.add(s.x, s.y, rand(0, 6.3), SHELL_R * 1.4, SHELL_R * 1.4);
       sound.boom();
       for (const z of this.castle.zombies) {
-        if (!z.dead && !z.under && Math.hypot(z.x - s.x, z.y - s.y) < SHELL_R + z.r) g.damage(z, SHELL_DAMAGE, s.owner);
+        if (!z.dead && !z.under && !z.host && Math.hypot(z.x - s.x, z.y - s.y) < SHELL_R + z.r) g.damage(z, SHELL_DAMAGE, s.owner);
       }
       this.dropMesh(s.ball);
       this.dropMesh(s.mark);
@@ -662,7 +666,7 @@ export class Traps {
   // stop a monster where it is for a while (a bear trap's, a pit's or the ice's hold)
   hold(z, secs) {
     z.stop = Math.max(z.stop || 0, secs);
-    if (z.kind === 'santa' && z.prey) this.castle.dropTank(z);
+    if (z.prey && z.kind !== 'alien') this.castle.release(z);
   }
 
   updateIced(dt) {
@@ -711,11 +715,12 @@ export class Traps {
     const g = this.game, c = this.castle;
     for (const z of walkers) {
       if (Math.hypot(z.x - trap.x, z.y - trap.y) > PIT_R - 0.4) continue;
-      if (z.r <= PIT_SMALL && !z.boss) {   // in it goes
+      if (z.r <= PIT_SMALL && !z.boss && z.kind !== 'snake') {   // in it goes
         z.falling = true;
         z.dead = true;
         c.kills++;
         if (trap.owner.player) trap.owner.player.score += POINTS[z.kind] || 1;
+        g.deeds.monster(z, { player: trap.owner.player, key: trap.key });
         this.fall(z, trap);
         trap.eaten++;
         this.stats.fell++;

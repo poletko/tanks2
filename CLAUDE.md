@@ -62,6 +62,16 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
   on opening the editor, and a ruin rising again after `REBUILD_TIME` once no tank is on it. The castle can't fall.
+  The fall takes about 2 s (`sinkBuilding` in world.js sinks the shape `buildingShape` made); everything slow is a job (generators, a few ms per step):
+  the heap, `solveAreas` in map.js, whose result `commitAreas` puts in the tank field once the building is a ruin. `heightAt(x, y)`: how high the rubble lies there;
+  tanks, monsters, boxes and traps stand on it. `hit(x, y, by)`/`collapse(i, by)`: `by` is the tank that did it, for the achievements.
+- `src/rubble.js`: `Heap` (a height grid over the footprint and its mesh, at most `HEAP_MAX`), `Debris` (lumps and dust, two instanced meshes of a
+  fixed size; when all lumps are in use the oldest ruin loses its own), `footing` (how a tank stands on it). Rubble slows nobody and stops no shells.
+- `src/achievements.js`: the 100 achievements (`ACHIEVEMENTS`: a `stat` and its `goal`, prize 10 coins or a `part`) and `Deeds` (`game.deeds`), told
+  what happens by hooks all over the game: `did`/`best`/`saw` count only while a game is running, `add`/`most`/`note` always. Kept in the bank per name
+  (`won`, `tally`, `seen`; merged by union and maximum). Exactly 100: the user's wish. Bots win nothing. `src/historic.js`: the historic buildings by OSM id.
+- `src/trophies.js`: the list of achievements (`Trophies`, `hud.trophies`; 🏆, T, Back in a lobby; pauses the game), where won guns and stickers are
+  put on on any map, and the note when one is won (`deeds.news`). `src/sticker.js`: the stickers' badges.
 - `src/help.js`: the help screen (`Help`; ? button, H, F1; sets `game.paused`) and the modes' names (`MODE_TEXT`, for
   `Hud.showMode`'s switcher and banner), in Slovenian with the English twin of each block commented out below it: change both.
 - `src/icons.js`: canvas icons for the shop's items: in shop tiles, player chips, and beside each tank (`Tank.icon`).
@@ -69,6 +79,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `Game.update` and `fire` apply (`t.stats`). `Game.dress(p)` puts a player's saved fit and colour on (bots: standard); `p.own` is their own colour,
   `p.color` what they wear. Driving eases in: `t.go` is the share of full speed (`PICK_UP`, `BRAKE`), `t.way` where it moves (wheels slide).
   Tanks are drawn `DRAW_SCALE`, larger than what collides and is hit (`TANK_R`): the user's wish.
+  Vehicles are the slot `body` (`BODIES` in tankmodel.js draws them, under the usual turret); `hp` in a part's stats adds to what the mode gives (`Tank.baseHp`, `fitHp`).
+  Guns and stickers won with achievements are parts too (`award: true`, `GUNS`, `STICKERS`): no price, `bank.award` gives them, the mechanic shows only
+  those owned. What such a gun's shells do (`pellets`, `bounces`, `pierce`, `splash`, `seek`, `chill`, `wall`, `back`) is in `Game.fire`/`updateBullets`, its looks in tankmodel.js's `GUNS`.
 - `src/gadgets.js`: parts that work by themselves (`autoAim` or `autoZap`, one slot; `autoMend`), called per tank from `Game.update`.
 - `src/garage.js`: the workshop in the Franciscan church (`Garage`, `game.garage`, `MAP.garage`; `ok` false on Piran): open in battle mode, its lobby too (`setOpen`,
   through `Game.refreshArea`), roof off while someone is near (`fold`), bays, `t.housed` (inside: no firing, no harm), `t.grace` after it. The church can't fall.
@@ -91,12 +104,15 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `MINE_FUSE`, except in castle defence), mortar (hold to aim), tesla, laser, flamethrower (`streams` following
   the turret, drawn by `Flames`); the cycle button picks the next one owned (`Weapons.cycle`);
   power-up items go through `Game.powerUp`. They hurt `game.targets()` allowed by `game.foe()` via `game.damage()`.
+- `src/plane.js`: the plane won with an achievement (`Planes`, `weapons.planes`): `t.flight` holds its player's tank still, `p.flown` says this game's
+  or wave's flight is used up (`Weapons.clear`, `Castle.prepare` give it back). A flight's x, y is the ground seen under it; `sync` draws it high above that.
+  Both the plane and the teleporter are `extra` parts (`parts.js`), so one at a time and only while fitted (the user's wish). The teleporter is in weapons.js: `t.hop` while aiming, `landing`, `jump`, `p.hopAt`. Both are `ITEMS` with `won`, never sold.
 - `src/coop.js`: co-op (`Coop`, `game.mode === 'coop'`, state lobby -> play -> over). The camera follows the selected
   track as a route (`d` metres along it, `centre()` smoothed, `COOP_VIEW`); `holdTanks` keeps tanks on screen and
   crushes one the edge pushes into a wall; zombies trickle in off screen (`spawn`, as often as `pace` says: more with
   time and with the players still in), steer at the nearest tank (`walk`). Tanks there have `COOP_HP`; `p.out` means out until
   the game ends (`Game.killTank`). Shells and weapons hit only zombies (`Game.foe`, `updateBullets`).
-  `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
+  `coop.zombies` holds every monster, by `kind` (zombie, bunny, sheep, worm, hermit, spider, santa, dino, alien, and those of beasts.js; `pickKind`; an alien holding a tank sets its position each frame, after tanks move). A hermit fires
   at `past(t, HERMIT_LAG)`, from `t.past` (each tank's recent positions, recorded in `updateZombies`). A bad Santa sets `t.carried` on a
   tank he holds (no driving, `holdTanks` skips it) and throws it at `throwSpot` (`flights`); `t.lift`/`t.tumble` only draw it higher
   (`Tank.sync`), unlike `t.z`, which means up on the castle walls. A worm under the ground
@@ -126,6 +142,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   and blasts wreck them (`Traps.blast`). A stretch of wall that is hit glows red (`alarm`, `updateAlarm`); a monster hidden
   by the castle shows as a red outline drawn with `GreaterDepth` at `GHOST_Z` (`updateGhosts`). Waves from the 3rd bring
   hermits, from the 5th bad Santas too.
+- `src/beasts.js`: mosquito, yeti, snake and dung beetle (`BEASTS[kind]`: make, update, draw, release, die; coop.js calls them), looks in `src/beastrigs.js`.
+  A mosquito on a tank has `z.host`: that tank can't hurt it (`Game.foe`, `Coop.hurt`, `zombieAt`'s `by`), only a teammate; none come with one tank left (`crew`): the user's wish.
+  A zombie a yeti holds is `o.held`, one in the air `o.air` (`aloft`); skip both wherever monsters walk or are hit by the ground. `t.bound`: the snake round a tank, which
+  can't move, and all it fires hits the snake (`Game.fire`). `c.balls`: beetles' balls rolling; `t.dirt`: seconds a tank is dirty (`DIRTY`, `DIRT_STRAY`; `TankModel.soil`).
 - `src/monsters.js`: the other monsters' looks: 3D bunny, sheep, dinosaur and worm (`BunnyRig`, `SheepRig`, `DinoRig`, `WormRig`), the worms' `Trail`, the spider's canvas texture, the alien octopus (`AlienRig`: tentacle chains, a bead arm along a curve to the tank it grabs), the hermit (`HermitRig`, glowing eyes unbaked) and bad Santa (`SantaRig`, returns his hands), the spider's legs (`SpiderRig`: 3D bones, feet
   stepping onto the ground or a roof, `Coop.groundAt`) and the blood fountain (`Gore`: drops with height and gravity).
   `SuitRig`: the suit a bad Santa leaves.
@@ -196,6 +216,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `piran` (streets, jumps, loot, facades, bot laps) and `townwall` (Piran's defence: a breach, every kind of monster running through it, lives).
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
   `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
+  `air`: the plane and the teleporter: winning them, flying, bombs, guns, where one can land.
+  `beasts`: the monsters of beasts.js in co-op and at the castle, and the vehicles.
+  `achievements`: what is counted and won, every won gun's shells, the list, stickers, keeping it all.
   `city`: the 3 km map against the small one, photos, snow, a ruin, every mode, a bot lap of its ten tracks.
   `zeliv`: it loads by itself, a ruin, the monastery's defence, a bot lap of its ten tracks.
   `controls`: the settings, other keys, music, and touch in every mode, the shop and the mechanic.

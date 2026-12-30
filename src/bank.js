@@ -23,6 +23,9 @@ export const ITEMS = {
   shield:  { label: 'ŠČIT',         price: 3, count: 1, desc: '5 s brez škode' },
   triple:  { label: 'TROJNI STREL', price: 2, count: 1, desc: '3 streli po 3' },
   repair:  { label: 'POPRAVILO',    price: 3, count: 1, desc: 'polno zdravje' },
+  // won with achievements, never sold (weapons.js: Weapons.count says who has them)
+  letalo:  { label: 'LETALO',       desc: '15 s letenja, 3 bombe in strojnici', won: true },
+  teleport: { label: 'TELEPORT',    desc: 'drži za domet, spusti za skok', won: true },
   // castle defence only (traps.js): shown in its shop, usable only there
   top:     { label: 'AVTOMATSKI TOP', price: 6, count: 1, desc: 'sam strelja na pošasti', castle: true },
   strelovod: { label: 'TESLA STOLP', price: 9, count: 1, desc: 'strela skače po pošastih', castle: true },
@@ -94,7 +97,11 @@ export class Bank {
   merge(people) {
     for (const [name, o] of Object.entries(people || {})) {
       if (!o || typeof o !== 'object') continue;
-      const p = this.person(name), mine = { ...p }, owned = [...new Set([...(p.owned || []), ...(o.owned || [])])];
+      const p = this.person(name), mine = { ...p }, both = (a, b) => [...new Set([...(a || []), ...(b || [])])], owned = both(p.owned, o.owned);
+      // the achievements (achievements.js): whatever either copy has reached
+      const won = both(p.won, o.won), tally = { ...p.tally }, seen = { ...p.seen };
+      for (const [k, n] of Object.entries(o.tally || {})) tally[k] = Math.max(tally[k] || 0, n);
+      for (const [k, list] of Object.entries(o.seen || {})) seen[k] = both(seen[k], list);
       if (p.t && o.t) {
         if (o.t > p.t) Object.assign(p, o);
       } else {
@@ -104,6 +111,9 @@ export class Bank {
         if (!p.t) delete p.t;
       }
       if (owned.length) p.owned = owned;
+      if (won.length) p.won = won;
+      if (Object.keys(tally).length) p.tally = tally;
+      if (Object.keys(seen).length) p.seen = seen;
     }
   }
 
@@ -117,9 +127,14 @@ export class Bank {
   count(name, key) { return this.person(name).items[key] || 0; }
   owned(name) { return ITEM_KEYS.filter(k => this.count(name, k) > 0); }
 
+  // told of right and wrong answers, and of what is bought: 'item' or 'part' (Game: the achievements)
+  onAnswer() {}
+  onBuy() {}
+
   correct(name) {
     this.person(name).coins += COINS_PER_ANSWER;
     this.save(name);
+    this.onAnswer(name, true);
   }
 
   // coins for something other than an answer
@@ -146,6 +161,7 @@ export class Bank {
       p.coins = Math.max(0, p.coins - 1);
     }
     this.save(name);
+    this.onAnswer(name, false);
     return paid;
   }
 
@@ -155,6 +171,7 @@ export class Bank {
     p.coins -= item.price;
     p.items[key] = (p.items[key] || 0) + item.count;
     this.save(name);
+    this.onBuy(name, 'item');
     return true;
   }
 
@@ -167,13 +184,22 @@ export class Bank {
   fitPart(name, slot, id, mix = null) {
     const p = this.person(name), part = partOf(slot, id), owned = this.owns(name, slot, id);
     if (!owned) {
+      if (part.award) return Infinity;   // can only be won
       if (p.coins < part.price) return part.price - p.coins;
       p.coins -= part.price;
       p.owned = [...(p.owned || []), `${slot}:${id}`];
     }
     p.fit = { ...this.fitOf(name), [slot]: id, ...(mix ? { mix: [...mix] } : {}) };
     this.save(name);
+    if (!owned) this.onBuy(name, 'part');
     return owned ? 'fitted' : 'bought';
+  }
+
+  // a part won (achievements.js): theirs for good
+  award(name, slot, id) {
+    const p = this.person(name);
+    p.owned = [...new Set([...(p.owned || []), `${slot}:${id}`])];
+    this.save(name);
   }
 
   // use one of an item; false when there is none

@@ -462,6 +462,7 @@ export class Stunts {
     if (round.off.has(p)) return;
     round.off.set(p, hit ? off : Infinity);
     if (hit) {
+      g.deeds.did(p, 'rings');
       this.flare(t, o);
       sound.flame();
     }
@@ -501,6 +502,7 @@ export class Stunts {
     const t = p.tank;
     if (!t || !t.alive || t.sinking || p.race.finished != null) return;
     t.burn = { left: BURN, hurt: 0 };
+    this.game.deeds.did(p, 'burn');
     p.label = { text: 'GORIŠ!', time: this.game.time };
     sound.flame();
     this.game.pad(p)?.rumble(0.6, 0.6, 400);

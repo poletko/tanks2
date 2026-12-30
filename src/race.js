@@ -3,6 +3,7 @@
 // start line) has been driven past in order, so cutting through other streets doesn't pay.
 import * as THREE from '../vendor/three.module.js';
 import { Z } from './world.js';
+import { footing } from './rubble.js';
 import { fetchRetry } from './load.js';
 import { MAP } from './maps.js';
 import { buildTrack } from './tracks.js';
@@ -91,6 +92,7 @@ function checkerTexture() {
 // STRAIGHT_GAP metres along the straights, the whole way round, and a chequered start line. Where the track goes
 // through a building (a passage) the chevrons are painted on its roof, closer together, and on the ground again
 // once the building has fallen (destruction.js).
+const UP = new THREE.Vector3(0, 0, 1);
 const STRAIGHT_GAP = 16;  // metres between the chevrons along a straight
 const CORNER_GAP = 6;     // ... through a corner
 const ROOF_GAP = 4;       // ... on a roof over the track
@@ -180,9 +182,9 @@ export class TrackMarks {
       byBuilding.get(b).push(i);
     }
     for (const [b, list] of byBuilding) {
-      this.roofs.push({ i: b, roof: mesh(list, 3, i => roof[i][1] + 0.3), ground: mesh(list, 3, Z.marks) });
+      this.roofs.push({ i: b, list, pts: track.pts, roof: mesh(list, 3, i => roof[i][1] + 0.3), ground: mesh(list, 3, Z.marks) });
     }
-    this.update(() => true);
+    this.update(() => 'standing');
     const [x, y] = track.pts[0], [dx, dy] = track.dir[0];
     const width = Math.min(14, track.clear[0] * 2);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(1.6, width),
@@ -196,13 +198,28 @@ export class TrackMarks {
     this.group.add(line);
   }
 
-  // standing(i): is building i up; the roof marks of one that is down move to the ground
-  update(standing) {
+  // phase(i): of building i (destruction.js); the roof marks of one that is down move onto its rubble, height(x, y) of it
+  update(phase, height = () => 0) {
     for (const r of this.roofs) {
-      const up = standing(r.i);
-      r.roof.visible = up;
-      r.ground.visible = !up;
+      const now = phase(r.i), down = now === 'ruin';
+      if (down && !r.ground.visible) this.lay(r, height);
+      r.roof.visible = now === 'standing';
+      r.ground.visible = down;
     }
+  }
+
+  // the marks on the rubble, tilted as it lies
+  lay({ list, pts, ground }, height) {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), tilt = new THREE.Quaternion();
+    list.forEach((i, k) => {
+      const [x, y] = pts[i], [h, up] = footing(height, x, y, 0);
+      ground.getMatrixAt(k, m);
+      m.decompose(p, q, s);
+      const turn = 2 * Math.atan2(q.z, q.w);
+      q.setFromAxisAngle(UP, turn).premultiply(tilt.setFromUnitVectors(UP, up));
+      ground.setMatrixAt(k, m.compose(p.set(x, y, Z.marks + h + (h ? 0.3 : 0)), q, s));
+    });
+    ground.instanceMatrix.needsUpdate = true;
   }
 }
 

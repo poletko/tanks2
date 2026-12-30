@@ -127,6 +127,7 @@ export class Jumps {
       [t.x, t.y] = g.map.tank.collideCircle(t.x, t.y, g.tankR);
       t.safe = [t.x, t.y];
       this.flown++;
+      g.deeds.did(p, 'harbour');
       g.burst(t.x, t.y, 16, [210, 195, 165], 8, 0.5, 2);
       g.cam.shake = Math.max(g.cam.shake || 0, 0.15);
       sound.thud();

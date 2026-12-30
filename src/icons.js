@@ -148,6 +148,28 @@ const DRAW = {
       g.fill();
     }
   },
+  letalo(g) {   // a plane from above, nose up
+    g.fillStyle = '#7fc4ff';
+    g.beginPath();
+    g.ellipse(32, 32, 5, 23, 0, 0, Math.PI * 2);
+    g.fill();
+    path(g, [[6, 30], [28, 22], [36, 22], [58, 30], [58, 35], [6, 35]]);
+    g.fill();
+    path(g, [[20, 53], [32, 46], [44, 53]]);
+    g.fill();
+    g.fillStyle = '#ffd23a';
+    g.fillRect(20, 7, 24, 4);
+  },
+  teleport(g) {   // a violet ring with an arrow jumping into it
+    g.strokeStyle = '#b07cff';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.ellipse(32, 46, 22, 10, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#e9dcff';
+    path(g, [[26, 6], [38, 6], [38, 26], [47, 26], [32, 44], [17, 26], [26, 26]]);
+    g.fill();
+  },
   repair(g) {   // a white cross on green
     g.fillStyle = '#4cc04c';
     g.beginPath();

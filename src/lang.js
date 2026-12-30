@@ -53,11 +53,13 @@ const ITEMS_CS = {
   repair: ['OPRAVA', 'plné zdraví'], top: ['AUTOMATICKÉ DĚLO', 'samo střílí na příšery'], strelovod: ['TESLOVA VĚŽ', 'blesk skáče po příšerách'],
   ogenj: ['OHNIVÁ VĚŽ', 'pálí všechny příšery kolem'], mozar: ['MINOMETNÁ VĚŽ', 'granáty na skupiny příšer'],
   led: ['LEDOVÁ VĚŽ', 'zpomaluje a mrazí příšery'], ledmina: ['LEDOVÁ MINA', 'zmrazí příšery kolem'], past: ['PAST NA MEDVĚDY', 'chytí a drží příšeru'],
+  letalo: ['LETADLO', '15 s letu, 3 bomby a kulomety'], teleport: ['TELEPORT', 'drž pro dálku, pusť pro skok'],
   jama: ['JÁMA', 'zombie do ní padají'], zica: ['OSTNATÝ DRÁT', 'zpomalí a zraní'],
 };
 
 // notes to a player (`p.label`), written in Slovenian all over the game: longer ones first, as some hold others
 const NOTES_CS = [
+  ['LETALO', 'LETADLO'], ['KOMAR!', 'KOMÁR!'], ['KAČA!', 'HAD!'], ['UMAZAN!', 'ŠPINAVÝ!'],
   ['MINOMETNI STOLP', 'MINOMETNÁ VĚŽ'], ['AVTOMATSKI TOP', 'AUTOMATICKÉ DĚLO'], ['NAJBLIŽJE SREDINI!', 'NEJBLÍŽ STŘEDU!'], ['ZGREŠENA VRATA!', 'MINUTÁ BRÁNA!'],
   ['NAZAJ NA VRATA!', 'ZPĚT K BRÁNĚ!'], ['OGNJENI STOLP', 'OHNIVÁ VĚŽ'], ['MEDVEDJA PAST', 'PAST NA MEDVĚDY'], ['LEDENI STOLP', 'LEDOVÁ VĚŽ'],
   ['TESLA STOLP', 'TESLOVA VĚŽ'], ['LEDENA MINA', 'LEDOVÁ MINA'], ['BODEČA ŽICA', 'OSTNATÝ DRÁT'], ['TROJNI STREL', 'TROJITÁ STŘELA'], ['MIMO OBROČA!', 'MIMO KRUH!'],

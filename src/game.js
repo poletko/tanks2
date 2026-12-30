@@ -2,7 +2,7 @@
 // Tuning follows Tank Arena at 10 Arena pixels per metre (a tank is 4 m across).
 import * as THREE from '../vendor/three.module.js';
 import { fetchRetry } from './load.js';
-import { loadMap, reachable, applyAreas, polygonBounds, GRID_RES } from './map.js';
+import { loadMap, reachable, applyAreas, solveAreas, commitAreas, polygonBounds, GRID_RES } from './map.js';
 import { Input } from './input.js';
 import { TankModel } from './tankmodel.js';
 import { startCheer, cheerPose } from './taunts.js';
@@ -18,6 +18,7 @@ import { MAP } from './maps.js';
 import { loadCity } from './city.js';
 import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
+import { footing } from './rubble.js';
 import { Bank } from './bank.js';
 import { Quiz, SHOP, CASTLE_SHOP } from './quiz.js';
 import { loadQuestions } from './questions.js';
@@ -28,7 +29,8 @@ import { Castle } from './castle.js';
 import { TownWall } from './townwall.js';
 import { Garage } from './garage.js';
 import { Preview, Workshop } from './workshop.js';
-import { STANDARD, alike, mixOf, statsOf } from './parts.js';
+import { STANDARD, alike, mixOf, partOf, statsOf } from './parts.js';
+import { Deeds } from './achievements.js';
 import { avatarTexture } from './avatars.js';
 import { autoAim, autoZap, autoMend } from './gadgets.js';
 import { settings } from './settings.js';
@@ -63,6 +65,12 @@ export const CATCHUP = 1.4;   // the user asked for less than the 2 it was
 const CATCHUP_FROM = 15;
 const CATCHUP_FULL = 200;
 const SPREAD = 0.1;
+// the guns won with achievements (parts.js says what each does)
+const FAN = 0.1;              // radians between a shotgun's shells
+const SEEK_RANGE = 40, SEEK_CONE = 1.1;   // an enemy this near and this far off a shell's way draws it
+const DIRTY = 0.5;            // the share of its turning a tank keeps while it is dirty (beasts.js) ...
+const DIRT_STRAY = 0.2;       // ... and how far off its shells may go then, radians
+const CHILLED = 0.55;         // the share of its speed a tank keeps while it is cold
 const TURBO_TIME = 3.0;       // power-ups
 const MAX_SPEED = 2.2;        // speed multiplier never over this, catch-up and turbo together (a chain of turbo pads goes further, stunts.js)
 const SHIELD_TIME = 5.0;
@@ -127,9 +135,9 @@ class Pool {
     scene.add(this.mesh);
   }
 
-  set(i, x, y, angle, sx, sy) {
+  set(i, x, y, angle, sx, sy, z = this.height) {
     this.q.setFromAxisAngle(this.z, angle);
-    this.m.compose(new THREE.Vector3(x, y, this.height), this.q, new THREE.Vector3(sx, sy, 1));
+    this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(sx, sy, 1));
     this.mesh.setMatrixAt(i, this.m);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -143,6 +151,8 @@ class Pool {
 
 const MODES = ['battle', 'race', 'coop', 'castle'];
 
+const UP = new THREE.Vector3(0, 0, 1), TILT = new THREE.Quaternion();
+
 class Tank {
   constructor(game, player, x, y, angle, hp = TANK_HP) {
     this.player = player;
@@ -153,11 +163,15 @@ class Tank {
     this.sinking = 0;
     this.z = 0;           // up on the castle walls (castle.js)
     this.turret = this.angle;
-    this.hp = this.maxHp = hp;
+    this.baseHp = hp;     // what the mode gives; its vehicle adds to it or takes away (parts.js)
+    this.hp = this.maxHp = this.fitHp(player.stats);
     this.cooldown = 0;
     this.ammo = AMMO_MAX;
     this.reload = 0;
     this.turbo = 0;
+    this.chill = 0;       // seconds it is still cold from a snow gun's shell
+    this.dirt = 0;        // seconds it is still covered in dung (beasts.js)
+    this.bound = null;    // the snake wound round it: it can't move
     this.shield = 0;
     this.triple = 0;
     this.invuln = HIT_INVULN;
@@ -201,9 +215,13 @@ class Tank {
     this.sync();
   }
 
+  fitHp(stats) { return Math.max(1, this.baseHp + stats.hp); }
+
   // the player's parts or colour have changed (Game.dress)
   refit() {
-    const { player, game } = this;
+    const { player, game } = this, max = this.fitHp(player.stats);
+    this.hp = Math.max(1, Math.floor(this.hp / this.maxHp * max));   // as badly hurt as it was
+    this.maxHp = max;
     this.stats = player.stats;
     this.model.remove();
     this.model = new TankModel(game.scene, player.color, DRAW_SCALE, false, player.fit);
@@ -217,22 +235,28 @@ class Tank {
     this.model.root.visible = !blink;
     // going under, nose first
     const k = this.sinking > 0 ? this.sinking / SINK_TIME : 1;
-    const z = this.z;
+    // on a heap of rubble (rubble.js) it rides up and tilts
+    const [heap, up] = this.z || this.fly || this.carried ? [0, UP] : footing((x, y) => this.game.destruction.heightAt(x, y), this.x, this.y, this.angle);
+    const z = this.z + heap;
+    TILT.setFromUnitVectors(UP, up);
     const [spun, hop] = cheerPose(this.cheer);   // just destroyed another tank (taunts.js), drawn only
     this.model.pose(this.x, this.y, this.angle, this.turret + spun,
-                    { k, kick: this.kick, rolled: this.treadPhase / DRAW_SCALE, flash: this.flash > 0 });
+                    { dirt: this.dirt, k, kick: this.kick, rolled: this.treadPhase / DRAW_SCALE, flash: this.flash > 0 });
     // lift: held up or thrown by a bad Santa (coop.js), drawn only; tumble: turning over through the air
     // (not `spin`: that is how fast the tank turns, for the tyre squeal)
     const lift = (this.lift || 0) + hop;
     this.model.root.position.z += z + lift;
+    if (heap) this.model.root.quaternion.premultiply(TILT);
     const base = this.baseScale ||= this.model.root.scale.x;
     this.model.root.scale.setScalar(base * (this.fly ? 1 + AIR_GROW * Math.max(0, lift - RAMP_HEIGHT) : 1));
     if (this.tumble) this.model.root.rotateX(this.tumble);
-    this.shadow.visible = this.ghost.visible = k === 1;
+    this.shadow.visible = k === 1;
+    this.ghost.visible = k === 1 && !this.bound;   // (a snake lying over it isn't a roof)
     this.ghost.position.set(this.x, this.y, z + lift + GHOST_Z);
     this.ghost.rotation.z = this.angle;
     this.shadow.position.set(this.x + SHADOW_OFFSET[0] - lift * 0.3, this.y + SHADOW_OFFSET[1] + lift * 0.6, z + Z.shadow);
-    this.shadow.rotation.z = this.angle;
+    this.shadow.rotation.set(0, 0, this.angle);
+    if (heap) this.shadow.quaternion.premultiply(TILT);
     const glow = this.shield > 0 ? [0.3, 0.8, 1] : this.turbo > 0 ? [1, 0.55, 0.15] : this.grace > 0 ? [0.8, 0.8, 0.8] : null;
     this.aura.visible = !!glow && k === 1 && (this.shield > 1 || this.turbo > 0 || this.grace > 0 || Math.floor(this.shield * 8) % 2 === 0);
     if (glow) this.aura.material.color.setRGB(...glow.map(v => v * 0.8));
@@ -325,6 +349,7 @@ export class Game {
     this.bullets = [];
     this.particles = [];
     this.wrecks = [];
+    this.fieldsVersion = 0;   // counts changes of the fields
     this.shots = 0;       // shells fired, for the browser test
     this.time = 0;        // simulated seconds
     this.fakePads = [];   // demo bots for testing (?demo=N)
@@ -333,6 +358,10 @@ export class Game {
     this.battle = 'lobby';  // or 'play': players join, leave and change names before the start only, as in the other modes
     this.tankR = TANK_R;
     this.bank = new Bank();
+    this.deeds = new Deeds(this);
+    this.how = null;        // the special weapon doing damage just now ('raketa', ...; 'chain': a monster's explosion)
+    this.bank.onAnswer = (name, right) => this.deeds.answer(name, right);
+    this.bank.onBuy = (name, what) => this.deeds.add(this.players.find(p => p.name === name), what === 'part' ? 'parts' : 'bought');
     this.quiz = null;       // the math break (quiz.js), while it is on
     this.quizClock = 0;     // seconds played since the last one
     this.dt = 0;
@@ -392,6 +421,7 @@ export class Game {
     this.gates = new Gates(this.scene, L.marks, glow);
     this.powerups = new PowerUps(this.scene, L.wreck, Z.wreck);
     this.loot = new Loot(this.scene, L.wreck, Z.wreck);
+    this.powerups.ground = this.loot.ground = (x, y) => this.destruction.heightAt(x, y);
     this.strewLoot();
     addEventListener('keydown', e => this.onKey(e));
     if (params.has('race') && this.race.tracks.length) {
@@ -455,7 +485,7 @@ export class Game {
       this.castle.place(p, this.players.indexOf(p));
     } else if (t) {
       t.remove(this.scene);
-      p.tank = new Tank(this, p, t.x, t.y, t.angle, t.maxHp);
+      p.tank = new Tank(this, p, t.x, t.y, t.angle, t.baseHp);
     }
     sound.join();
   }
@@ -695,7 +725,10 @@ export class Game {
     const c = this.castle;
     if (this.mode === 'castle') {   // preparing: on with the wave; during one it stops the game (not by a late press)
       if (c.state === 'prepare') c.startWave();
-      else if (!c.playing) c.start();
+      else if (!c.playing) {
+        c.start();
+        this.deeds.begin();
+      }
       else if (c.waveTime > 3) c.enter();
       return;
     }
@@ -722,7 +755,10 @@ export class Game {
       this.garage.serve(p);
       return;
     }
-    if (!this.shopOpen()) return;
+    if (!this.shopOpen()) {   // no shop now: between games their achievements (trophies.js)
+      if (this.inLobby()) this.hud.trophies?.toggle(true, p.name);
+      return;
+    }
     const tiles = this.mode === 'castle' ? CASTLE_SHOP : SHOP;   // traps in castle defence only
     if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
       p.ownQuiz = new Quiz([p], this.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, tiles);
@@ -777,6 +813,7 @@ export class Game {
     this.destruction.restoreAll();
     this.strewLoot();
     for (const p of this.players) p.score = 0;
+    this.deeds.begin();
     this.toCentre();
     sound.join();
   }
@@ -806,6 +843,7 @@ export class Game {
     if (this.mode !== 'coop' || this.coop.state === 'play' || !this.players.length) return;
     this.weapons.clear();
     this.coop.start();
+    this.deeds.begin();
   }
 
   setMode(mode) {
@@ -908,6 +946,7 @@ export class Game {
     r.state = 'countdown';
     r.timer = COUNTDOWN;
     r.clock = 0;
+    this.deeds.begin();
     sound.join();
   }
 
@@ -951,7 +990,7 @@ export class Game {
         // a gate missed: back to it, or the tank blows up and comes back before it (Race.pastGate)
         const t = p.tank, past = t && t.alive && !t.sinking ? r.pastGate(p, t.x, t.y) : 0;
         if (past > MISS_LIMIT) {
-          this.killTank(t);
+          this.killTank(t);   // (which spoils a clean race too)
           p.label = { text: 'ZGREŠENA VRATA!', time: this.time };
           this.missed = (this.missed || 0) + 1;
         } else if (past > MISS_WARN && (!p.label || this.time - p.label.time > 2.5)) {
@@ -964,6 +1003,7 @@ export class Game {
             p.score++;
             r.finishTimer = FINISH_WAIT;
           }
+          this.deeds.finished(p);
           sound.join();
         }
       }
@@ -1114,11 +1154,33 @@ export class Game {
   // (correction areas first, then rubble from destruction.js; shells see only the rubble). reach: false skips the
   // full-map flood fill, for changes that only open space (they never make a spawn spot invalid)
   refreshArea(bounds, { reach = true } = {}) {
-    const rubble = this.destruction.areas();
-    const range = applyAreas(this.map.tank, [...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.garage?.ground() || [])], bounds);
-    applyAreas(this.map.shot, [...rubble, ...this.castle.areas()], bounds);
-    updateFieldTexture(this.renderer, this.world.fieldTex, this.map, range);
+    const [ground, air] = this.fieldAreas(this.destruction.areas());
+    const range = applyAreas(this.map.tank, ground, bounds);
+    applyAreas(this.map.shot, air, bounds);
+    this.fieldsChanged(range);
     if (reach) this.updateReach();
+  }
+
+  // what changes the tank field and the shell field, in order
+  fieldAreas(rubble) {
+    return [[...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.garage?.ground() || [])],
+            [...rubble, ...this.castle.areas()]];
+  }
+
+  fieldsChanged(range) {
+    this.fieldsVersion++;   // what destruction.js has half worked out is out of date
+    updateFieldTexture(this.renderer, this.world.fieldTex, this.map, range);
+  }
+
+  // refreshArea bit by bit: a generator whose result goes to commitFields, as long as fieldsVersion is still the same
+  * solveFields(bounds, rubble) {
+    const [ground, air] = this.fieldAreas(rubble);
+    return [yield* solveAreas(this.map.tank, ground, bounds), yield* solveAreas(this.map.shot, air, bounds)];
+  }
+
+  commitFields([ground, air]) {
+    commitAreas(this.map.shot, air);
+    this.fieldsChanged(commitAreas(this.map.tank, ground));
   }
 
   update(dt) {
@@ -1157,12 +1219,13 @@ export class Game {
     const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
     const bounds = this.viewBounds();
     // before the start of a race everyone waits on the grid
-    const held = this.mode === 'race' && this.race.state !== 'racing';
+    const waiting = this.mode === 'race' && this.race.state !== 'racing';
     const pace = this.mode === 'race' ? RACE_PACE : 1, top = TANK_SPEED * pace;
     for (const t of this.players.map(p => p.tank)) {
       if (t && t.alive && t.sinking) this.sink(t, dt);
     }
     for (const t of tanks) {
+      const held = waiting || !!t.flight;   // flying their plane (plane.js): the tank stands still
       // their own panel open: a controller drives with the left stick and fires with RT / RB, as the D-pad
       // and A work the panel (updateDesks); a keyboard player answers with digits and Enter (deskKey)
       const pad = this.pad(t.player), desk = !!t.player.desk && pad?.kind === 'pad', fire = desk ? 'shoot' : 'fire';
@@ -1174,6 +1237,8 @@ export class Game {
       t.kick = Math.max(0, t.kick - dt * 6);
       t.invuln -= dt;
       t.turbo -= dt;
+      t.chill -= dt;
+      t.dirt -= dt;
       const rush = this.stunts.rush(t, dt);
       t.shield -= dt;
       t.grace -= dt;
@@ -1189,19 +1254,19 @@ export class Game {
       }
       t.speedNow = 0;
       if (!pad) { t.go = 0; continue; }
-      const [mx, my] = held || t.carried || t.fly ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js)
+      const [mx, my] = held || t.carried || t.bound || t.fly ? [0, 0] : desk ? pad.stick : pad.move;   // carried: in a bad Santa's hands (coop.js); bound: a snake round it
       let push = 0;   // the share of full speed the driver wants
       if (mx || my) {
         const target = Math.atan2(-my, mx);   // pads are y-down, the map is y-up
-        t.angle = approachAngle(t.angle, target, TURN_SPEED * stats.turn * pace * boost * dt);
+        t.angle = approachAngle(t.angle, target, TURN_SPEED * stats.turn * (t.dirt > 0 ? DIRTY : 1) * pace * boost * dt);
         push = Math.min(1, Math.hypot(mx, my)) * Math.max(0, Math.cos(angleDiff(t.angle, target)));
       }
-      if (held || t.carried) t.go = 0;
+      if (held || t.carried || t.bound) t.go = 0;
       else if (!t.fly) t.go = push > t.go ? Math.min(push, t.go + dt * stats.accel / PICK_UP) : Math.max(push, t.go - dt / BRAKE);
       if (!stats.slide || t.go < 0.05 || t.fly) t.way = t.angle;
       else t.way += angleDiff(t.way, t.angle) * (1 - Math.exp(-dt / stats.slide));
       if (t.go > 0 && !t.fly) {
-        const own = top * stats.speed;
+        const own = top * stats.speed * (t.chill > 0 ? CHILLED : 1);
         const speed = Math.min(top * CHAIN[CHAIN.length - 1],
                                own * Math.min(Math.max(MAX_SPEED, rush), boost * Math.max(rush, t.turbo > 0 ? TURBO_SPEED : 1)));
         const fwd = speed * t.go;
@@ -1234,6 +1299,7 @@ export class Game {
         t.speedNow = moved / dt;
         t.tread += moved;
         t.treadPhase += moved;
+        this.deeds.drove(t, moved);
         if (t.tread > 0.6 * TANK_SCALE) {
           const long = Math.max(0.9 * TANK_SCALE, t.tread + 0.3);   // the marks in the snow join up at any speed
           t.tread = 0;
@@ -1244,7 +1310,8 @@ export class Game {
           }
         }
       }
-      if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
+      if (t.flight) ;   // the stick is the plane's
+      else if (pad.aim != null) t.turret = approachAngle(t.turret, -pad.aim, TURRET_SPEED * dt);
       else if (pad.turretRot) t.turret -= pad.turretRot * KB_TURRET_SPEED * dt;
       if (stats.aim && !held && !housed) autoAim(this, t, dt, pad.aim != null || !!pad.turretRot, BULLET_SPEED * stats.shell + this.carry(t, t.turret));
       if (stats.zap && !held && !housed && !t.sinking && t.alive && this.running()) autoZap(this, t, dt);
@@ -1262,9 +1329,9 @@ export class Game {
     this.jumps.update(dt);
     this.stunts.update(dt);
     const takers = !this.battleOn() || (this.mode === 'coop' && this.coop.state !== 'play') ? [] : tanks.filter(t => !t.fly && !t.sinking);
-    for (const [t, type] of this.loot.update(dt, this.time, takers)) this.powerUp(t, type);
+    for (const [t, type] of this.loot.update(dt, this.time, takers)) this.openBox(t, type);
     if (this.mode === 'race' && this.race.state === 'racing') {
-      for (const [t, type] of this.powerups.update(dt, this.time, tanks.filter(t => !t.fly), t => t.player.boost)) this.powerUp(t, type);
+      for (const [t, type] of this.powerups.update(dt, this.time, tanks.filter(t => !t.fly), t => t.player.boost)) this.openBox(t, type);
     } else {
       this.powerups.update(dt, this.time, [], () => 0);
     }
@@ -1297,10 +1364,11 @@ export class Game {
     this.updateBullets(dt);
     this.weapons.update(dt);
     this.destruction.update(dt);
-    this.marks.update(i => this.destruction.state[i].phase === 'standing');
+    this.marks.update(i => this.destruction.state[i].phase, (x, y) => this.destruction.heightAt(x, y));
     this.updateParticles(dt);
     this.updateCamera(dt);
     this.updateEngines(false);
+    this.deeds.update(dt);
   }
 
   // engine sound for every tank on the road: pitch from its speed, panned by where it is on screen
@@ -1336,23 +1404,40 @@ export class Game {
     t.cheer = 0;   // the turret back where it really points
     this.shots++;
     const racing = this.mode === 'race' && this.race.state === 'racing';
-    const stray = racing ? SPREAD * (1 - t.player.boost) * (Math.random() + Math.random() - 1) : 0;
-    const spread = t.triple > 0 ? [-TRIPLE_ANGLE, 0, TRIPLE_ANGLE] : [0];
-    if (t.triple > 0) t.triple--;
-    const c0 = Math.cos(t.turret), s0 = Math.sin(t.turret), own = BULLET_SPEED * t.stats.shell, life = BULLET_LIFE * t.stats.range / t.stats.shell;
-    let x = t.x + c0 * 2.4 * TANK_SCALE, y = t.y + s0 * 2.4 * TANK_SCALE;
-    if (t.z > 0) [x, y] = this.castle.below(x, y, t.z + 1);
-    else if (this.map.shot.at(x, y) < BULLET_R) { x = t.x; y = t.y; }   // barrel inside a wall
-    for (const da of spread) {
-      const a = t.turret + stray + da, c = Math.cos(a), s = Math.sin(a), fast = own + this.carry(t, a);
-      const mesh = quad(1.8 * TANK_SCALE, 1.8 * TANK_SCALE, this.glow, { blending: THREE.AdditiveBlending, depthTest: !this.over });
-      mesh.material.color.setRGB(...t.player.color.map(v => Math.min(1, v / 255 + 0.45)));
+    const smear = t.dirt > 0 ? DIRT_STRAY * (Math.random() * 2 - 1) : 0;
+    const stray = smear + (racing ? SPREAD * (1 - t.player.boost) * (Math.random() + Math.random() - 1) : 0);
+    const { stats } = t, triple = t.triple > 0, tint = partOf('gun', t.player.fit.gun)?.tint || t.player.color;
+    if (triple) t.triple--;
+    this.deeds.did(t.player, 'shots');
+    // the angles of all it fires at once, off the turret's
+    const fan = stats.pellets || triple ? Math.max(triple ? 3 : 1, stats.pellets + (triple ? 2 : 0)) : 1, gap = stats.pellets ? FAN : TRIPLE_ANGLE;
+    const ways = Array.from({ length: fan }, (_, i) => (i - (fan - 1) / 2) * gap);
+    if (stats.back) ways.push(Math.PI);
+    const own = BULLET_SPEED * stats.shell, life = BULLET_LIFE * stats.range / stats.shell;
+    const counted = { left: ways.length, done: false };   // one shot, for the achievements
+    const snake = t.bound;
+    if (snake) this.deeds.shell({ owner: t, counted, struck: new Set([snake]) });
+    for (const da of ways) {
+      if (t.bound) {   // whatever it fires goes into the snake round it
+        this.burst(t.x + Math.cos(t.turret + da) * 2, t.y + Math.sin(t.turret + da) * 2, 8, tint, 8, 0.3, 1.4);
+        this.horde.hurt(t.bound, 1, t);
+        if (snake.dead) snake.prey = t.bound = null;
+        continue;
+      }
+      const from = t.turret + (da === Math.PI ? da : 0), c0 = Math.cos(from), s0 = Math.sin(from);
+      let x = t.x + c0 * 2.4 * TANK_SCALE, y = t.y + s0 * 2.4 * TANK_SCALE;
+      if (t.z > 0) [x, y] = this.castle.below(x, y, t.z + 1);
+      else if (this.map.shot.at(x, y) < BULLET_R) { x = t.x; y = t.y; }   // barrel inside a wall
+      const a = t.turret + stray + da + stats.stray * (Math.random() * 2 - 1), c = Math.cos(a), s = Math.sin(a), fast = own + this.carry(t, a);
+      const size = (stats.splash ? 2.8 : stats.pellets ? 1.3 : 1.8) * TANK_SCALE;
+      const mesh = quad(size, size, this.glow, { blending: THREE.AdditiveBlending, depthTest: !this.over });
+      mesh.material.color.setRGB(...tint.map(v => Math.min(1, v / 255 + (tint === t.player.color ? 0.45 : 0.1))));
       mesh.renderOrder = L.bullet;
       this.scene.add(mesh);
-      this.bullets.push({ x, y, vx: c * fast, vy: s * fast, life,
-                          bounces: BULLET_BOUNCES, owner: t, bounced: false, mesh, over: t.z > 0 ? HIGH_CLEAR : 0 });
+      this.bullets.push({ x, y, vx: c * fast, vy: s * fast, life, bounces: stats.splash ? 0 : stats.bounces || BULLET_BOUNCES,
+                          owner: t, bounced: false, mesh, over: t.z > 0 ? HIGH_CLEAR : 0, stats, tint, counted, struck: null });
+      this.burst(x, y, 4, tint, 6, 0.15, 1.2);
     }
-    this.burst(x, y, 4, t.player.color, 6, 0.15, 1.2);
     sound.shot();
     this.pad(t.player)?.rumble(0.2, 0.4, 60);
   }
@@ -1360,9 +1445,12 @@ export class Game {
   updateBullets(dt) {
     const tanks = this.players.map(p => p.tank).filter(t => t && t.alive && !t.sinking);
     for (const b of this.bullets) {
+      const { stats } = b;
+      if (stats.seek) this.seek(b, dt);
       const fast = Math.hypot(b.vx, b.vy), steps = Math.ceil(fast * dt / 0.3);
       b.life -= dt;
       if (b.life <= 0) b.dead = true;
+      if ((stats.pierce || stats.splash || stats.chill) && Math.random() < dt * 40) this.burst(b.x, b.y, 1, b.tint, 2, 0.3, 1.3);   // its trail
       for (let k = 0; k < steps && !b.dead; k++) {
         b.x += b.vx * dt / steps;
         b.y += b.vy * dt / steps;
@@ -1375,33 +1463,77 @@ export class Game {
             [b.x, b.y] = this.map.shot.collideCircle(b.x, b.y, BULLET_R);
             b.bounced = true;
             sound.wall();
-            this.destruction.hit(b.x, b.y);
           } else {
             b.dead = true;
             this.burst(b.x, b.y, 8, [255, 200, 120], 10, 0.25, 0.9);
-            this.destruction.hit(b.x, b.y);
           }
+          for (let i = 0; i < (stats.wall || 1); i++) this.destruction.hit(b.x, b.y, b.owner);
         }
         if (this.horde) {   // no friendly fire: shells only hit zombies
-          const z = !b.dead && this.horde.zombieAt(b.x, b.y, BULLET_R);
-          if (z) {
-            b.dead = true;
-            this.horde.hurt(z, 1, b.owner);
-          }
+          const z = !b.dead && this.horde.zombieAt(b.x, b.y, BULLET_R, b.struck, b.owner);
+          if (z) this.strike(b, z);
           continue;
         }
         for (const t of tanks) {
-          if (b.dead || (t === b.owner && !b.bounced) || !t.alive) continue;
-          if (Math.hypot(t.x - b.x, t.y - b.y) < TANK_R + BULLET_R) {
-            b.dead = true;
-            this.hitTank(t, b.owner);
-          }
+          if (b.dead || (t === b.owner && !b.bounced) || !t.alive || b.struck?.has(t)) continue;
+          if (Math.hypot(t.x - b.x, t.y - b.y) < TANK_R + BULLET_R) this.strike(b, t);
         }
       }
-      b.mesh.position.set(b.x, b.y, Z.bullet);
+      b.mesh.position.set(b.x, b.y, Z.bullet + this.destruction.heightAt(b.x, b.y));
+      if (b.dead && stats.splash) this.splash(b);
     }
-    for (const b of this.bullets.filter(b => b.dead)) this.scene.remove(b.mesh);
+    for (const b of this.bullets.filter(b => b.dead)) {
+      this.scene.remove(b.mesh);
+      this.deeds.shell(b);
+    }
     this.bullets = this.bullets.filter(b => !b.dead);
+  }
+
+  // shell b has hit o, a tank or a monster
+  strike(b, o) {
+    const { stats } = b, mine = o === b.owner;
+    if (!mine) (b.struck ||= new Set()).add(o);   // (one's own shell coming back is no hit)
+    if (!stats.pierce || mine) b.dead = true;
+    if (o instanceof Tank) this.hitTank(o, b.owner, 1, b);
+    else this.horde.hurt(o, 1, b.owner);
+    if (!stats.chill) return;
+    this.burst(o.x, o.y, 12, b.tint, 5, 0.6, 1.8);
+    if (!(o instanceof Tank)) o.slow = Math.max(o.slow || 0, stats.chill * 1.5);
+    else if (!o.housed && !(o.grace > 0) && !(o.shield > 0)) o.chill = stats.chill;
+  }
+
+  // a shell that bursts: everyone near it but whoever it hit already
+  splash(b) {
+    this.burst(b.x, b.y, 24, [255, 160, 60], 14, 0.45, 2.6);
+    this.burst(b.x, b.y, 8, [255, 240, 200], 6, 0.25, 3.4);
+    this.scorches.add(b.x, b.y, rand(0, 6.3), 5, 5);
+    sound.boom();
+    for (const o of this.weapons.foes(b.owner)) {
+      if (b.struck?.has(o) || Math.hypot(o.x - b.x, o.y - b.y) > b.stats.splash + o.r) continue;
+      (b.struck ||= new Set()).add(o);
+      this.damage(o, 1, b.owner);
+    }
+  }
+
+  // a shell that turns after the nearest enemy ahead of it
+  seek(b, dt) {
+    const way = Math.atan2(b.vy, b.vx);
+    let best = null, bestD = SEEK_RANGE;
+    for (const o of this.weapons.foes(b.owner)) {
+      if (o.housed || o.under || o.falling) continue;
+      const d = Math.hypot(o.x - b.x, o.y - b.y);
+      if (d < bestD && Math.abs(angleDiff(way, Math.atan2(o.y - b.y, o.x - b.x))) < SEEK_CONE) { best = o; bestD = d; }
+    }
+    if (!best) return;
+    const a = approachAngle(way, Math.atan2(best.y - b.y, best.x - b.x), b.stats.seek * dt), v = Math.hypot(b.vx, b.vy);
+    b.vx = Math.cos(a) * v;
+    b.vy = Math.sin(a) * v;
+  }
+
+  // a ? box driven over
+  openBox(t, type) {
+    this.deeds.did(t.player, 'boxes');
+    this.powerUp(t, type);
   }
 
   powerUp(t, type) {
@@ -1426,17 +1558,21 @@ export class Game {
     return this.horde ? [...tanks, ...this.horde.zombies.filter(z => !z.dead)] : tanks;
   }
 
-  // may a weapon fired by tank `by` hurt target o: in co-op only zombies
+  // may a weapon fired by tank `by` hurt target o: in co-op only zombies, but for the mosquito on that very tank
   foe(by, o) {
-    return o !== by && (!this.horde || !(o instanceof Tank));
+    return o !== by && !(o.host && o.host === by) && (!this.horde || !(o instanceof Tank));
   }
 
-  damage(o, dmg, by) {
+  // how: the special weapon it is from, for the achievements
+  damage(o, dmg, by, how = null) {
+    this.how = how;
     if (o instanceof Tank) this.hitTank(o, by, dmg);
     else this.horde.hurt(o, dmg, by);
+    this.how = null;
   }
 
-  hitTank(t, by, dmg = 1) {
+  // shell: the one that hit it, if it was one
+  hitTank(t, by, dmg = 1, shell = null) {
     if (!t.alive) return;   // already destroyed by another part of the same blast
     if (t.housed || t.grace > 0) return;   // at the mechanic's, or just out of there
     this.burst(t.x, t.y, 10, [255, 220, 150], 12, 0.3, 1.2);
@@ -1447,11 +1583,11 @@ export class Game {
     this.pad(t.player)?.rumble(0.6, 0.8, 200);
     sound.hit();
     if (t.hp > 0) return;
-    this.killTank(t, by);
+    this.killTank(t, by, shell);
   }
 
   // destroyed (or crushed against a wall by the co-op camera)
-  killTank(t, by = null) {
+  killTank(t, by = null, shell = null) {
     t.alive = false;
     if (by && by.kind) this.horde.taunt(by);   // a monster
     else if (by && by.alive && by.player && by.player !== t.player) startCheer(this, by);
@@ -1467,12 +1603,15 @@ export class Game {
       if (by && by.player !== t.player) by.player.score++;
       else t.player.score = Math.max(0, t.player.score - 1);
     }
+    this.deeds.tankLost(t, by, shell);
     this.explode(t);
   }
 
   fallIn(t) {
     t.sinking = SINK_TIME;
     t.silence();
+    this.deeds.did(t.player, 'splash');
+    this.deeds.run(t.player).dirty = true;   // no clean race
     this.splashes = (this.splashes || 0) + 1;
     this.burst(t.x, t.y, 30, [150, 200, 255], 9, 0.6, 2.2);
     this.burst(t.x, t.y, 14, [235, 245, 255], 4, 0.9, 3);
@@ -1508,15 +1647,21 @@ export class Game {
     wreck.pose(t.x, t.y, t.angle, t.turret + rand(-1, 1));
     wreck.root.scale.z *= WRECK_FLAT;
     wreck.root.position.z = t.z;
+    if (!t.z) {
+      const [heap, up] = footing((x, y) => this.destruction.heightAt(x, y), t.x, t.y, t.angle);
+      wreck.root.position.z += heap;
+      wreck.root.quaternion.premultiply(TILT.setFromUnitVectors(UP, up));
+    }
     this.wrecks.push(wreck);
     if (this.wrecks.length > MAX_WRECKS) this.wrecks.shift().remove();
   }
 
   // additive sparks: n particles of a colour, speed in m/s, life in s, size in m
   burst(x, y, n, color, speed, life, size) {
+    const z = Z.fx + this.destruction.heightAt(x, y);
     for (let i = 0; i < n && this.fxFree.length; i++) {
       const a = rand(0, Math.PI * 2), v = speed * rand(0.2, 1);
-      this.particles.push({ i: this.fxFree.pop(), x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      this.particles.push({ i: this.fxFree.pop(), x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
                             life: life * rand(0.6, 1.2), max: life * 1.2, size: size * rand(0.6, 1.3),
                             color: color.map(c => c / 255) });
     }
@@ -1537,7 +1682,7 @@ export class Game {
         continue;
       }
       const s = p.size * (0.5 + k);
-      this.fx.set(p.i, p.x, p.y, 0, s, s);
+      this.fx.set(p.i, p.x, p.y, 0, s, s, p.z);
       col.setXYZ(p.i, p.color[0] * k, p.color[1] * k, p.color[2] * k);
     }
     col.needsUpdate = true;
@@ -1633,6 +1778,7 @@ export class Game {
     const t0 = performance.now();
     this.update(dt);
     for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
+    this.weapons.planes.sync();
     const t1 = performance.now();
     this.map.photos?.update(this.cam.x, this.cam.y, ...this.halfView(this.cam.view), dt);
     this.snow.draw(this.renderer, this.camera, this.halfView(this.cam.view), this.paused ? 0 : dt, this.editor.active);
