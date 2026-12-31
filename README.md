@@ -1,7 +1,7 @@
 # Tromostovje
 
-A local multiplayer top-down tank game on the real centre of Ljubljana: the map is the GURS orthophoto
-(25 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
+A local multiplayer top-down tank game on the real centre of Ljubljana: the map is the city's 2025 orthophoto
+(12.5 cm per pixel) of a 1 km square around Tromostovje, and buildings and the Ljubljanica are real obstacles
 taken from OpenStreetMap. Bridges and passages through buildings are open; narrow streets a tank could
 get stuck in are widened. Drive into the Ljubljanica and the tank sinks, then comes back on the same bank.
 Four modes: a battle, races on ten loops through the city, co-op against zombies and monsters, and the defence of
@@ -151,7 +151,7 @@ left/right picks the digit, A submits. Keyboard players can also type the digits
 The game waits until everyone is done. Demo bots don't take part.
 
 Each player's questions come from their own file, `vprasanja/<name>.txt`, which includes sets from `vprasanja/sklopi/`: Klara has English
-(5th grade), Eva maths for the 2nd grade (and the made-up sums above), Žiga and Tilen for the 3rd, Filip for the 4th. Change the `vključi:` line to change that.
+(5th grade), Žiga and Eva maths for the 2nd grade (and the made-up sums above), Tilen for the 3rd, Filip for the 4th. Change the `vključi:` line to change that.
 With a choice of answers up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
 Fando, Boss and Biba have maths for the 2nd grade, as Eva. With `jezik: cs` in a player's file the game talks to them in Czech
 (questions, shop and notes; `sklopi/slovenscina-cs.txt` teaches Slovenian to Czechs).
@@ -262,9 +262,11 @@ The editor only appears with the local server, not on a static host.
     python3 tools/build_collision.py   # data/map.json -> data/collision.png (distance fields), widens narrow streets
     python3 tools/build_tracks.py      # data/streets.json + collision.png -> data/tracks.json (~3 min)
 
-**Ljubljana 3 km** (in the list: Ljubljana, VELIK) has its walls, houses and tracks in `data/city/`; its aerial photos (about 40 MB) are not in git:
-`python3 tools/fetch_photos.py` downloads them once. Without them the game shows a drawn plan there.
-**Želiv** (a big map in the Czech Republic) is made the same way, in `data/zeliv/`; its photos (© ČÚZK, CC BY 4.0): `python3 tools/fetch_photos.py --map zeliv`.
+**Ljubljana 3 km** (in the list: Ljubljana, VELIK) has its walls, houses and tracks in `data/city/`. Ljubljana's aerial photos, for both its maps, are in `data/photo/`:
+about 123 MB, in git. `python3 tools/fetch_photos.py` downloads any that are missing (`--middle`: only the small map's).
+Where there is none the game shows a drawn plan.
+`data/ortho.jpg` (GURS) is now only for the tools, such as `roof_colors.py`.
+**Želiv** (a big map in the Czech Republic) is made the same way, in `data/zeliv/`; its photos (© ČÚZK, CC BY 4.0) are not in git: `python3 tools/fetch_photos.py --map zeliv`.
 
 All three take `--map piran` for Piran (`data/piran/`; settings of both maps in `tools/maps.py` and `src/maps.js`).
 `python3 tools/street_test.py --map piran` then checks that a tank fits through every street.
@@ -300,7 +302,8 @@ neighbouring high-rises differ. Ljubljana Castle gets pale stone walls, a few ar
 For another place in Slovenia add a map to `tools/maps.py` and `src/maps.js`. When moving the centre of an existing one,
 delete its `tiles/` first: existing tiles are not downloaded again.
 
-Sources: orthophoto © GURS, DOF025 (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL);
+Sources: Ljubljana's aerial photos © Mestna občina Ljubljana, DOF 2025 (free to use and pass on, but not commercially); the tools' and
+Piran's orthophoto © GURS, DOF025 (CC BY 4.0); Želiv's © ČÚZK (CC BY 4.0); buildings, water and bridges © OpenStreetMap contributors (ODbL);
 looks of real houses after photos on Wikimedia Commons, listed in the `facades.json` files.
 
 ## Test

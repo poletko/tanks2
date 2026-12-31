@@ -278,7 +278,7 @@ async def air(args, base, cdp_port):
       p.tank.z = 12; p.item = 'teleport'; p.hopAt = 0; padF.held = new Set(['special']); press('special'); out.wall = p.tank.aim; padF.held = new Set(); return out; })()""")
     print('teleporter:', r)
     assert r['owned'] == ['teleport'] and r['round'][0] > 5 and r['round'][1] > 5 and r['round'][2] == 0, r
-    assert 19 < r['rest'] <= 20 and r['again'] == [None, 0] and r['charged'] == 0 and r['church'][0] is False and r['race'] == [], r
+    assert 19 < r['rest'] < 20.001 and r['again'] == [None, 0] and r['charged'] == 0 and r['church'][0] is False and r['race'] == [], r
     assert r['prepare'] == ['prepare', False, False] and r['wave'] == ['wave', True] and r['next'] is False and r['wall'] is None, r
     assert not page.errors, page.errors
     await page.ws.close()
@@ -641,7 +641,7 @@ async def city(args, base, cdp_port):
       const gl = g.renderer.getContext(), px = new Uint8Array(4), look = (x, y) => { Object.assign(g.cam, { x, y, view: 60, shake: 0 }); g.applyCamera(); g.camera.updateMatrixWorld(); draw(); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px].slice(0, 3); };
       window.look = look; out.edges = [m.x0, m.y0, m.size, m.tank.at(-1030, 0) < 0, m.tank.at(2060, 0) < 0]; out.n = m.buildings.length; out.editor = g.editor.available;
       // a photo in place of the plan, where there is one
-      const have = async (c, r) => (await fetch(`data/city/photo/${c}_${r}.jpg`, { method: 'HEAD' })).ok; out.photo = await have(0, 0);
+      const have = async (c, r) => (await fetch(`data/photo/${c}_${r}.webp`, { method: 'HEAD' })).ok; out.photo = await have(0, 0);
       for (let i = 0; i < 40; i++) { look(600, 520); await wait(50); } out.faded = m.photos.of.some(v => v.z >= 1);
       let far = null; for (let x = -900; x < -100 && !far; x += 7) for (let y = 200; y < 900; y += 7) if (g.reachable(x, y) && m.tank.at(x, y) > 5 && m.water.at(x, y) > 5) { far = [x, y]; break; }
       out.far = far; out.gl = gl.getError(); out.plain = look(...far);
@@ -836,8 +836,8 @@ async def piran(args, base, cdp_port):
       // loot: strewn all over, somewhere a tank gets to; a taken box turns up elsewhere; coins and items are kept
       const L = g.loot, b = L.boxes;
       out.loot = { n: b.length, ok: b.every(o => g.reachable(o.x, o.y)), spread: Math.round(Math.max(...b.map(o => o.x)) - Math.min(...b.map(o => o.x))) };
-      const o = b[0], was = [o.x, o.y]; [p.tank.x, p.tank.y] = was; g.jumps.show(false); st(0.1);
-      out.moved = [L.picked, Math.round(Math.hypot(o.x - was[0], o.y - was[1])) > 5, o.wait > 0, !!p.label];
+      const o = b[0], was = [o.x, o.y], n0 = L.picked; [p.tank.x, p.tank.y] = was; g.jumps.show(false); st(0.1);
+      out.moved = [L.picked - n0, Math.round(Math.hypot(o.x - was[0], o.y - was[1])) > 5, o.wait > 0, !!p.label];
       p.padId = 'x'; const c0 = g.bank.coins(p.name), r0 = g.bank.count(p.name, 'raketa');
       g.powerUp(p.tank, 'coins'); g.powerUp(p.tank, 'raketa');
       out.kept = [g.bank.coins(p.name) - c0, g.bank.count(p.name, 'raketa') - r0]; p.padId = pad.id;
@@ -1281,7 +1281,7 @@ async def shop(args, base, cdp_port):
       out.sums = m.nextQuestion('Test', max => ({ text: 'do ' + max, answer: 0, unit: '' }));
       return out; })""")
     print(f"quiz: own questions {r['files']} {r['cards']}, errors {r['errors']}; deck {r['deck'][:2]}; parsed {r['parsed']}")
-    assert r['cards'] == [354, 179, 179, 141, 191, 141, 141, 141] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
+    assert r['cards'] == [354, 141, 179, 141, 191, 141, 141, 141] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
     assert r['sklopi/anglescina-5.txt'][:3] == [354, 'Angleščina', 0] and r['sklopi/druzba-5.txt'][:2] == [137, 'Družba'], r
     assert r['sklopi/matematika-2.txt'][:3] == [141, 'Matematika', 30] and not any(r[f][3] for f in r if f.endswith('.txt')), r
     assert r['parsed'] == ['Test', 50, [['Dolgo vprašanje?', 'da', 1], ['Koliko nog ima pajek?', 8, 0], ['Brez praznega vmes?', 'a', 3]], 3], r
@@ -1312,6 +1312,7 @@ async def shop(args, base, cdp_port):
                  'RT': 'fire shoot', 'SELECT': 'back', 'START': 'start', 'MODE': '', 'L3': 'map', 'R3': 'rename'}, r
 
     # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
+    await page.eval('window.game.bank.data.pads = {}')   # who played here in the parts before this one
     await tap(page, 'Space', ' ', 32)
     await pad_press(page, [0])
     names = await page.eval('window.game.players.map(p => p.name).join(",")')

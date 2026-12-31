@@ -10,6 +10,7 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
 MAPS = {
     'ljubljana': dict(
         dir=DATA,
+        photo='Ortofoto 2025: © Mestna občina Ljubljana',   # what the game shows (fetch_photos.py), not ortho.jpg
         center=(46.05090, 14.50650),   # Tromostovje, nudged south-east to take in the castle hill edge
         castle=((46.048996, 14.50848), 60),   # the courtyard, and how far round it buildings are the castle's
         middle=(490, 555),             # Tromostovje: the first race track goes past it

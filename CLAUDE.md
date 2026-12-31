@@ -12,9 +12,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   the list of them (`src/mapmenu.js`, `MapMenu`, `hud.maps`; the game is `paused` meanwhile, `paused.pad` gets the controllers); those with `city` are tagged VELIK.
 - `src/city.js`: the 3 km map (`loadCity`): the 1 km one's houses, tracks and corrections plus `data/city/` (from Peter's branch), in the same coordinates,
   so x and y run from -1024 to 2048: use `map.x0`, `map.y0`, `map.size` and `Field.at`, never cells counted from 0. Its fields are bytes (`Field.scale` 10), `map.reach`
-  comes ready. `Photos` keeps the aerial photos round the camera on the graphics card (`data/city/photo/`, `tools/fetch_photos.py`, not in git); the drawn plan shows where there are none.
+  comes ready. Its aerial photos are photos.js's; the drawn plan shows where there are none.
   The editor is off there: edit on the small map. Želiv (`data/zeliv/`, the middle 3 km of Peter's 19.5 km) has only these files, no small map, corrections or
   mechanic; its monastery is `MAP.castle` with `whole`: several buildings under one wall-walk. `MAP.words`: what the HUD calls each map's castle.
+- `src/photos.js`: `Photos` (`map.photos`, both Ljubljanas and Želiv; `MAP.photo` says where from) keeps the aerial photos round the camera on the graphics card, a coarse plan
+  under them. Ljubljana's (`data/photo/`, the city's of 2025, not for commercial use, `tools/fetch_photos.py`) are in git, Želiv's aren't.
 - `src/jumps.js`: ramps over the water (`Jumps`, from the end of Piran's pier over the harbour mouth, battle and race only): `t.fly` while in the air (no driving, no
   water, `t.lift` drawn); below `need` of full speed the tank lands short, in the water.
 - `src/stunts.js`: jumps on race tracks (`Stunts`, `game.stunts`; race only): turbo pad, ramp and burning ring, saved per track in
@@ -27,7 +29,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   breakable wall in place of the real one and its gate. A fallen stretch opens the tank field (`ground()`), monsters follow
   `Flow` (Dijkstra on a 1 m grid, recomputed when a stretch falls) through it to Tartinijev trg and take the town's
   `lives`; `z.coming`/`z.through` mark those on the way. Its camera (`look`) follows the tanks, never past `view`, the whole of it (`bounds()`). Fallen stretches are rebuilt weaker between waves.
-- `src/world.js`: ground (`data/ortho.jpg`), drivable-area overlay (shader on `collision.png`), buildings
+- `src/world.js`: ground (`map.photos`, on Piran `ortho.jpg`), drivable-area overlay (shader on `collision.png`), buildings
   extruded to `buildingHeight()` with orthophoto roofs and sun-shaded walls. `Z` holds layer heights.
 - `src/snow.js`: snowfall (`Snow`, `game.snow`; N): `level` 0-1 lies everywhere but on water; `snowy(material)` lets it settle on a basic
   material (ground, roofs, rubble), the facades, wall-walk and `Rig`s take `SNOW_LEVEL`. Marks (`track`, `clear`: treads, monsters' feet, every

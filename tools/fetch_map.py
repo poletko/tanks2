@@ -311,7 +311,7 @@ def main():
         json.dump(streets, f, separators=(",", ":"))
     print("streets", len(streets))
     data.update(size=SIZE_M, tiles=TILES, center=[CENTER_LAT, CENTER_LON],
-                attribution="Ortofoto: GURS DOF025 (CC BY 4.0) · Stavbe in voda: © OpenStreetMap (ODbL)")
+                attribution=MAP.get("photo", "Ortofoto: GURS DOF025 (CC BY 4.0)") + " · Stavbe in voda: © OpenStreetMap (ODbL)")
     with open(os.path.join(root, "map.json"), "w") as f:
         json.dump(data, f, separators=(",", ":"))
     print({k: len(v) for k, v in data.items() if isinstance(v, list)})

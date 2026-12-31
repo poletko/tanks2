@@ -6,6 +6,7 @@ const KEY = 'tromostovje.map';
 const LJUBLJANA = {
   name: 'LJUBLJANA', icon: '🐉', title: 'TROMOSTOVJE', loading: 'Nalagam Ljubljano …',
   data: 'data/',
+  photo: { base: 'data/photo/', square: 128, type: 'webp' },   // aerial photos in squares (photos.js); without it data's ortho.jpg
   spawn: [490, 555],       // Tromostovje in map metres: where players start and what is flown over meanwhile
   spawnRadius: 140,
   castleHeight: 18,        // Ljubljana Castle: OSM has no height for the main ring
@@ -48,6 +49,7 @@ export const MAPS = {
   zeliv: {
     name: 'ŽELIV', icon: '🌾', title: 'ŽELIV', loading: 'Nalagam Želiv …',
     city: 'data/zeliv/',
+    photo: { base: 'data/zeliv/photo/', square: 256, type: 'jpg' },
     attribution: 'Ortofoto: © ČÚZK (CC BY 4.0) · Stavbe in voda: © OpenStreetMap (ODbL)',
     spawn: [555, 494],       // the square before the monastery
     spawnRadius: 150,

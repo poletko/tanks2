@@ -5,8 +5,9 @@ data/tiles/
 data/piran/osm_raw.json
 data/piran/osm_streets_raw.json
 data/piran/tiles/
-# aerial photos of the 3 km maps (tools/fetch_photos.py)
+# aerial photos (tools/fetch_photos.py): Ljubljana's, data/photo/, are in git; its old ones and Želiv's are not
 data/city/photo/
+data/photo/*.part
 data/zeliv/photo/
 # debug output
 data/tracks_debug.png

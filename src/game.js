@@ -1,7 +1,7 @@
 // Tromostovje tanks: top-down local multiplayer on the real Ljubljana old town.
 // Tuning follows Tank Arena at 10 Arena pixels per metre (a tank is 4 m across).
 import * as THREE from '../vendor/three.module.js';
-import { fetchRetry } from './load.js';
+import { fetchRetry, loadImage } from './load.js';
 import { loadMap, reachable, applyAreas, solveAreas, commitAreas, polygonBounds, GRID_RES } from './map.js';
 import { Input } from './input.js';
 import { TankModel } from './tankmodel.js';
@@ -16,6 +16,7 @@ import { Jumps, HEIGHT as RAMP_HEIGHT } from './jumps.js';
 import { Stunts, CHAIN, TURBO_SPEED } from './stunts.js';
 import { MAP } from './maps.js';
 import { loadCity } from './city.js';
+import { Photos } from './photos.js';
 import { Snow } from './snow.js';
 import { Destruction, SHAKE, SHAKE_TIME } from './destruction.js';
 import { footing } from './rubble.js';
@@ -370,7 +371,8 @@ export class Game {
 
   async start() {
     this.map = MAP.data ? await loadMap(MAP.data) : { attribution: MAP.attribution };
-    if (MAP.city) this.map = await loadCity(MAP.city, this.map);
+    if (MAP.city) this.map = await loadCity(MAP.city, this.map, MAP.photo);
+    else if (MAP.photo) this.map.photos = new Photos(MAP.photo, await loadImage(MAP.photo.base + 'plan.webp'), 0, this.map.size);
     // the editor's corrections (tools/server.py saves them): areas opened or blocked, building heights
     this.corrections = !MAP.data ? {} : await fetchRetry(MAP.data + 'corrections.json').then(r => (r.ok ? r.json() : {}), () => ({}));
     this.corrections.areas = this.corrections.areas || [];
@@ -378,8 +380,9 @@ export class Game {
     for (const a of this.corrections.areas) applyAreas(this.map.tank, this.corrections.areas, polygonBounds(a.pts));
     this.updateReach();
 
-    // no MSAA: every sprite is an alpha-textured quad, so it smooths nothing and cost 25% of the frame at 4K
-    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // MSAA smooths the edges of roofs, walls and the 3D models; about 6 ms a frame at a full 4K on integrated graphics (UHD), less
+    // at MAX_RENDER_PIXELS. ?aa=0 is without it
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: !location.search.includes('aa=0') });
     renderer.setClearColor(0x1a1c18);
     this.container.appendChild(renderer.domElement);
     this.scene = new THREE.Scene();
