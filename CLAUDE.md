@@ -176,7 +176,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/touch.js`: touch controls (`touch`, the `Pad` of kind 'touch'; from Peter's branch `peter-v2`, as are the settings and music): two sticks and a bar of buttons, shown once a finger is used.
   Panels are tapped: `Quiz.tap` (`data-opt`, `data-pad`, `data-tile`), `Workshop.tap` (`data-g`), wired in main.js, where `Hud.touchPrompt` has the prompts.
 - `src/music.js`: background music (`tunes/`: lobby, battle, race; or songs of one's own in `/tank-arena/music/` on the same server), chosen by `Hud.playMusic`.
-- Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, in castle defence only `rename`: the user's wish; `Game.rename`) only in a lobby (`Game.inLobby`:
+- Players join (A), leave (B) and change names (X, F, / or R3, C, End: `special` and `rename` actions, in castle defence only `rename`: the user's wish; `Game.rename`: through all eight names, swapping with whoever has the next one) only in a lobby (`Game.inLobby`:
   race lobby/done, co-op and castle defence between games, battle until `startBattle`: `game.battle` 'lobby' or 'play', nobody fires or picks up
   boxes before; Start stops it again; demo bots start it at once; coming to it and starting it puts everyone at `MAP.spawn`, `Game.toCentre`). The user asked for joining before the start only. In a
   lobby LB/RB pick the track and `Weapons.control` does nothing.

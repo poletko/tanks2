@@ -463,26 +463,39 @@ export class Game {
 
   // ------------------------------------------------------------------ players
 
-  // the name this controller played as last time if it is free, else the first free one; after: the next free one
-  freeSlot(padId, after = null) {
-    const used = new Set(this.players.map(p => p.slot)), n = PLAYER_COLORS.length;
-    if (after == null) {
-      const last = PLAYER_COLORS.findIndex(([, name]) => name === this.bank.padName(padId));
-      if (last >= 0 && !used.has(last)) return last;
-      return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
-    }
-    for (let k = 1; k < n; k++) if (!used.has((after + k) % n)) return (after + k) % n;
-    return -1;
+  // the name this controller played as last time if it is free, else the first free one
+  freeSlot(padId) {
+    const used = new Set(this.players.map(p => p.slot));
+    const last = PLAYER_COLORS.findIndex(([, name]) => name === this.bank.padName(padId));
+    if (last >= 0 && !used.has(last)) return last;
+    return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
   }
 
-  // in a lobby (inLobby) X or R3 (F or C, / or End; at the castle only R3, C, End) switches to the next free name (and colour)
+  // in a lobby (inLobby) X or R3 (F or C, / or End; at the castle only R3, C, End) switches to the next name (and colour). One
+  // that another player has is swapped with them (with six players only two are free), and they get it back when p goes on from it.
+  // Whoever is busy at their panel keeps theirs
   rename(p) {
-    const slot = this.freeSlot(p.padId, p.slot);
-    if (slot < 0) return;
-    p.setSlot(slot);
+    const n = PLAYER_COLORS.length, s = p.swap;   // s: the last swap, { with, gave, took }
+    const back = s && this.players.includes(s.with) && !s.with.desk && s.with.slot === s.gave && p.slot === s.took ? s.with : null;
+    for (let k = 1; k < n; k++) {
+      const slot = (p.slot + k) % n, holder = this.players.find(q => q !== p && q !== back && q.slot === slot);
+      if (holder?.desk) continue;
+      const home = back ? s.gave : p.slot;
+      back?.setSlot(p.slot);
+      holder?.setSlot(home);
+      p.setSlot(slot);
+      p.swap = holder ? { with: holder, gave: home, took: slot } : null;
+      for (const q of new Set([p, back, holder])) if (q) this.renamed(q);
+      sound.join();
+      return;
+    }
+  }
+
+  // everything that goes with a player's new name
+  renamed(p) {
     this.dress(p);
     p.item = null;
-    this.bank.setPadName(p.padId, p.name);
+    if (!p.padId.startsWith('demo')) this.bank.setPadName(p.padId, p.name);
     const t = p.tank;
     if (this.mode === 'castle') {   // a tank of the new colour where the players start
       this.castle.place(p, this.players.indexOf(p));
@@ -490,7 +503,6 @@ export class Game {
       t.remove(this.scene);
       p.tank = new Tank(this, p, t.x, t.y, t.angle, t.baseHp);
     }
-    sound.join();
   }
 
   // too like a colour another player has on, or one of the players' own, playing or not

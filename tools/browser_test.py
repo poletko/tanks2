@@ -324,6 +324,27 @@ async def eight(args, base, cdp_port):
             assert m[0] == n and not m[1], (name, w, m)
         await page.eval("(() => { const g = window.game; g.setMode('battle'); step(0.2); })()")
     await page.send('Emulation.clearDeviceMetricsOverride')
+    # six players (and eight): the button goes through every name, one somebody has is swapped, and they get it back when it goes on;
+    # who is busy at their panel is left alone
+    r = await page.eval("""(() => { const g = window.game, out = {}, press = (i, k) => { pads8[i].pressed = new Set([k]); step(1 / 60); pads8[i].pressed = new Set(); step(0.05); };
+      const names = () => g.players.map(p => p.name).join(); g.quiz = null; g.quizClock = 0;
+      for (const n of [6, 8]) for (const mode of ['battle', 'race', 'coop', 'castle']) { while (g.players.length) g.leave(g.players[0]); g.bank.data.pads = {}; g.setMode(mode); step(0.1);
+        for (let i = 0; i < n; i++) press(i, 'a'); step(0.5); const log = [names()]; for (let k = 0; k < 8; k++) { press(0, 'rename'); log.push(names()); }
+        out[n + mode] = [log, g.players.every(p => p.tank?.alive && p.tank.player === p), g.players.every(p => g.bank.padName(p.padId) === p.name)]; }
+      g.setMode('battle'); step(0.1); g.players[1].desk = {}; g.rename(g.players[0]); out.busy = [g.players[0].name, g.players[1].name]; g.players[1].desk = null; return out; })()""")
+    print('eight, other names:', r)
+    every = ['Klara', 'Žiga', 'Tilen', 'Eva', 'Filip', 'Fando', 'Boss', 'Biba']
+    for n in (6, 8):
+        want = [every[:n]]
+        for k in [*range(1, 8), 0]:
+            now = every[:n]
+            now[0] = every[k]
+            if 0 < k < n:
+                now[k] = 'Klara'
+            want.append(now)
+        for mode in ('battle', 'race', 'coop', 'castle'):
+            assert r[f'{n}{mode}'] == [[','.join(w) for w in want], True, True], (n, mode, r[f'{n}{mode}'])
+    assert r['busy'] == ['Tilen', 'Žiga'], r['busy']
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -1268,8 +1289,8 @@ async def shop(args, base, cdp_port):
         const p = m.parse(await (await fetch(m.DIR + f)).text(), f);
         out[f] = [p.cards.length, p.title, p.math, p.errors];
       }
-      const set = m.questionsOf('Klara'), seen = new Set(), bad = [], sum = () => ({ text: 'sum', answer: 1, unit: '' });
-      for (let i = 0; i < set.cards.length; i++) { const q = m.nextQuestion('Klara', sum), c = set.cards.find(c => c.text === q.text); seen.add(q.text);
+      const set = m.parse(await (await fetch(m.DIR + 'sklopi/anglescina-5.txt')).text()); m.setQuestions('Deck', set); const seen = new Set(), bad = [], sum = () => ({ text: 'sum', answer: 1, unit: '' });
+      for (let i = 0; i < set.cards.length; i++) { const q = m.nextQuestion('Deck', sum), c = set.cards.find(c => c.text === q.text); seen.add(q.text);
         if (!c || q.options.length !== 3 || new Set(q.options).size !== 3 || q.options[q.answer] !== c.right) bad.push(q); }
       out.deck = [set.cards.length, seen.size, bad.slice(0, 3)];
       const t = m.parse(['# opomba', 'naslov: Test', 'računi do 50', '', 'Dolgo', 'vprašanje?', '+ da', '- ne', '',
@@ -1281,7 +1302,7 @@ async def shop(args, base, cdp_port):
       out.sums = m.nextQuestion('Test', max => ({ text: 'do ' + max, answer: 0, unit: '' }));
       return out; })""")
     print(f"quiz: own questions {r['files']} {r['cards']}, errors {r['errors']}; deck {r['deck'][:2]}; parsed {r['parsed']}")
-    assert r['cards'] == [354, 141, 179, 141, 191, 141, 141, 141] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
+    assert r['cards'] == [141] * 8 and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
     assert r['sklopi/anglescina-5.txt'][:3] == [354, 'Angleščina', 0] and r['sklopi/druzba-5.txt'][:2] == [137, 'Družba'], r
     assert r['sklopi/matematika-2.txt'][:3] == [141, 'Matematika', 30] and not any(r[f][3] for f in r if f.endswith('.txt')), r
     assert r['parsed'] == ['Test', 50, [['Dolgo vprašanje?', 'da', 1], ['Koliko nog ima pajek?', 8, 0], ['Brez praznega vmes?', 'a', 3]], 3], r
@@ -1311,7 +1332,7 @@ async def shop(args, base, cdp_port):
     assert r == {'A': 'a fire', 'B': 'b', 'C': '', 'X': 'special', 'Y': 'y', 'Z': '', 'LB': 'cycle lb', 'RB': 'fire rb shoot', 'LT': 'special',
                  'RT': 'fire shoot', 'SELECT': 'back', 'START': 'start', 'MODE': '', 'L3': 'map', 'R3': 'rename'}, r
 
-    # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next free name
+    # names: the keyboard joins as Klara (pink); the controller as Žiga; X switches Žiga to the next name
     await page.eval('window.game.bank.data.pads = {}')   # who played here in the parts before this one
     await tap(page, 'Space', ' ', 32)
     await pad_press(page, [0])

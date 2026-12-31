@@ -41,7 +41,7 @@ the players' names (coins, parts and questions stay with the player), other keys
 Up to 8 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple), Filip (blue), Fando (orange),
 Boss (yellow) and Biba (turquoise). Any mix of controllers and the two keyboard halves; Chrome before version 155 sees only 4 controllers, later ones 8. A controller or keyboard half joins as the name it
 played as last time. Players join, leave and change before a game starts only, in every mode: X (F, /; in castle
-defence only R3, C, End) switches to the next free name. Before a battle starts tanks can drive around, but not fire.
+defence only R3, C, End) switches to the next name; if somebody has it, the two swap. Before a battle starts tanks can drive around, but not fire.
 
 A Shanwan controller in its Android mode numbers its buttons its own way; the game knows it (`LAYOUTS` in `src/input.js`).
 
@@ -150,10 +150,10 @@ subtracting within 30, and word problems) on two digit wheels: stick or D-pad up
 left/right picks the digit, A submits. Keyboard players can also type the digits, Backspace and Enter.
 The game waits until everyone is done. Demo bots don't take part.
 
-Each player's questions come from their own file, `vprasanja/<name>.txt`, which includes sets from `vprasanja/sklopi/`: Klara has English
-(5th grade), Žiga and Eva maths for the 2nd grade (and the made-up sums above), Tilen for the 3rd, Filip for the 4th. Change the `vključi:` line to change that.
+Each player's questions come from their own file, `vprasanja/<name>.txt`, which includes sets from `vprasanja/sklopi/`: everyone has
+maths for the 2nd grade (and the made-up sums above). Change the `vključi:` line to change that; there are sets for other grades and subjects too.
 With a choice of answers up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
-Fando, Boss and Biba have maths for the 2nd grade, as Eva. With `jezik: cs` in a player's file the game talks to them in Czech
+With `jezik: cs` in a player's file the game talks to them in Czech
 (questions, shop and notes; `sklopi/slovenscina-cs.txt` teaches Slovenian to Czechs).
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
