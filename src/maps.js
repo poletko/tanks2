@@ -2,6 +2,9 @@
 // tools/maps.py has the tools' side); everything that differs between them is here. Switching reloads the page: the
 // map is in the address (?map=piran), else the one played last (localStorage).
 const KEY = 'tromostovje.map';
+// the only map there is to play on, whatever the address or the last game says; null: pick any. ?maps=1 in the address unlocks them
+const ONLY = 'ljubljana';
+export const LOCKED = !!ONLY && new URLSearchParams(location.search).get('maps') !== '1';
 
 const LJUBLJANA = {
   name: 'LJUBLJANA', icon: '🐉', title: 'TROMOSTOVJE', loading: 'Nalagam Ljubljano …',
@@ -68,6 +71,7 @@ export const MAPS = {
 };
 
 function pick() {
+  if (LOCKED) return ONLY;
   const asked = new URLSearchParams(location.search).get('map');
   if (MAPS[asked]) return asked;
   try {
@@ -82,7 +86,7 @@ export const MAP = MAPS[MAP_KEY];
 
 // the map named, after a reload
 export function switchMap(next) {
-  if (next === MAP_KEY || !MAPS[next]) return;
+  if (LOCKED || next === MAP_KEY || !MAPS[next]) return;
   try {
     localStorage.setItem(KEY, next);
   } catch (e) { /* storage blocked: the address says it */ }

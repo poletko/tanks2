@@ -154,6 +154,8 @@ STATS = """(() => {
 
 async def open_page(cdp_port, url, ready='window.game.fps > 0'):
     """ready: what to wait for besides loading; a test that steps the game itself needs only the first frame (`window.game.last`)"""
+    if 'maps=' not in url:   # every map (maps.js, ONLY)
+        url += ('&' if '?' in url else '?') + 'maps=1'
     req = urllib.request.Request(f'http://127.0.0.1:{cdp_port}/json/new?about:blank', method='PUT')
     target = json.load(urllib.request.urlopen(req))
     ws = await websockets.connect(target['webSocketDebuggerUrl'], max_size=64 * 2 ** 20)
@@ -638,7 +640,16 @@ async def controls(args, base, cdp_port):
     await asyncio.sleep(1)
     await page.wait_for('location.search.includes("map=piran") && window.game && window.game.last && !document.querySelector("#loading")', timeout=60)
     assert 'PIRAN' in await page.eval("document.querySelector('#maps > button').textContent")
+    # locked to the small Ljubljana: whatever the address and the last game say, and nothing opens the list
+    await page.eval("localStorage.setItem('tromostovje.map', 'zeliv')")
     await page.ws.close()
+    for q in ('?map=piran&maps=0', '?maps=0'):
+        page = await open_page(cdp_port, base + q)
+        r = await page.eval("""import('./src/maps.js').then(m => { const g = window.game, k = m.MAP_KEY; const key = code => { for (const t of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(t, { code, bubbles: true })); }; key('KeyP'); g.pickMap(true); m.switchMap('piran');
+          const held = !!g.paused; key('KeyH'); const help = document.querySelector('#help').textContent; key('KeyH');
+          return [k, !!document.querySelector('#maps'), held, /Želiv|Piran|zemljevid izbere/i.test(help), help.length > 1000, /izbira zemljevida/.test(document.querySelector('#prompt').textContent), location.search]; })""")
+        assert r == ['ljubljana', False, False, False, True, False, q] and not page.errors, (r, page.errors)
+        await page.ws.close()
 
 
 async def city(args, base, cdp_port):

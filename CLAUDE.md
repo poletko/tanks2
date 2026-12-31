@@ -7,7 +7,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 ## Files
 - `index.html`: page, HUD styles. `src/main.js`: HUD and boot. `src/game.js`: everything in play.
 - `src/maps.js`: the maps, Ljubljana (`data/`), Piran (`data/piran/`), Ljubljana 3 km (`ljubljana3`, city.js) and Želiv (`zeliv`, city.js; no `data`: nothing but squares), and what differs between them (`MAP`: spawn, jumps,
-  loot, facades, defence); `switchMap` reloads the page with `?map=` and remembers it. `tools/maps.py` is the data tools'
+  loot, facades, defence); `switchMap` reloads the page with `?map=` and remembers it. For now `ONLY` locks it to the small Ljubljana (`LOCKED`: no list, no help on the others; the user's wish); `?maps=1` unlocks it, as the browser test's `open_page` does. `tools/maps.py` is the data tools'
   side: all of them take `--map piran`. P, L3 (`map` action) in a lobby or the button under the modes opens
   the list of them (`src/mapmenu.js`, `MapMenu`, `hud.maps`; the game is `paused` meanwhile, `paused.pad` gets the controllers); those with `city` are tagged VELIK.
 - `src/city.js`: the 3 km map (`loadCity`): the 1 km one's houses, tracks and corrections plus `data/city/` (from Peter's branch), in the same coordinates,

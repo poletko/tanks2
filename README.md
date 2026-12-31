@@ -10,7 +10,8 @@ top left shows which one is on (click, Y or Tab to change it). In every mode, bu
 takes more hits the bigger it is, then sinks in a cloud of dust into a heap of rubble you can drive and shoot over. Ruins rise again
 after 2 minutes, and switching modes brings the whole city back; the castle only falls in its own mode. On-screen text is in Slovenian.
 
-The button under the mode switcher, P or L3 (left stick pressed in) in a lobby opens the list of maps; the big ones (3 x 3 km)
+For now the game is locked to the small Ljubljana (`ONLY` in `src/maps.js`; `null` there, or `?maps=1` in the address, brings the others back).
+Then the button under the mode switcher, P or L3 (left stick pressed in) in a lobby opens the list of maps; the big ones (3 x 3 km)
 are tagged VELIK. The second map is **Piran**. Battle there has ? boxes strewn around town (extras, coins, rockets, mines; a taken one turns up elsewhere) and a
 jump from the end of the pier over the harbour mouth: too slow and the tank lands in the water. Races run on six loops, and castle
 defence holds the town walls instead.

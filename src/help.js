@@ -5,6 +5,7 @@ import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { KB_MAPS, keyName } from './input.js';
 import { fill } from './keytext.js';
+import { LOCKED } from './maps.js';
 
 // color: the mode's colour in the switcher and its banner; goal: one line on what to do
 export const MODE_TEXT = {
@@ -62,9 +63,11 @@ const HELP = {
       ['🏁 Dirka', 'Trije krogi skozi označena vrata. Kdor zaostaja, je hitrejši. Uničen ali potopljen tank se vrne na progo. Kdor zgreši vrata, se mora vrniti skoznje: kdor se od njih odpelje več kot 30 m naprej, eksplodira in začne pred njimi. Na nekaterih progah so turbo polja (⚡), skakalnice in goreči obroči: zapelji naravnost čez turbo in skoči skozi sredino. Več turbo polj zapored se sešteva: 1,5×, 2×, 3×, 4× in 5× hitrosti, če naslednje ujameš, preden prejšnje poneha. Najbližji sredini dobi 3 dodatke, tisti vmes po enega, najslabši ali kdor zgreši pa zagori in dobi popravilo ({first:special}, F ali /).'],
       ['🧟 Zombiji', 'Skupaj proti pošastim. Kamera vas vodi po mestu; kdor zaostane za robom zaslona, ga lahko stisne ob zid. Po poti so raztresene škatle ? z dodatki, cekini, raketami in minami. Kdor izpade, čaka do konca igre.'],
       ['🏰 Grad', 'Pred vsakim valom je priprava: nastavi mine in pasti okoli gradu (vsak val 6 brezplačnih min in medvedja past; čakajo brez časovnika) in se z dvigalom na rumeni ploščadi pelji na obzidje. Z obzidja mino ali past vržeš tja, kamor kaže cev; top in stolpe pa postaviš kar na obzidje. V trgovini ({back}) so še avtomatski top, ledena mina, medvedja past, jama in bodeča žica, pa stolpi, ki sami ves čas branijo grad: tesla, ognjeni, minometni in ledeni. Ostanejo od vala do vala, dokler se ne porabijo, pošasti pa top in stolpe napadajo in jih lahko porušijo. Napadeni del obzidja zažari rdeče, pošast za obzidjem pa se vidi kot rdeč obris. Igre je konec, ko pade vse obzidje ali so uničeni vsi tanki.'],
+      ...(LOCKED ? [] : [   // the other maps
       ['⚓ Piran', 'Zemljevid izbereš na seznamu: gumb levo zgoraj, P ali {map} na kontrolerju v čakalnici. Veliki imajo oznako VELIK. V bitki so po mestu raztresene škatle ? z dodatki, cekini, raketami in minami; pobrana se pojavi drugje. Na koncu pomola je skakalnica čez vhod v pristanišče: zapelji naravnost in s polno hitrostjo, sicer pristaneš v vodi. V načinu Grad branite obzidje nad mestom: kjer pade, pošasti stečejo skozi na Tartinijev trg. Vsaka, ki pride tja, mestu vzame življenje (šef tri); ko jih zmanjka, je konec. Med valovi se podrti deli zgradijo na novo, a so šibkejši.'],
       ['🏙️ Ljubljana, VELIK', 'Velik zemljevid: širši center s Tivolijem, Bežigradom in Trnovim, 3 × 3 km. Igra se začne na Tromostovju, mehanik in grad sta na istem mestu. Ima deset svojih, daljših prog (1–0), za njimi pa še deset prog malega zemljevida.'],
       ['🌾 Želiv', 'Velik zemljevid: vas Želiv na Češkem in 3 × 3 km okolice, s travniki in reko Želivko. Bitka se začne pred samostanom; namesto gradu braniš samostan. Ima deset svojih prog, mehanika pa ni.'],
+      ]),
       ['❄️ Sneg', 'Vklopiš in izklopiš ga z N ali gumbom levo zgoraj. Počasi pobeli strehe in tla, na vodi pa se stopi. Tanki, pošasti in eksplozije ga odrinejo, nato ga na novo zapade.'],
     ]],
     ['Kontroler', [
@@ -85,7 +88,7 @@ const HELP = {
       ...[['Vožnja', 'up', 'left', 'down', 'right'], ['Cev', 'ccw', 'cw'], ['Strel', 'fire'], ['Orožje', 'special'], ['Naslednje orožje', 'cycle'], ['Izstop (v čakalnici)', 'leave'],
           ['Zamenjaj igralca (v čakalnici; na gradu samo s to tipko)', 'rename']]
         .map(([what, ...keys]) => [what, () => ['kb1', 'kb2'].map((h, i) => `${i ? 'desni' : 'levi'} ${keys.map(k => keyName(KB_MAPS[h][k])).join(' ')}`).join(' · ')]),
-      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · trgovina med bitko in v Gradu: M levi, L desni igralec · N sneg · P zemljevid · O nastavitve (tudi druge tipke) · H navodila'],
+      ['Skupno', 'Tab način · Enter začni ali prekini · 1–0 proga · trgovina med bitko in v Gradu: M levi, L desni igralec · N sneg' + (LOCKED ? '' : ' · P zemljevid') + ' · O nastavitve (tudi druge tipke) · H navodila'],
     ]],
     ['Dotik', [
       ['Igra', 'Levo vožnja, desno strel; če rdeči gumb povlečeš, obračaš cev. Nad njim sta kupljeno orožje in ⟳ naslednje.'],

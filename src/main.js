@@ -10,7 +10,7 @@ import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
 import { sound } from './audio.js';
 import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
-import { MAP } from './maps.js';
+import { LOCKED, MAP } from './maps.js';
 import { MapMenu } from './mapmenu.js';
 import { btn, keyOf, or, YES, START, MODE, MAPKEY, SHOP, LBRB, SHUT } from './keytext.js';
 import { SettingsPanel, applySound } from './settings.js';
@@ -63,8 +63,10 @@ class Hud {
     for (const b of this.modes.children) {
       b.addEventListener('click', () => { if (!game.running() && !game.quiz) game.setMode(b.dataset.mode); });
     }
-    this.maps ||= new MapMenu(game);
-    this.modes.append(this.maps.el);
+    if (!LOCKED) {
+      this.maps ||= new MapMenu(game);
+      this.modes.append(this.maps.el);
+    }
     const snow = document.createElement('button');
     snow.className = 'map';
     snow.title = 'Sneženje (N)';
@@ -147,7 +149,7 @@ class Hud {
     } else if (game.mode === 'castle') {
       ({ prompt, big } = this.castlePrompt(game, free));
     } else if (!race) {
-      if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG()}<div class="hint">${MODE()}: dirka po mestu, nato zombiji · ${MAPKEY()}: izbira zemljevida · H ali ?: navodila · O ali ⚙: nastavitve</div>`;
+      if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG()}<div class="hint">${MODE()}: dirka po mestu, nato zombiji${LOCKED ? '' : ` · ${MAPKEY()}: izbira zemljevida`} · H ali ?: navodila · O ali ⚙: nastavitve</div>`;
       else if (game.running()) {
         prompt = `${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · ` + `${SHOP()}: tvoja trgovina` +
                  '<br>' + (game.garage.ok ? '🔧 Mehanik: v cerkvi na Prešernovem trgu (ključ na tleh pred vrati) · ' : '') +
