@@ -137,6 +137,7 @@ class Hud {
     }).join('');
     if (bar !== this.lastBar) {
       this.bar.innerHTML = bar;
+      this.bar.classList.toggle('many', players.length > 5);
       this.lastBar = bar;
     }
     let prompt = '', big = !game.players.length;

@@ -38,8 +38,8 @@ the shop and the mechanic are tapped. **Settings** (⚙ or O): volumes, music, m
 the players' names (coins, parts and questions stay with the player), other keys for both keyboard players and other buttons for the controllers.
 
 
-Up to 5 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple) and
-Filip (blue). Any mix of controllers and the two keyboard halves. A controller or keyboard half joins as the name it
+Up to 8 players, each with their own name and colour: Klara (pink), Žiga (red), Tilen (green), Eva (purple), Filip (blue), Fando (orange),
+Boss (yellow) and Biba (turquoise). Any mix of controllers and the two keyboard halves; Chrome before version 155 sees only 4 controllers, later ones 8. A controller or keyboard half joins as the name it
 played as last time. Players join, leave and change before a game starts only, in every mode: X (F, /; in castle
 defence only R3, C, End) switches to the next free name. Before a battle starts tanks can drive around, but not fire.
 
@@ -153,8 +153,8 @@ The game waits until everyone is done. Demo bots don't take part.
 Each player's questions come from their own file, `vprasanja/<name>.txt`, which includes sets from `vprasanja/sklopi/`: Klara has English
 (5th grade), Eva maths for the 2nd grade (and the made-up sums above), Žiga and Tilen for the 3rd, Filip for the 4th. Change the `vključi:` line to change that.
 With a choice of answers up/down picks one, A submits; keyboard players can press 1, 2, 3 and Enter. Two wrong tries show the answer.
-A sixth player, Fando, is Czech and learns Slovenian (`vprasanja/fando.txt`, `jezik: cs`: questions, shop and notes in Czech); commented out in
-`PLAYER_COLORS` in `src/game.js`.
+Fando, Boss and Biba have maths for the 2nd grade, as Eva. With `jezik: cs` in a player's file the game talks to them in Czech
+(questions, shop and notes; `sklopi/slovenscina-cs.txt` teaches Slovenian to Czechs).
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
   and a new question asked.
@@ -177,7 +177,7 @@ A sixth player, Fando, is Czech and learns Slovenian (`vprasanja/fando.txt`, `je
 
 ### The mechanic (Ljubljana, battle mode)
 
-Before or during a battle drive from Prešernov trg into the Franciscan church and stop on one of the five lifts: a menu opens at that player's edge of the
+Before or during a battle drive from Prešernov trg into the Franciscan church and stop on one of the eight lifts: a menu opens at that player's edge of the
 screen, with their tank enlarged. Parts are bought with coins, stay for good and work in every mode and on both maps; parts
 owned are swapped for free. Nobody can fire or be hit inside.
 

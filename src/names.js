@@ -7,8 +7,9 @@ export const PLAYER_COLORS = [
   [[80, 200, 80], 'Tilen'],     // green
   [[145, 80, 235], 'Eva'],      // purple, well apart from Klara's pink
   [[55, 135, 245], 'Filip'],    // blue
-  // Czech, learning Slovenian: the game talks to them in Czech (vprasanja/fando.txt, lang.js). Uncomment to add this player:
-  // [[245, 150, 35], 'Fando'],    // orange
+  [[245, 150, 35], 'Fando'],    // orange
+  [[250, 225, 55], 'Boss'],     // yellow
+  [[45, 215, 215], 'Biba'],     // turquoise
 ];
 export const NAME_MAX = 12;
 

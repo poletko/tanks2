@@ -94,10 +94,10 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   a battle or castle defence (the user asked for that). While `game.quiz` is set,
   `Game.update` runs only the quiz: the game is frozen. Only players at a real controller or keyboard take part.
   What each player is asked comes from `src/questions.js`: their own plain text file `vprasanja/<name>.txt` (`fileOf`:
-  klara, ziga, tilen, eva, filip), which the user edits by hand: questions with `+` right and `-` wrong answers (a choice,
+  klara, ziga, tilen, eva, filip, fando, boss, biba), which the user edits by hand: questions with `+` right and `-` wrong answers (a choice,
   up/down or keys 1-3, two tries; wrongly tried options struck through and skipped), `= n` numbers for the wheels,
   `vključi:` other files (the sets in `vprasanja/sklopi/`: 5th grade English and social studies, maths for grades 2-4, Slovenian for Czechs),
-  `jezik: cs`: the game talks to that player in Czech (`src/lang.js`; Fando, commented out in `PLAYER_COLORS`: new notes to a player go in `NOTES_CS` too),
+  `jezik: cs`: the game talks to that player in Czech (`src/lang.js`; nobody at present: new notes to a player go in `NOTES_CS` too),
   `računi do N` made-up sums (`makeQuestion(max)`), `naslov:` the subject. Each player has a shuffled deck of their own.
   The format is described at the top of each player's file and of questions.js; keep them in step.
 - `src/weapons.js`: special weapons bought in the shop (`Weapons`): rocket, mine (goes off when touched or after
@@ -217,6 +217,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
   `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
   `air`: the plane and the teleporter: winning them, flying, bombs, guns, where one can land.
+  `eight`: eight players: where they start, their colours and questions, nothing over anything else on the screen.
   `beasts`: the monsters of beasts.js in co-op and at the castle, and the vehicles.
   `achievements`: what is counted and won, every won gun's shells, the list, stickers, keeping it all.
   `city`: the 3 km map against the small one, photos, snow, a ruin, every mode, a bot lap of its ten tracks.
@@ -244,7 +245,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `setBuildingHeight` uploads only that building's vertices (`addUpdateRange`).
 - On-screen text is Slovenian; code, comments and docs English.
 - Players are fixed people (`PLAYER_COLORS` in `names.js`: Klara pink, Žiga red, Tilen green, Eva purple, Filip
-  blue); coins and items belong to the name. The user asked for these names and colours.
+  blue, Fando orange, Boss yellow, Biba turquoise); coins and items belong to the name. The user asked for these names and colours.
 - The browser test drives timing-sensitive steps (keys, the quiz) with `game.update(1/60)` from `page.eval`: on a
   busy machine the headless renderer can drop to a frame every few seconds.
 - Must work in Safari on iPad: no APIs newer than Safari 16, controllers via `navigator.getGamepads()` only.

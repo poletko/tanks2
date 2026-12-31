@@ -490,7 +490,7 @@ export class Game {
     sound.join();
   }
 
-  // too like a colour another player has on, or one of the five players' own, playing or not
+  // too like a colour another player has on, or one of the players' own, playing or not
   clash(p, color) {
     return [...PLAYER_COLORS.map(([c]) => c).filter(c => String(c) !== String(p.own)),
             ...this.players.filter(q => q !== p).map(q => q.color)].some(c => alike(c, color));

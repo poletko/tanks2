@@ -17,6 +17,7 @@
   #view, #view canvas { position: fixed; inset: 0; display: block; }
   #players { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
              display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 120px); }
+  #players.many { width: max-content; max-width: calc(100vw - 300px); gap: 5px; }   /* six to eight: smaller, in two rows */
   .chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
           background: var(--shade); border: 2px solid var(--c); }
   .chip .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
@@ -31,6 +32,8 @@
   #prompt .hint { margin-top: 10px; font-size: 14px; font-weight: 500; opacity: 0.85; }
   #prompt .count { font-size: 96px; font-weight: 800; line-height: 1; padding: 4px 18px; }
   #prompt .row { font-size: 20px; margin: 4px 0; }
+  #players.many .chip { padding: 3px 9px; gap: 6px; font-size: 13px; } #players.many .score { font-size: 15px; }
+  #players.many .hp { font-size: 11px; letter-spacing: 0; } #players.many .ammo { font-size: 8px; } #players.many .dot { width: 9px; height: 9px; }
   .chip .lap { font-size: 13px; opacity: 0.9; }
   .chip .ammo { font-size: 11px; letter-spacing: -1px; opacity: 0.85; }
   .chip .boost { font-size: 12px; color: #7fd0ff; font-weight: bold; }
@@ -73,6 +76,7 @@
   .qcards { display: grid; gap: 10px; width: 100%; max-width: 1400px; grid-template-columns: repeat(3, 1fr); }
   .qcards.n1 { grid-template-columns: minmax(0, 620px); justify-content: center; }
   .qcards.n2, .qcards.n4 { grid-template-columns: repeat(2, minmax(0, 560px)); justify-content: center; }
+  .qcards.n7, .qcards.n8 { grid-template-columns: repeat(4, 1fr); }
   .qcard { background: #1c2029; border: 3px solid var(--c); border-radius: 14px; padding: 8px 12px;
            display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .qhead { display: flex; gap: 10px; align-items: baseline; }
@@ -156,9 +160,11 @@
   .desk { position: fixed; width: min(270px, 24vw); z-index: 2; pointer-events: none; }
   .desk.d0, .desk.d2 { left: max(10px, env(safe-area-inset-left)); }
   .desk.d1, .desk.d3 { right: max(10px, env(safe-area-inset-right)); }
-  .desk.d0 { top: 190px; } .desk.d1 { top: 112px; }
+  .desk.d0 { top: 190px; } .desk.d1 { top: 166px; }
   .desk.d2, .desk.d3 { bottom: 24px; }
-  .desk.d4 { left: calc(max(10px, env(safe-area-inset-left)) + min(280px, 25vw)); bottom: 24px; }
+  /* from the third player on only tabs lie like this, open ones are in columns (.cols): under each other on the two sides */
+  .desk.d4, .desk.d6 { left: max(10px, env(safe-area-inset-left)); } .desk.d5, .desk.d7 { right: max(10px, env(safe-area-inset-right)); }
+  .desk.d4 { top: 222px; } .desk.d6 { top: 254px; } .desk.d5 { top: 198px; } .desk.d7 { top: 230px; }
   .desk .qcard { padding: 8px 10px; font-size: 12px; background: rgba(20, 22, 18, 0.93); }
   .desk .qtext { font-size: 14px; min-height: 0; } .desk .qtext.small { font-size: 12px; }
   .desk .opts .opt { font-size: 12px; padding: 3px 6px; }
@@ -318,7 +324,8 @@
                 display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
   #desks.cols .desk { position: static; flex: 0 1 auto; width: min(270px, calc((100% - (var(--n) - 1) * 8px) / var(--n))); max-height: 100%; }
   #desks.cols .desk.tab { width: auto; max-width: min(270px, calc((100% - (var(--n) - 1) * 8px) / var(--n))); }
-  #desks.cols .d0 { order: 0; } #desks.cols .d2 { order: 1; } #desks.cols .d4 { order: 2; } #desks.cols .d3 { order: 3; } #desks.cols .d1 { order: 4; }
+  #desks.cols .qhead { flex-wrap: wrap; gap: 0 8px; }
+  #desks.cols .d0 { order: 0; } #desks.cols .d2 { order: 1; } #desks.cols .d4 { order: 2; } #desks.cols .d6 { order: 3; } #desks.cols .d7 { order: 4; } #desks.cols .d5 { order: 5; } #desks.cols .d3 { order: 6; } #desks.cols .d1 { order: 7; }
   .touching #desks.cols { align-items: flex-start; }
   body[data-mode=battle]:has(#desks.cols) #prompt.small { visibility: hidden; }   /* the middle ones lie over it */
   .garage s { text-decoration: none; cursor: pointer; } .garage [data-g] { cursor: pointer; }

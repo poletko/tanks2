@@ -2,7 +2,7 @@
 // Drawn in code, looking out of a ring in the player's colour.
 import * as THREE from '../vendor/three.module.js';
 
-const ANIMAL = { Klara: 'fox', 'Žiga': 'bear', Tilen: 'frog', Eva: 'owl', Filip: 'wolf', Fando: 'hedgehog' };
+const ANIMAL = { Klara: 'fox', 'Žiga': 'bear', Tilen: 'frog', Eva: 'owl', Filip: 'wolf', Fando: 'hedgehog', Boss: 'lion', Biba: 'ladybird' };
 const SIZE = 160;
 
 // shapes in a box of 100 x 100, the face about (50, 54)
@@ -38,6 +38,25 @@ function painter(g) {
 }
 
 const DRAW = {
+  lion({ oval, both, eyes, smile }) {
+    for (let k = 0; k < 14; k++) oval(50 + Math.cos(k * 0.449) * 30, 54 + Math.sin(k * 0.449) * 29, 11, 11, k % 2 ? '#8a4a1c' : '#a35c24');   // the mane
+    both(s => { oval(50 + s * 20, 32, 8, 8, '#e0a040'); oval(50 + s * 20, 33, 4, 4, '#8a4a1c'); });
+    oval(50, 54, 27, 26, '#f0b850');
+    both(s => oval(50 + s * 7, 66, 9.5, 7.5, '#fff0d0'));
+    eyes(12, 49, 4.2, false);
+    oval(50, 60, 6, 4.2, '#5a2a1a');
+    smile(50, 66, 8, 6);
+  },
+  ladybird({ oval, poly, both, eyes, smile }) {
+    both(s => { poly('#1c1a1c', [50 + s * 9, 34], [50 + s * 22, 14], [50 + s * 24, 16], [50 + s * 13, 36]); oval(50 + s * 23, 15, 4.5, 4.5, '#1c1a1c'); });
+    oval(50, 60, 35, 30, '#d8281e');   // wing cases, their spots
+    poly('#1c1a1c', [49, 60], [51, 60], [51, 90], [49, 90]);
+    both(s => { oval(50 + s * 25, 62, 5.5, 6, '#1c1a1c'); oval(50 + s * 14, 79, 5, 5, '#1c1a1c'); });
+    oval(50, 46, 25, 21, '#2a272b');
+    both(s => oval(50 + s * 17, 55, 4.5, 3, '#f08a8a'));
+    eyes(10, 44, 4.8);
+    smile(50, 53, 7, 6, '#fff');
+  },
   hedgehog({ oval, poly, both, eyes, smile }) {
     for (let k = 0; k <= 12; k++) {   // spines all round but the chin
       const a = Math.PI * (0.9 + k / 12 * 1.2), c = Math.cos(a), s = Math.sin(a);

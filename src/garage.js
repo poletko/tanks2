@@ -28,9 +28,9 @@ export class Garage {
     this.at = at;
     const [x0, y0, x1, y1] = this.room = at.room, [dx, dy] = at.door, w = at.width / 2;
     this.floor = [x0 + MARGIN, y0 + 0.6, x1 - MARGIN, y1 - MARGIN - 0.5];
-    // two rows of two and one at the far end: one for each possible player
+    // four rows of two: one for each possible player
     const lx = x0 + 4.8, rx = x1 - 4.8;
-    this.bays = [[lx, y0 + 9], [rx, y0 + 9], [lx, y0 + 18.5], [rx, y0 + 18.5], [(x0 + x1) / 2, y1 - 5.6]];
+    this.bays = [6, 12.6, 19.2, 25.8].flatMap(y => [[lx, y0 + y], [rx, y0 + y]]);
     const f = this.floor;
     this.areas = [[[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]],
                   [[dx - w, dy - 3], [dx + w, dy - 3], [dx + w, f[1] + 1], [dx - w, f[1] + 1]]].map(pts => ({ kind: 'open', pts }));
@@ -52,8 +52,8 @@ export class Garage {
     const g = this.game, [dx, dy] = this.at.door;
     if (!on) {
       g.players.filter(p => p.tank && this.inside(p.tank)).forEach((p, k) => {
-        const side = (k % 2 ? 1 : -1) * Math.ceil(k / 2);
-        Object.assign(p.tank, { x: dx + side * 3, y: dy - 4, angle: -Math.PI / 2, turret: -Math.PI / 2, go: 0 });
+        const c = k % 5, side = (c % 2 ? 1 : -1) * Math.ceil(c / 2);   // five side by side, the others before them
+        Object.assign(p.tank, { x: dx + side * 3, y: dy - 4 - Math.floor(k / 5) * 3.5, angle: -Math.PI / 2, turret: -Math.PI / 2, go: 0 });
         p.tank.safe = [p.tank.x, p.tank.y];
       });
       for (const p of g.players) if (p.desk instanceof Workshop) p.desk = null;

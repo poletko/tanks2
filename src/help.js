@@ -52,7 +52,7 @@ const HELP = {
   castleOnly: 'samo v načinu Grad',
   sections: [
     ['Hiter začetek', [
-      ['1. Pridruži se', '{yes} na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 5 igralcev. Igralci se pridružijo, izstopijo in zamenjajo ({first:special}, F ali /; na gradu {rename}, C ali End) samo pred začetkom, ne med igro.'],
+      ['1. Pridruži se', '{yes} na kontrolerju, preslednica (levi del tipkovnice) ali desni Ctrl (desni del). Igra do 8 igralcev. Igralci se pridružijo, izstopijo in zamenjajo ({first:special}, F ali /; na gradu {rename}, C ali End) samo pred začetkom, ne med igro.'],
       ['2. Izberi način', '{y} na kontrolerju, Tab ali klik na ime načina levo zgoraj.'],
       ['3. Začni', '{start} ali Enter začne igro in jo ustavi. Pred začetkom bitke se lahko vozite, streljati pa še ne.'],
     ]],
@@ -134,7 +134,7 @@ const HELP = {
   castleOnly: 'Castle mode only',
   sections: [
     ['Quick start', [
-      ['1. Join', '{yes} on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 5 players. Players join, leave and change ({first:special}, F or /; at the castle {rename}, C or End) before the start only, not during a game.'],
+      ['1. Join', '{yes} on a controller, Space (left half of the keyboard) or Right Ctrl (right half). Up to 8 players. Players join, leave and change ({first:special}, F or /; at the castle {rename}, C or End) before the start only, not during a game.'],
       ['2. Pick a mode', '{y} on a controller, Tab, or click the mode\'s name at the top left.'],
       ['3. Start', '{start} or Enter starts a game and stops it. Before a battle starts you can drive around, but not fire yet.'],
     ]],

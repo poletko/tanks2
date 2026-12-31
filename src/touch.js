@@ -1,6 +1,8 @@
 // Touch controls: a stick at the lower left, fire at the lower right (dragging it aims), both fixed in place, and
 // buttons for the special weapon and the next one. A bar at the bottom starts and stops games and picks tracks.
 // Nothing shows until a finger is used. `touch.take()` gives the Pad of kind 'touch' (input.js) its state every frame.
+import { PLAYER_COLORS } from './names.js';
+
 const $ = sel => document.querySelector(sel);
 
 class Touch {
@@ -106,7 +108,7 @@ class Touch {
   update(game, weapon) {
     if (!this.used || !this.box) return;
     const me = game.players.find(p => p.padId === 'touch'), others = game.players.length > 0 && !me;
-    const free = game.players.length < 5, run = game.running(), mode = game.mode, lobby = !run;
+    const free = game.players.length < PLAYER_COLORS.length, run = game.running(), mode = game.mode, lobby = !run;
     const hide = !!game.quiz || !!game.paused || !!game.editor?.active;
     const phase = mode === 'castle' && game.castle.state === 'prepare';
     const bar = [];

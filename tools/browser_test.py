@@ -179,18 +179,18 @@ async def mechanic(args, base, cdp_port):
       Object.assign(p.tank, { x: dx, y: dy - 10, invuln: 0 }); g.cam.x = dx; g.cam.y = dy; step(0.1); out.cutBefore = G.cut; to(dx, G.bays[0][1]); to(...G.bays[0]);
       out.cut = G.cut; out.menu = p.desk?.constructor.name; g.hitTank(p.tank, null, 1); out.hp = [p.tank.hp, p.tank.maxHp];
       g.bank.person(p.name).coins = 200; press('ddown'); press('dright'); press('a'); out.under = p.tank.player.fit.under; out.coins = g.bank.coins(p.name);
-      for (let i = 0; i < 6; i++) { press('ddown'); press('dright'); press('a'); } g.bank.person(p.name).fit.mix = [255, 125, 30]; press('ddown'); press('dright'); press('a'); press('dright'); press('ddown'); press('dright'); press('a'); press('ddown'); press('dright'); press('a'); out.fit = p.fit; out.color = p.color; return out; })()""")
+      for (let i = 0; i < 6; i++) { press('ddown'); press('dright'); press('a'); } g.bank.person(p.name).fit.mix = [120, 60, 20]; press('ddown'); press('dright'); press('a'); press('dright'); press('ddown'); press('dright'); press('a'); press('ddown'); press('dright'); press('a'); out.fit = p.fit; out.color = p.color; return out; })()""")
     print('mechanic:', r)
     assert r['lobby'] > 0 and r['open'] > 0 and r['shells'] < 0 and r['cutBefore'] == 0 and r['cut'] == 1, r
     assert r['menu'] == 'Workshop' and r['hp'][0] == r['hp'][1] and r['under'] == 'wheels' and r['coins'] == 180, r
-    assert r['fit'] == {'body': 'std', 'under': 'wheels', 'engine': 'strong', 'gear': 'long', 'gun': 'quick', 'extra': 'aim', 'repair': 'auto', 'aerial': 'avatar', 'paint': 'mix', 'camo': 'gozd', 'sticker': 'std', 'mix': [255, 140, 30]} and r['color'] == [255, 140, 30], r
+    assert r['fit'] == {'body': 'std', 'under': 'wheels', 'engine': 'strong', 'gear': 'long', 'gun': 'quick', 'extra': 'aim', 'repair': 'auto', 'aerial': 'avatar', 'paint': 'mix', 'camo': 'gozd', 'sticker': 'std', 'mix': [135, 75, 20]} and r['color'] == [135, 75, 20], r
     await asyncio.sleep(1)
     view = await page.eval("(() => { const b = document.querySelector('#desks .gview')?.getBoundingClientRect(); return b && [b.width, b.height]; })()")
     assert view and view[0] > 50 and view[1] > 50, view
     if args.shots:
         await page.shot(os.path.join(args.shots, 'mechanic.png'))
     # everybody in there at once: no menu over another one or off the screen, whatever the screen and however many
-    for n in (2, 3, 4, 5):
+    for n in (2, 3, 4, 5, 8):
         await page.eval("""(n => { const g = window.game, G = g.garage;
           for (let i = g.players.length; i < n; i++) { const pad = { id: 'gpM' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} };
             g.input.pads.set(pad.id, pad); g.battle = 'lobby'; g.join(pad.id); g.battle = 'play'; }
@@ -280,6 +280,50 @@ async def air(args, base, cdp_port):
     assert r['owned'] == ['teleport'] and r['round'][0] > 5 and r['round'][1] > 5 and r['round'][2] == 0, r
     assert 19 < r['rest'] <= 20 and r['again'] == [None, 0] and r['charged'] == 0 and r['church'][0] is False and r['race'] == [], r
     assert r['prepare'] == ['prepare', False, False] and r['wave'] == ['wave', True] and r['next'] is False and r['wall'] is None, r
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
+async def eight(args, base, cdp_port):
+    """eight players at eight controllers: names, colours, questions, places to start in every mode, and what is on the screen"""
+    page = await open_page(cdp_port, base + '?map=ljubljana&snow=0')
+    r = await page.eval("""(async () => { const g = window.game, real = g.update.bind(g), out = {}; g.update = () => {}; const st = window.step = t => { for (let i = 0; i < Math.max(1, Math.round(t * 60)); i++) real(1 / 60); }; g.input.poll = () => {};
+      const pads = window.pads8 = []; for (let i = 0; i < 9; i++) { const pad = { id: 'gp' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} }; pads.push(pad); g.input.pads.set(pad.id, pad); g.join(pad.id); }
+      const q = await import('./src/questions.js'), parts = await import('./src/parts.js'), lang = await import('./src/lang.js'), P = g.players; st(0.2);
+      out.names = P.map(p => p.name); out.shown = P.map(p => p.shown); out.alike = P.flatMap((p, i) => P.slice(i + 1).filter(o => parts.alike(p.own, o.own)).map(o => p.name + o.name));
+      out.asked = P.slice(5).map(p => [q.langOf(p.name), q.titleOf(p.name), q.questionsOf(p.name).cards.length > 5, q.questionsOf(p.name).errors.length]);
+      const apart = () => { let d = 1e9; P.forEach((p, i) => P.slice(i + 1).forEach(o => { d = Math.min(d, Math.hypot(p.tank.x - o.tank.x, p.tank.y - o.tank.y)); })); return +d.toFixed(1); };
+      const room = () => +Math.min(...P.map(p => g.map.tank.at(p.tank.x, p.tank.y))).toFixed(1); window.spread = () => [apart(), room(), P.every(p => p.tank.alive)];
+      g.startBattle(); st(0.5); out.battle = window.spread();
+      const G = g.garage; P.forEach((p, i) => Object.assign(p.tank, { x: G.bays[i][0], y: G.bays[i][1], invuln: 0 })); st(0.5); out.bays = [G.bays.length, P.filter(p => p.desk?.constructor.name === 'Workshop').length, ...window.spread()];
+      g.setMode('race'); st(0.3); out.race = window.spread(); g.setMode('coop'); st(0.1); g.startCoop(); st(1); out.coop = window.spread();
+      g.setMode('castle'); st(0.2); out.castle = window.spread(); g.castle.start(); st(0.2); g.castle.wave = 2; g.castle.startWave(); P.forEach((p, k) => g.castle.place(p, k)); st(0.3); out.wall = [apart(), P.every(p => p.tank.z > 0)];
+      g.setMode('battle'); st(0.5); return out; })()""")
+    print('eight:', r)
+    assert r['names'] == ['Klara', 'Žiga', 'Tilen', 'Eva', 'Filip', 'Fando', 'Boss', 'Biba'] and not r['alike'], r
+    assert r['asked'] == [['sl', 'Matematika', True, 0]] * 3, r
+    assert r['bays'][:2] == [8, 8] and all(r[k][-3] > 2 and r[k][-2] > 0.9 and r[k][-1] for k in ('battle', 'bays', 'race', 'coop', 'castle')) and r['wall'][0] > 2 and r['wall'][1], r
+    # nothing on the screen over anything else, on a TV and on a small one
+    see = """(() => { const box = s => [...document.querySelectorAll(s)].filter(e => e.offsetParent || getComputedStyle(e).position === 'fixed').map(e => e.getBoundingClientRect()), bad = [];
+      const all = box('%s'); all.forEach((a, i) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) bad.push(['off', i]);
+        all.slice(i + 1).forEach((b, j) => { if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push(['over', i, i + 1 + j]); }); }); return [all.length, bad]; })()"""
+    for w, h in ((1920, 1080), (1280, 720)):
+        await page.send('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=1, mobile=False)
+        for name, do, what, n in (
+                ('hud', "g.startBattle(); step(0.3)", '.chip', 8), ('tabs', "", '#desks .desk, #prompt.small, #setbtn, .chip', 18),
+                ('shops', "g.players.forEach(p => g.toggleDesk(p)); step(0.1)", '#desks .desk', 8),
+                ('garage', "g.players.forEach((p, i) => { p.desk = null; Object.assign(p.tank, { x: g.garage.bays[i][0], y: g.garage.bays[i][1], served: false, bay: -1 }); }); step(0.5)", '#desks .desk', 8),
+                ('quiz', "g.players.forEach(p => { p.desk = null; }); g.quizClock = 9999; g.setMode('coop'); g.startCoop(); step(0.1); g.quizClock = 9999; g.checkQuiz()", '.qcard', 8),
+                ('castle', "g.quiz = null; g.quizClock = 0; g.setMode('castle'); g.castle.start(); step(0.2)", '.chip', 8)):
+            await page.eval("(() => { const g = window.game; %s; })()" % do)
+            await asyncio.sleep(0.7)
+            m = await page.eval(see % what)
+            print(f'eight, {name} on {w}x{h}:', m)
+            if args.shots:
+                await page.shot(os.path.join(args.shots, f'eight-{name}-{w}.png'))
+            assert m[0] == n and not m[1], (name, w, m)
+        await page.eval("(() => { const g = window.game; g.setMode('battle'); step(0.2); })()")
+    await page.send('Emulation.clearDeviceMetricsOverride')
     assert not page.errors, page.errors
     await page.ws.close()
 
@@ -1218,7 +1262,7 @@ async def shop(args, base, cdp_port):
     # each player's own questions (vprasanja/<name>.txt): every file read without errors; a player's deck deals every
     # question once a round, three different options, the right one among them; the format's rules
     r = await page.eval("""import('./src/questions.js').then(async m => {
-      const names = ['Klara', 'Žiga', 'Tilen', 'Eva', 'Filip'], sets = names.map(n => m.questionsOf(n));
+      const names = ['Klara', 'Žiga', 'Tilen', 'Eva', 'Filip', 'Fando', 'Boss', 'Biba'], sets = names.map(n => m.questionsOf(n));
       const out = { files: names.map(m.fileOf), cards: sets.map(s => s && s.cards.length), errors: sets.flatMap(s => s ? s.errors : ['missing']) };
       for (const f of ['sklopi/anglescina-5.txt', 'sklopi/druzba-5.txt', 'sklopi/matematika-2.txt', 'sklopi/matematika-3.txt', 'sklopi/matematika-4.txt', 'sklopi/slovenscina-cs.txt', 'fando.txt']) {
         const p = m.parse(await (await fetch(m.DIR + f)).text(), f);
@@ -1237,7 +1281,7 @@ async def shop(args, base, cdp_port):
       out.sums = m.nextQuestion('Test', max => ({ text: 'do ' + max, answer: 0, unit: '' }));
       return out; })""")
     print(f"quiz: own questions {r['files']} {r['cards']}, errors {r['errors']}; deck {r['deck'][:2]}; parsed {r['parsed']}")
-    assert r['cards'] == [354, 179, 179, 141, 191] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
+    assert r['cards'] == [354, 179, 179, 141, 191, 141, 141, 141] and not r['errors'] and r['deck'][0] == r['deck'][1] == 354 and not r['deck'][2], r
     assert r['sklopi/anglescina-5.txt'][:3] == [354, 'Angleščina', 0] and r['sklopi/druzba-5.txt'][:2] == [137, 'Družba'], r
     assert r['sklopi/matematika-2.txt'][:3] == [141, 'Matematika', 30] and not any(r[f][3] for f in r if f.endswith('.txt')), r
     assert r['parsed'] == ['Test', 50, [['Dolgo vprašanje?', 'da', 1], ['Koliko nog ima pajek?', 8, 0], ['Brez praznega vmes?', 'a', 3]], 3], r
@@ -2613,6 +2657,8 @@ async def run(args, base, cdp_port):
     if want('facades'):
         await facades(args, base, cdp_port)
 
+    if want('eight'):
+        await eight(args, base, cdp_port)
     if want('beasts'):
         await beasts(args, base, cdp_port)
     if want('taunts'):
@@ -2647,7 +2693,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
-    ap.add_argument('--only', choices=['beasts', 'demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
+    ap.add_argument('--only', choices=['eight', 'beasts', 'demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
                                        'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'air', 'achievements', 'controls', 'city', 'zeliv'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     ap.add_argument('--gpu', action='store_true', help='draw on the real graphics card, where the software renderer is too slow')
