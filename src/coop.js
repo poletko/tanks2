@@ -2,7 +2,7 @@
 // track's loop, again and again) at a close zoom, so there is room to take a side street. Zombies trickle in one at a
 // time, ahead of the camera and behind it. The screen edge holds tanks in; a tank the edge pushes into a wall (left
 // behind in a dead end) is crushed. A tank that is destroyed or crushed is out until the game ends; the game ends
-// when every tank is out. Shells and weapons don't hurt other tanks here.
+// when every tank is out. Until then the first two of them have an airstrike and a bus (fallen.js). Shells and weapons don't hurt other tanks here.
 import * as THREE from '../vendor/three.module.js';
 import { sound } from './audio.js';
 import { walkTo } from './detour.js';
@@ -11,6 +11,7 @@ import { BunnyRig, SheepRig, DinoRig, WormRig, AlienRig, HermitRig, SantaRig, mo
          Gore } from './monsters.js';
 import { Remains } from './remains.js';
 import { BEASTS, aloft, busy, crew, updateBalls } from './beasts.js';
+import { Fallen } from './fallen.js';
 import { startTaunt, updateTaunt, poseTaunt, endTaunt } from './taunts.js';
 
 export const COOP_VIEW = 105;     // shorter screen side in metres: close enough to see tanks, far enough for side streets
@@ -218,6 +219,7 @@ export class Coop {
       this.gore = new Gore(game.scene, LAYER + 1);
       this.trail = new Trail(game.scene, 3.2);   // over scorch marks, under tanks
       this.remains = new Remains(game.scene, () => game.glow, LAYER);
+      this.extras = new Fallen(this);
     }
     this.reset();
   }
@@ -227,6 +229,7 @@ export class Coop {
   reset() {
     for (const z of this.zombies) this.drop(z);
     this.zombies = [];
+    this.extras?.clear();
     this.gore.clear();
     this.remains.clear();
     this.trail.clear();
@@ -272,6 +275,7 @@ export class Coop {
     this.reset();
     this.state = 'lobby';
     const g = this.game;
+    [g.cam.x, g.cam.y] = this.centre();   // at once: where the last game ended, the edge of the screen would crush them
     g.strewLoot();
     g.players.forEach((p, k) => {
       if (p.tank) p.tank.remove(g.scene);
@@ -319,6 +323,7 @@ export class Coop {
     this.speed = Math.min(SPEED_MAX, this.speed + SPEED_GROW * dt);
     this.d += this.speed * dt;
     g.deeds.along(this.d);
+    this.extras?.update(dt);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       const { every, crowd } = this.pace();
@@ -327,6 +332,7 @@ export class Coop {
     }
     if (g.players.length && g.players.every(p => p.out)) {
       this.state = 'over';
+      this.extras?.clear();
       sound.collapse();
     }
   }
@@ -566,6 +572,7 @@ export class Coop {
       z.bite -= dt;
       z.slow -= dt;
       z.flash -= dt;
+      if (z.rider) continue;   // a player's (possess.js)
       if (this.tooFar(z)) {   // left far behind: gone
         z.dead = true;
         continue;
@@ -916,6 +923,11 @@ export class Coop {
       else g.hitTank(target, z, SPIDER_DAMAGE);
       sound.splat();
     }
+    this.climb(z, dt, ox, oy);
+  }
+
+  // a spider that was at (ox, oy): its legs, and its height
+  climb(z, dt, ox, oy) {
     z.vx = (z.x - ox) / Math.max(dt, 1e-3);
     z.vy = (z.y - oy) / Math.max(dt, 1e-3);
     // up over what is under the body and under its feet
@@ -971,6 +983,10 @@ export class Coop {
     }
     const a = Math.atan2(face.y - z.y, face.x - z.x), da = Math.atan2(Math.sin(a - z.angle), Math.cos(a - z.angle));
     z.angle += Math.max(-2 * dt, Math.min(2 * dt, da));
+    this.hover(z, dt, moving);
+  }
+
+  hover(z, dt, moving) {
     // up over the roofs under it and just ahead
     let floor = 0;
     for (const [ox, oy] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) floor = Math.max(floor, this.groundAt(z.x + ox, z.y + oy));
@@ -1350,7 +1366,7 @@ export class Coop {
 
   // a shell or weapon hit; by: the tank that fired (gets the kill)
   hurt(z, dmg, by) {
-    if (z.dead || (z.host && by?.player === z.host.player)) return;   // a mosquito: only a teammate can get it off
+    if (z.dead || z.rider || (z.host && by?.player === z.host.player)) return;   // a mosquito: only a teammate can get it off
     const g = this.game;
     z.hp -= z.kind === 'worm' && !z.under ? dmg * WORM_SOFT : dmg;
     z.flash = 0.08;
@@ -1432,7 +1448,7 @@ export class Coop {
   // a shell at (x, y): the monster it hits, if any (a worm that is up and a dinosaur also by the head)
   // not: those it has been through already; by: the tank that fired it
   zombieAt(x, y, r, not = null, by = null) {
-    return this.zombies.find(z => !z.dead && !not?.has(z) && !(by && z.host === by) && (Math.hypot(z.x - x, z.y - y) < z.r + r
+    return this.zombies.find(z => !z.dead && !z.rider && !not?.has(z) && !(by && z.host === by) && (Math.hypot(z.x - x, z.y - y) < z.r + r
       || (z.head && Math.hypot(z.head[0] - x, z.head[1] - y) < z.r + r)
       || (z.line && !z.prey && z.line.some(p => Math.hypot(p[0] - x, p[1] - y) < 0.5 + r))));   // a snake all along
   }

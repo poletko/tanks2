@@ -29,6 +29,7 @@ import { Coop, COOP_VIEW, COOP_HP, splatTexture } from './coop.js';
 import { Castle } from './castle.js';
 import { TownWall } from './townwall.js';
 import { Garage } from './garage.js';
+import { Armoury } from './armoury.js';
 import { Preview, Workshop } from './workshop.js';
 import { STANDARD, alike, mixOf, partOf, statsOf } from './parts.js';
 import { Deeds } from './achievements.js';
@@ -182,7 +183,7 @@ class Tank {
     this.treadPhase = 0;
     this.go = 0;          // how fast it goes, as a share of its full speed
     this.way = this.angle;   // where it is moving: on wheels a little behind where it points
-    this.grace = 0;       // seconds nobody can hurt it (garage.js)
+    this.grace = 0;       // seconds nobody can hurt it (hall.js)
     this.stats = player.stats;   // what its parts do (parts.js)
     this.alive = true;
     this.r = TANK_R;      // for weapons.js, which treats tanks and zombies alike
@@ -409,6 +410,8 @@ export class Game {
     this.glow = glow;
     this.snow = new Snow(this);
     this.garage = new Garage(this);
+    this.armoury = new Armoury(this);
+    this.halls = [this.garage, this.armoury].filter(h => h.ok);   // what tanks can drive into (hall.js)
     this.preview = new Preview();
     this.stunts = new Stunts(this, TANK_SPEED * RACE_PACE, L.marks);
     this.scorches.onAdd = (x, y, size) => this.snow.clear(x, y, size * 0.45);   // a blast blows the snow away
@@ -597,7 +600,7 @@ export class Game {
         x = home[0] + Math.cos(a) * r;
         y = home[1] + Math.sin(a) * r;
       }
-      if (this.garage?.inside({ x, y })) continue;
+      if (this.indoors(x, y)) continue;
       if (!this.reachable(x, y) || this.map.tank.at(x, y) < TANK_R + 1.5) continue;
       const d = Math.min(1e9, ...others.map(t => Math.hypot(t.x - x, t.y - y)));
       if (d > 30) return [x, y];
@@ -628,6 +631,9 @@ export class Game {
   newTank(p, x, y, angle, hp) {
     return new Tank(this, p, x, y, angle, hp);
   }
+
+  // in the mechanic's or the weapon shop: the hall it is, or undefined
+  indoors(x, y) { return this.halls?.find(h => h.inside({ x, y })); }
 
   // is (x, y) on ground tanks can get to from the city centre
   reachable(x, y) {
@@ -766,22 +772,31 @@ export class Game {
       p.desk = null;
       return;
     }
-    if (this.garage?.ok && p.tank?.alive && this.garage.inside(p.tank) && p.tank.bay >= 0) {   // at the mechanic's: his menu again
-      this.garage.serve(p);
+    const hall = p.tank?.alive && p.tank.bay >= 0 && this.indoors(p.tank.x, p.tank.y);
+    if (hall) {   // at the mechanic's or in the weapon shop: the menu there again
+      hall.serve(p);
       return;
     }
     if (!this.shopOpen()) {   // no shop now: between games their achievements (trophies.js)
       if (this.inLobby()) this.hud.trophies?.toggle(true, p.name);
       return;
     }
-    const tiles = this.mode === 'castle' ? CASTLE_SHOP : SHOP;   // traps in castle defence only
+    // traps in castle defence only; a battle's weapons are in the weapon shop where there is one: only questions here (the user's wish)
+    const tiles = this.mode === 'castle' ? CASTLE_SHOP : this.armoury.ok ? null : SHOP;
     if (!p.ownQuiz || p.ownQuiz.slots[0].player !== p) {
       p.ownQuiz = new Quiz([p], this.bank, { good: sound.good, bad: sound.bad, tick: sound.tick, buy: sound.buy }, tiles);
     }
     const slot = p.ownQuiz.slots[0];
     if (slot.shop !== tiles) Object.assign(slot, { shop: tiles, tile: 0 });
+    if (!tiles && slot.mode !== 'question') this.askOn(slot);
     p.desk = p.ownQuiz;
     sound.tick();
+  }
+
+  // a panel of questions only: the next one, on and on until it is closed
+  askOn(slot) {
+    Object.assign(slot, { mode: 'question', msg: null, done: 0 });
+    slot.newQuestion();
   }
 
   updateDesks(dt) {
@@ -802,7 +817,8 @@ export class Game {
         continue;
       }
       p.desk.update(dt, () => ({ kind: pad.kind, pressed: pr }));
-      if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
+      if (!slot.shop && slot.mode === 'finished') this.askOn(slot);
+      else if (slot.mode === 'finished') {   // NAPREJ: back to the tank; the shop stays open for next time
         slot.mode = 'shop';
         slot.tile = 0;
         p.desk = null;
@@ -866,7 +882,7 @@ export class Game {
     const was = this.mode;
     this.mode = mode;
     this.battle = 'lobby';
-    this.garage?.setOpen(false);
+    for (const h of this.halls) h.setOpen(false);
     this.weapons.clear();
     for (const b of this.bullets) this.scene.remove(b.mesh);
     this.bullets = [];
@@ -1178,7 +1194,7 @@ export class Game {
 
   // what changes the tank field and the shell field, in order
   fieldAreas(rubble) {
-    return [[...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.garage?.ground() || [])],
+    return [[...this.corrections.areas, ...rubble, ...this.castle.ground(), ...(this.halls || []).flatMap(h => h.ground())],
             [...rubble, ...this.castle.areas()]];
   }
 
@@ -1257,7 +1273,7 @@ export class Game {
       const rush = this.stunts.rush(t, dt);
       t.shield -= dt;
       t.grace -= dt;
-      const { stats } = t, housed = !!t.housed;   // housed: at the mechanic's (garage.js), where nobody fires
+      const { stats } = t, housed = !!t.housed;   // housed: at the mechanic's or in the weapon shop (hall.js), where nobody fires
       if (t.ammo < AMMO_MAX) {
         t.reload += dt * boost;
         if (t.reload >= AMMO_TIME * stats.refill) {
@@ -1375,7 +1391,7 @@ export class Game {
       this.coop.update(dt);
     }
     if (this.mode === 'castle') this.castle.update(dt);
-    this.garage?.update(dt);
+    for (const h of this.halls) h.update(dt);
     this.updateBullets(dt);
     this.weapons.update(dt);
     this.destruction.update(dt);
@@ -1575,7 +1591,7 @@ export class Game {
 
   // may a weapon fired by tank `by` hurt target o: in co-op only zombies, but for the mosquito on that very tank
   foe(by, o) {
-    return o !== by && !(o.host && o.host === by) && (!this.horde || !(o instanceof Tank));
+    return o !== by && !o.rider && !(o.host && o.host === by) && (!this.horde || !(o instanceof Tank));
   }
 
   // how: the special weapon it is from, for the achievements
@@ -1794,6 +1810,7 @@ export class Game {
     this.update(dt);
     for (const p of this.players) if (p.tank && p.tank.alive) p.tank.sync();
     this.weapons.planes.sync();
+    this.coop.extras.sync();
     const t1 = performance.now();
     this.map.photos?.update(this.cam.x, this.cam.y, ...this.halfView(this.cam.view), dt);
     this.snow.draw(this.renderer, this.camera, this.halfView(this.cam.view), this.paused ? 0 : dt, this.editor.active);

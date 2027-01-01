@@ -5,6 +5,8 @@ import { formatTime } from './race.js';
 import { LIVES } from './townwall.js';
 import { QuizView } from './quiz.js';
 import { Workshop } from './workshop.js';
+import { Counter } from './counter.js';
+import { BUS_FULL, STRIKE_EVERY } from './fallen.js';
 import { textColor } from './parts.js';
 import { ITEMS } from './bank.js';
 import { iconURL } from './icons.js';
@@ -12,7 +14,7 @@ import { sound } from './audio.js';
 import { Help, MODE_TEXT, BOSS_TEXT } from './help.js';
 import { LOCKED, MAP } from './maps.js';
 import { MapMenu } from './mapmenu.js';
-import { btn, keyOf, or, YES, START, MODE, MAPKEY, SHOP, LBRB, SHUT } from './keytext.js';
+import { btn, keyOf, or, YES, START, MODE, MAPKEY, SHOP, LBRB } from './keytext.js';
 import { SettingsPanel, applySound } from './settings.js';
 import { touch } from './touch.js';
 import { Trophies } from './trophies.js';
@@ -116,7 +118,7 @@ class Hud {
     const bar = players.map(p => {
       const t = p.tank, alive = t && t.alive;
       const hp = alive ? '●'.repeat(t.hp) + '○'.repeat(Math.max(0, t.maxHp - t.hp))
-        : p.out ? 'izpadel' : `${Math.ceil(Math.max(0, p.respawn))} s`;
+        : p.out ? (game.mode === 'coop' ? game.coop.extras.status(p) : 'izpadel') : `${Math.ceil(Math.max(0, p.respawn))} s`;
       const [r, g, b] = textColor(p.color);
       // shells left, and the one coming back filling up
       const ammo = alive ? `<span class="ammo">${'▮'.repeat(t.ammo)}${'▯'.repeat(AMMO_MAX - t.ammo)}</span>` : '';
@@ -151,8 +153,8 @@ class Hud {
     } else if (!race) {
       if (!game.players.length) prompt = `<div class="title">${MAP.title}</div>${JOIN_BIG()}<div class="hint">${MODE()}: dirka po mestu, nato zombiji${LOCKED ? '' : ` · ${MAPKEY()}: izbira zemljevida`} · H ali ?: navodila · O ali ⚙: nastavitve</div>`;
       else if (game.running()) {
-        prompt = `${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · ` + `${SHOP()}: tvoja trgovina` +
-                 '<br>' + (game.garage.ok ? '🔧 Mehanik: v cerkvi na Prešernovem trgu (ključ na tleh pred vrati) · ' : '') +
+        prompt = `${SPECIAL()}: kupljeno orožje · ${CYCLE()}: naslednje · ` + `${SHOP()}: ${game.armoury.ok ? 'vprašanja za cekine' : 'tvoja trgovina'}` +
+                 '<br>' + (game.garage.ok ? '🔧 Mehanik: v cerkvi na Prešernovem trgu (ključ na tleh) · ' : '') + (game.armoury.ok ? '🚀 Orožje: v palači desno od cerkve (merek na tleh) · ' : '') +
                  `${START()}: ustavi (nato lahko igralci vstopijo ali se zamenjajo)`;
       } else if (game.time - (game.tooSoon ?? -9) < 2.5) {   // someone tried to fire
         big = true;
@@ -243,33 +245,53 @@ class Hud {
   // there says how to open it. Nobody stops while it is open (Game.toggleDesk)
   drawDesks(game) {
     const blink = Math.floor(game.time * 3) % 2 === 0;
+    const seats = this.seats(game);
     const html = game.players.map((p, k) => {
-      const pad = game.livePad(p);
+      const pad = game.livePad(p), at = seats.get(p);
       if (!pad || p.padId.startsWith('demo') || !(game.shopOpen() || p.desk instanceof Workshop)) return '';
       const finger = pad.kind === 'touch', kb = pad.kind !== 'pad' && !finger, key = finger ? 'dotik' : pad.kind === 'kb1' ? 'M' : pad.kind === 'kb2' ? 'L' : btn('back') || '–';
-      if (!p.desk) return `<div class="desk tab d${k}" data-desk="${p.padId}">🛒 ${p.shown} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: trgovina</div>`;
+      if (!p.desk) return `<div class="desk tab d${k}" data-desk="${p.padId}">🛒 ${p.shown} · 🪙 ${game.bank.coins(p.name)} · <b>${key}</b>: ${game.mode === 'battle' && game.armoury.ok ? 'vprašanja' : 'trgovina'}</div>`;
       if (p.desk instanceof Workshop) {
         const card = s => this.quiz.card(s, true, game.bank, q => game.livePad(q), blink);
-        const how = finger ? (p.desk.quiz ? '' : `<span class="shut buy" data-g="choose">${p.desk.mixing ? 'Prebarvaj' : p.desk.slot ? 'Kupi ali namesti' : 'Vprašanje'}</span> `) + `<span class="shut" data-g="back">✕ ${p.desk.quiz || p.desk.mixing ? 'Nazaj' : 'Zapri'}</span>`
+        const how = finger ? (p.desk.quiz ? '' : `<span class="shut buy" data-g="choose">${p.desk.mixing ? 'Prebarvaj' : p.desk instanceof Counter && p.desk.slot ? 'Kupi' : p.desk.slot ? 'Kupi ali namesti' : 'Vprašanje'}</span> `) + `<span class="shut" data-g="back">✕ ${p.desk.quiz || p.desk.mixing ? 'Nazaj' : 'Zapri'}</span>`
           : p.desk.mixing ? (kb ? '<b>1–6</b>: manj ali več barve (drži) · <b>Enter</b>: prebarvaj · Esc: nazaj' : `<b>D-križ</b>: gor / dol barva, levo / desno manj ali več (drži) · <b>${YES()}</b>: prebarvaj · <b>${btn('b')}</b>: nazaj`)
           : p.desk.quiz ? (kb ? 'številke in Enter: odgovor · Esc: nazaj' : `<b>D-križ</b>, <b>${YES()}</b>: odgovor · <b>${btn('b')}</b>: nazaj`)
-          : kb ? '<b>1–9</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi ali namesti · <b>0</b>, Enter: vprašanje · <b>0 0</b>: vzorec in nalepka · <b>⌫</b>: naslednji del · Esc: zapri'
-            : `<b>D-križ</b>: gor / dol del, levo / desno izbira · <b>${YES()}</b>: kupi ali namesti · <b>${btn('b')}</b>: zapri`;
-        return `<div class="desk d${k}${finger ? ' finger' : ''}" data-k="${k}">${p.desk.html(card, k, kb, finger)}<div class="deskhint">${how}</div></div>`;
+          : p.desk instanceof Counter ? (kb ? '<b>1–9, 0</b>: orožje, še enkrat: kupi · <b>⌫</b>: vprašanje · Esc: zapri' : `<b>◀ ▶</b> orožje · <b>▼</b> vprašanje · <b>${YES()}</b> potrdi · <b>${btn('b')}</b> zapri`)
+          : kb ? '<b>1–9</b>: del, še enkrat: naslednji · <b>Enter</b>: kupi, namesti · <b>0</b>: vprašanje · Esc: zapri'
+            : `<b>▲ ▼</b> del · <b>◀ ▶</b> izbira · <b>${YES()}</b> kupi, namesti · <b>${btn('b')}</b> zapri`;
+        return `<div class="desk d${k}${finger ? ' finger' : ''}${at ? ' seat' : ''}" data-k="${k}"${at ? ` style="${at}"` : ''}>${p.desk.html(card, k, kb, finger)}<div class="deskhint">${how}</div></div>`;
       }
-      const hint = finger ? '<span class="shut" data-desk="touch">✕ Zapri</span>' : kb ? `številke: odgovor ali nakup · Enter: potrdi ali še eno vprašanje · <b>${key}</b> ali Esc: zapri`
-        : `<b>D-križ</b>: izbira · <b>${YES()}</b>: potrdi · ${SHUT()}: zapri · tank vozi in strelja (${btn('fire')}) naprej`;
-      return `<div class="desk d${k}">${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink)}<div class="deskhint">${hint}</div></div>`;
+      const hint = finger ? '<span class="shut" data-desk="touch">✕ Zapri</span>' : kb ? `številke, <b>Enter</b>: potrdi · <b>${key}</b>, Esc: zapri`
+        : `<b>D-križ</b> izbira · <b>${YES()}</b> potrdi · <b>${btn('b')}</b>: zapri`;
+      return `<div class="desk d${k}${at ? ' seat' : ''}"${at ? ` style="${at}"` : ''}>${this.quiz.card(p.desk.slots[0], true, game.bank, q => game.livePad(q), blink, !!at)}<div class="deskhint">${hint}</div></div>`;
     }).join('');
     if (html === this.lastDesks) return;
     this.lastDesks = html;
     const down = $('.desk.finger')?.scrollTop || 0;
     $('#desks').innerHTML = html;
-    // two on one side of the screen don't fit over each other: from the third on, everybody has a column of their own
-    const all = document.querySelectorAll('#desks .desk'), cols = all.length > 2 && [...all].some(e => !e.classList.contains('tab'));
+    // every open panel has its place (seats); the tabs of those who have none open are out of the way meanwhile
+    $('#desks').classList.toggle('seats', seats.size > 0);
+    // by touch: two on one side of the screen don't fit over each other: from the third on, everybody has a column of their own
+    const all = document.querySelectorAll('#desks .desk'), cols = !seats.size && all.length > 2 && [...all].some(e => !e.classList.contains('tab'));
     $('#desks').classList.toggle('cols', cols);
     $('#desks').style.setProperty('--n', all.length);
     if (down) $('.desk.finger')?.scrollTo(0, down);
+  }
+
+  // where on the screen each open panel is, as CSS. Eight places, four on each side, laid out as the bays in the halls are and numbered
+  // like them (odd ones left, the first two pairs below); who is not in a bay gets a free one. With nobody in the next places a panel
+  // grows into them, from its own corner. By touch the panel lies over everything (index.html)
+  seats(game) {
+    const open = game.players.filter(p => p.desk && game.livePad(p) && game.livePad(p).kind !== 'touch'), at = new Map(), taken = new Set();
+    const take = (p, s) => { at.set(p, s); taken.add(s); };
+    for (const p of open) if (p.desk instanceof Workshop && p.tank?.bay >= 0 && !taken.has(p.tank.bay)) take(p, p.tank.bay);
+    for (const p of open) if (!at.has(p)) take(p, [game.players.indexOf(p), 0, 1, 4, 5, 2, 3, 6, 7].find(s => !taken.has(s)));
+    for (const [p, s] of at) {
+      const right = s % 2, inner = (s >> 1) % 2, up = s >> 2, wide = !taken.has(s ^ 2), tall = !taken.has(s ^ 4) && !taken.has(s ^ 6);
+      const col = wide ? (right ? '4 / 6' : '1 / 3') : right ? 5 - inner : 1 + inner, row = tall ? '2 / 4' : up ? 2 : 3;
+      at.set(p, `grid-column:${col};grid-row:${row};justify-self:${right ? 'end' : 'start'};align-self:${up ? 'start' : 'end'};--end:${up ? 'flex-start' : 'flex-end'}`);
+    }
+    return at;
   }
 
   castlePrompt(game, free) {
@@ -310,6 +332,13 @@ class Hud {
           (free ? ` · ${JOIN_SMALL()}` : '')
         : `<div class="title">ZOMBIJI</div>Skupaj proti zombijem. Kamera vas vodi po mestu: ne zaostanite!` +
           `<div class="hint">${route} · ${or(LBRB(), '1–0')}: pot · ${MODE()}: ${MAP.words.title.toLowerCase()}</div><div class="hint">${JOIN_BIG()}</div>` };
+    }
+    const news = c.state === 'play' && c.extras.news();
+    if (news) {
+      const [p, kind] = news, fire = game.livePad(p)?.kind === 'pad' ? btn('fire') : 'strel';
+      return { big: false, prompt: `<div class="news"><b>${p.shown}</b>: ` + (kind === 'strike' ? `✈️ letalski napad! Premakni merek, <b>${fire}</b> pokliče letalo (vsakih ${STRIKE_EVERY} s).`
+        : kind === 'beast' ? `👹 najmočnejša pošast je tvoja! Palica jo vodi, <b>${fire}</b> udari druge pošasti.`
+        : `🚌 avtobus LPP! Poberi ${BUS_FULL} zombijev, potem ga zapelji med pošasti: eksplodira!`) + '</div>' };
     }
     if (c.state === 'play') return { big: false, prompt: `${route} · ${metres}` + ` · ${START()}: prekini` };
     const rows = [...game.players].sort((a, b) => b.score - a.score)
@@ -357,7 +386,7 @@ class Hud {
       for (const z of game.coop.zombies) {
         if (z.under) continue;   // a worm under the ground doesn't show
         const [x, y] = P(z.x, z.y), [color, size] = dot[z.kind];
-        g.fillStyle = color;
+        g.fillStyle = z.rider ? `rgb(${z.rider.color})` : color;
         g.fillRect(x - size / 2 * dpr, y - size / 2 * dpr, size * dpr, size * dpr);
       }
       const [x0, y0, x1, y1] = game.coop.bounds(), [ax, ay] = P(x0, y1), [bx, by] = P(x1, y0);

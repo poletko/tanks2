@@ -173,8 +173,13 @@ const TAIL = 6;                // joints
 
 // a tyrannosaur: striding legs, a swaying tail, spines down its back, and jaws that gape when it roars and bites
 export class DinoRig extends Rig {
-  constructor(scene) {
+  // bronze: a statue of it (armoury.js)
+  constructor(scene, bronze = false) {
     super(scene);
+    if (bronze) {
+      const look = this.look.bind(this), metal = new THREE.Color();
+      this.look = css => { const { r, g, b } = metal.set(css), k = Math.min(1, 0.35 + 1.1 * (r + g + b) / 3); return look(new THREE.Color(0.95 * k, 0.5 * k, 0.16 * k), { gloss: 0.9 }); };
+    }
     const hide = this.look('#6f9a3c', { grain: 0.25, gloss: 0.1 }), dark = this.look('#35561f', { grain: 0.25 });
     const pale = this.look('#b9b673', { grain: 0.2 }), claw = this.look('#efe6cc', { gloss: 0.3 });
     const red = this.look('#b3262c', { gloss: 0.4 }), tongue = this.look('#e0707c', { gloss: 0.4 });
@@ -240,7 +245,7 @@ export class DinoRig extends Rig {
     for (const s of [-1, 1]) {
       for (let i = 0; i < 5; i++) along(j, claw, [0.8 + i * 0.26, s * (0.45 - 0.05 * i), 0], [0.8 + i * 0.26, s * (0.5 - 0.05 * i), 0.34], 0.075);
     }
-    this.bake('dino');
+    this.bake(bronze ? 'dinostatue' : 'dino');
   }
 
   // walk: stride phase; gape: jaws 0 shut to 1 wide open; low: 0 upright to 1 charging, head down; dizzy: shaking

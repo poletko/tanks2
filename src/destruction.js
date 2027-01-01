@@ -117,7 +117,7 @@ export class Destruction {
     this.state = B.map((b, i) => {
       const area = b.o.reduce((s, r) => s + Math.abs(ringArea(r)), 0);
       const h = buildingHeight(b, i, game.corrections.heights);
-      const max = b.k === 'castle' || b.id === MAP.garage?.id ? Infinity
+      const max = b.k === 'castle' || b.id === MAP.garage?.id || b.id === MAP.armoury?.id ? Infinity
         : Math.max(HP_MIN, Math.min(HP_MAX, Math.ceil(area * h / HP_PER)));
       return { hp: max, max, phase: 'standing', t: 0 };
     });
@@ -343,7 +343,7 @@ export class Destruction {
   // no cell within REACH_SLACK of the tank is in game.reach (the flood fill of the city without rubble, which
   // keeps TANK_R + 0.3 from walls, so a tank along a wall is a cell or two outside it)
   offReach(t) {
-    if (this.game.garage?.inside(t)) return false;   // at the mechanic's
+    if (this.game.indoors(t.x, t.y)) return false;   // at the mechanic's, in the weapon shop
     const g = this.game;
     const k = Math.ceil(REACH_SLACK / GRID_RES);
     for (let r = -k; r <= k; r++) {

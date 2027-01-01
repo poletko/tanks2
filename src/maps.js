@@ -26,6 +26,8 @@ const LJUBLJANA = {
   // the mechanic's workshop (garage.js), in the Franciscan church: door: the middle of it on the south front, and its width;
   // room: x0, y0, x1, y1 between the walls
   garage: { id: 'w176487479', door: [479, 597.3], width: 5.6, room: [468.9, 599.2, 489.9, 632] },
+  // the weapon shop (armoury.js), in the Palača Urbanc across the street from it, with its door in the west front
+  armoury: { id: 'w176487486', door: [506.6, 624.5], west: true, width: 5.6, room: [508, 613.6, 532.6, 635.4] },
 };
 
 export const MAPS = {

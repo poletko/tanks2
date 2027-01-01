@@ -336,7 +336,7 @@ export function sinkBuilding(city, i, shape, drop = null, height = 1, lean = [0,
   }
 }
 
-// building i's roof out of sight, under the ground, until setBuildingHeight puts it back (garage.js)
+// building i's roof out of sight, under the ground, until setBuildingHeight puts it back (hall.js)
 export function hideRoof(city, i) {
   const r = city.ranges[i], rp = city.roofs.geometry.attributes.position;
   for (let v = r.roofStart; v < r.roofEnd; v++) rp.setZ(v, -3);

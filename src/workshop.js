@@ -1,5 +1,6 @@
-// One player's menu at the mechanic's (garage.js), at their edge of the screen like the shop (it takes the place of
-// `p.desk`, Game.updateDesks and deskKey). Up / down pick what to change, left / right leaf through its parts, A buys or
+// One player's menu at the mechanic's (garage.js), in the place on the screen that belongs to the bay (main.js, drawDesks; it takes the place of
+// `p.desk`, Game.updateDesks and deskKey). So that it can be read across a room it shows only the part being picked (by touch, where the
+// panel is as tall as the screen, all of them). The weapon shop's (counter.js) builds on it. Up / down pick what to change, left / right leaf through its parts, A buys or
 // fits; on a keyboard 1-9 do both (0: the question, again the tenth and eleventh) and Enter buys, Backspace leafs. The part looked at is already on the tank in the picture (`Preview`).
 // The last line asks a question for coins, as the shop does. The colour mixer (`mixing`) has a slider each for red, green and
 // blue: up / down and left / right (held: on and on), or 1-6 on a keyboard.
@@ -149,7 +150,11 @@ export class Workshop {
       if (k === 'enter') this.quiz.submitKeyboard(padOf);
       else if (k === 'backspace') this.quiz.backspace(padOf);
       else this.quiz.typeDigit(k, padOf);
-    } else if (k === 'enter') this.choose();
+    } else this.pick(k);
+  }
+
+  pick(k) {
+    if (k === 'enter') this.choose();
     else if (k === 'backspace') this.leaf(1);
     else if (this.mixing) {
       if (k >= 1 && k <= 6) this.slide((k - 1) >> 1, k % 2 ? -1 : 1);
@@ -173,20 +178,28 @@ export class Workshop {
     else if (act === 'row' && +a !== this.row) this.move(+a - this.row);
   }
 
+  get title() { return 'MEHANIK'; }
+  note() { return `<div class="qmsg" style="color:${this.msg ? this.msg[1] : 'inherit'}">${this.msg ? this.msg[0] : '&nbsp;'}</div>`; }
+
   // card: QuizView's drawing of a question; key: which of the players' panels this is
   html(card, key, keyboard, finger = false) {
-    const { game, name } = this, bank = game.bank, color = this.player.color, coins = bank.coins(name);
-    const head = `<div class="ghead"><img src="${avatarURL(name, color)}" alt=""><b>MEHANIK · ${this.player.shown}</b><span class="coins">🪙 ${coins}</span></div>`;
-    const css = `style="--c:rgb(${textColor(color)})"`;
-    if (this.quiz) return `<div class="garage" ${css}>${head}<div class="gbody">${card(this.quiz.slots[0])}</div></div>`;
-    if (this.mixing) return `<div class="garage" ${css}>${head}<div class="gview" data-k="${key}"></div><div class="gbody">${this.mixer(keyboard, finger)}</div></div>`;
+    const color = this.player.color, bay = (this.player.tank?.bay ?? -1) + 1;
+    const head = `<div class="ghead">${bay ? `<i class="gbay">${bay}</i>` : ''}<img src="${avatarURL(this.name, color)}" alt=""><b>${this.player.shown}</b><small>${this.title}</small><span class="coins">🪙 ${this.game.bank.coins(this.name)}</span></div>`;
+    const inner = this.quiz ? `<div class="gbody">${card(this.quiz.slots[0])}</div>` : this.body(keyboard, finger, `<div class="gview" data-k="${key}"></div>`);
+    return `<div class="garage${this.quiz ? ' asks' : ''}" style="--c:rgb(${textColor(color)})">${head}${inner}</div>`;
+  }
+
+  // what is under the heading; view: the window for the turning tank
+  body(keyboard, finger, view) {
+    const { game, name } = this, { bank } = game, coins = bank.coins(name);
+    if (this.mixing) return `${view}<div class="gbody">${this.mixer(keyboard, finger)}</div>`;
     const on = bank.fitOf(name), now = statsOf(on), next = statsOf(this.fit);
     const bars = BARS.map(([label, f]) => {
       const a = Math.round(Math.min(1, f(now)) * 100), b = Math.round(Math.min(1, f(next)) * 100);
       return `<div class="gbar"><span>${label}</span><i><u style="width:${Math.min(a, b)}%"></u>` +
              `<u class="${b > a ? 'more' : 'less'}" style="width:${Math.abs(a - b)}%"></u></i></div>`;
     }).join('');
-    const rows = SLOTS.map((s, i) => {
+    const rows = !finger ? '' : SLOTS.map((s, i) => {
       const id = i === this.row ? this.fit[s.key] : on[s.key], part = partOf(s.key, id), sel = i === this.row;
       const dot = s.key === 'paint' && id === 'mix' ? `<em style="background:rgb(${i === this.row ? this.fit.mix : on.mix})"></em>` : '';
       return `<div class="grow${sel ? ' sel' : ''}" data-g="row ${i}"><span>${keyboard ? `${i < 9 ? i + 1 : i === 9 ? '0 0' : '0 0 0'} ` : ''}${s.name}</span><b>${sel ? '<s data-g="leaf -1">◀</s> ' : ''}${dot}${part.name}${sel ? ' <s data-g="leaf 1">▶</s>' : ''}</b></div>`;
@@ -195,13 +208,16 @@ export class Workshop {
     const none = this.slot?.key === 'sticker' && !this.slot.parts.some(p => p.award && bank.owns(name, 'sticker', p.id));
     if (this.slot) {
       const id = this.fit[this.slot.key], part = partOf(this.slot.key, id), owned = bank.owns(name, this.slot.key, id);
-      const state = id === 'mix' && owned ? (finger ? 'imaš' : `imaš · <b>${YES()}</b> / Enter: premešaj`) : on[this.slot.key] === id ? 'na tanku'
+      const state = id === 'mix' && owned ? (finger ? 'imaš' : `imaš · <b>${keyboard ? 'Enter' : YES()}</b>: premešaj`) : on[this.slot.key] === id ? 'na tanku'
         : owned && part.award ? 'dosežek · namesti brezplačno' : owned ? 'imaš · namesti brezplačno' : `<strong class="${coins < part.price ? 'cant' : ''}">${part.price} 🪙</strong>`;
       about = none ? '<div class="gabout">Nalepke dobiš z dosežki 🏆.</div>' : `<div class="gabout"><div>${state}</div>` + (part.good ? `<div class="good">+ ${part.good}</div>` : '') +
               (part.bad ? `<div class="bad">− ${part.bad}</div>` : '') + '</div>';
     }
-    const msg = `<div class="qmsg" style="color:${this.msg ? this.msg[1] : 'inherit'}">${this.msg ? this.msg[0] : '&nbsp;'}</div>`;
-    return `<div class="garage" ${css}>${head}<div class="gview" data-k="${key}"></div><div class="gbody"><div class="gbars">${bars}</div>${rows}${about}${msg}</div></div>`;
+    // the one part being picked: which (and how many there are), and its name large
+    const n = this.row, num = !keyboard ? '' : `${n < 9 ? n + 1 : n === SLOTS.length ? '0' : n === 9 ? '0 0' : '0 0 0'} · `, mix = this.fit.paint === 'mix' && this.slot?.key === 'paint';
+    const one = finger ? '' : `<div class="gslot"><span>▲</span> ${num}${this.slot ? this.slot.name : 'Vprašanje'} <small>${n + 1}/${ROWS}</small> <span>▼</span></div><div class="gpick sel">` +
+      (this.slot ? `<s data-g="leaf -1">◀</s><b>${mix ? `<em style="background:rgb(${this.fit.mix})"></em>` : ''}${partOf(this.slot.key, this.fit[this.slot.key]).name}</b><s data-g="leaf 1">▶</s>` : `<b>+${COINS_PER_ANSWER} 🪙</b>`) + '</div>';
+    return `${view}<div class="gbody"><div class="gbars">${bars}</div>${rows}${one}${about}${this.note()}</div>`;
   }
 
   // the three sliders, each showing what it would do to the colour

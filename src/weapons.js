@@ -411,7 +411,7 @@ export class Weapons {
       const [hw, hh] = g.halfView(g.cam.view), m = 4;
       b = [g.cam.x - hw + m, g.cam.y - hh + m, g.cam.x + hw - m, g.cam.y + hh - m];
     }
-    const ok = field.at(x, y) >= HOP_ROOM - 0.1 && g.map.water.at(x, y) > HOP_ROOM && g.reachable(x, y) && !(g.garage.ok && g.garage.inside({ x, y })) &&
+    const ok = field.at(x, y) >= HOP_ROOM - 0.1 && g.map.water.at(x, y) > HOP_ROOM && g.reachable(x, y) && !g.indoors(x, y) &&
       (!b || (x > b[0] && y > b[1] && x < b[2] && y < b[3])) && !g.targets().some(o => o !== t && !(o.z > 2) && Math.hypot(o.x - x, o.y - y) < o.r + HOP_ROOM);
     return [x, y, ok];
   }

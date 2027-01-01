@@ -342,7 +342,8 @@ export class QuizView {
   }
 
   // one player's card: their question or shop (also on its own at the edge of the screen, Game.toggleDesk)
-  card(s, compact, bank, padOf, blink) {
+  // large: in a place of its own (main.js, seats) the shop is icons, and the one picked in large letters
+  card(s, compact, bank, padOf, blink, large = false) {
     const p = s.player, name = p.name, T = textFor(name), [cr, cg, cb] = textColor(p.color);
     const head = `<div class="qhead"><b>${esc(p.shown)}</b><span class="coins">🪙 ${bank.coins(name)}</span>` +
       `<span class="qn">${s.mode === 'question' ? (s.done < QUIZ_QUESTIONS ? `${esc(titleOf(name)) || T.question} ${s.done + 1} ${T.of} ${QUIZ_QUESTIONS}` : T.extra) : T.shop}</span></div>`;
@@ -385,10 +386,22 @@ export class QuizView {
                `<span class="desc">${it.desc}${have ? ` · ${T.have} ${have}` : ''}</span></div>`;
       }).join('');
       const note = `<div class="shopnote">${T.opensAfter(QUIZ_QUESTIONS)}</div>`;
+      if (large && open) return `<div class="qcard" data-who="${p.padId}" style="--c:rgb(${cr},${cg},${cb})">${head}${this.stall(s, bank, T, digits)}</div>`;
       const shop = !s.shop ? `<div class="shopnote">${T.spend}</div>` : open || !compact ? `<div class="shop${open ? '' : ' off'}">${tiles}</div>` + (open ? '' : note)
         : s.done >= QUIZ_QUESTIONS ? `<div class="shopnote">${T.back}</div>` : note;
       body = q + `<div class="qmsg" style="color:${s.msg ? s.msg[1] : 'inherit'}">${s.msg ? esc(s.msg[0]) : '&nbsp;'}</div>` + shop;
     }
     return `<div class="qcard" data-who="${p.padId}" style="--c:rgb(${cr},${cg},${cb})">${head}${body}</div>`;
+  }
+
+  // the shop in large letters: the tiles as icons, in the same rows (SHOP_COLS), and what is to be said of the one picked
+  stall(s, bank, T, digits) {
+    const { name } = s.player, key = s.shop[s.tile], coins = bank.coins(name);
+    const icons = s.shop.map((k, i) => `<i class="${i === s.tile ? 'on' : ''}${ITEMS[k] && ITEMS[k].price > coins ? ' cant' : ''}" data-tile="${i}">` +
+      (k === 'more' ? '❓' : k === 'done' ? '✕' : `<img src="${iconURL(k)}" alt="">`) + (digits && i < 10 ? `<u class="hot">${(i + 1) % 10}</u>` : '') + '</i>').join('');
+    const it = ITEMS[key] && itemFor(name, key, ITEMS[key]), have = it && bank.count(name, key);
+    const about = it ? `<b>${it.label}</b><strong class="${coins < it.price ? 'cant' : ''}">${it.price} 🪙 <small>${it.count}×</small></strong><span>${it.desc}</span>${have ? `<span>${T.have} ${have}</span>` : ''}`
+      : key === 'more' ? `<b>${T.more}</b><strong>+${COINS_PER_ANSWER} 🪙</strong>` : `<b>${T.done}</b>`;
+    return `<div class="stall"><div class="icons">${icons}</div><div class="about">${about}<div class="qmsg" style="color:${s.msg ? s.msg[1] : 'inherit'}">${s.msg ? esc(s.msg[0]) : ''}</div></div></div>`;
   }
 }

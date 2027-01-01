@@ -59,7 +59,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `p.boost` (0-1, from metres behind the leader, `Race.metres`) scales speed, turning, reload and aim (`CATCHUP`).
   In a race everything drives `RACE_PACE` faster (`game.js`); `build_tracks.py` still times its laps at the normal speed.
 - `src/powerups.js`: ? boxes along the track (`PowerUps`) and, on maps with `loot`, strewn around town in battle (`Loot`: also coins and
-  items for the bank; a taken one turns up elsewhere) and in co-op along the route (`Loot.along`); `Game.powerUp` applies what one gives.
+  items for the bank; a taken one turns up elsewhere) and in co-op along the route (`Loot.along`); `Game.powerUp` applies what one gives. The boxes are 3D cubes, one geometry for all. Shells come only in green crates of their own (`b.ammo`, `fill`), never out of a ? box: the user's wish.
 - `src/destruction.js`: destructible buildings, in every mode (`Destruction`): hit points from volume
   (`HP_PER`), shell impacts via `hit` (nearest footprint, so a shared wall counts once), wear shown by
   `setBuildingDamage` (`world.js`), collapse with rubble and opened fields, `restoreAll` on mode switch and
@@ -85,8 +85,11 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   Guns and stickers won with achievements are parts too (`award: true`, `GUNS`, `STICKERS`): no price, `bank.award` gives them, the mechanic shows only
   those owned. What such a gun's shells do (`pellets`, `bounces`, `pierce`, `splash`, `seek`, `chill`, `wall`, `back`) is in `Game.fire`/`updateBullets`, its looks in tankmodel.js's `GUNS`.
 - `src/gadgets.js`: parts that work by themselves (`autoAim` or `autoZap`, one slot; `autoMend`), called per tank from `Game.update`.
-- `src/garage.js`: the workshop in the Franciscan church (`Garage`, `game.garage`, `MAP.garage`; `ok` false on Piran): open in battle mode, its lobby too (`setOpen`,
-  through `Game.refreshArea`), roof off while someone is near (`fold`), bays, `t.housed` (inside: no firing, no harm), `t.grace` after it. The church can't fall.
+- `src/hall.js`: a building tanks drive into (`Hall`, `game.halls`, `Game.indoors`; `ok` false on Piran): open in battle mode, its lobby too (`setOpen`,
+  through `Game.refreshArea`), roof off while someone is near (`fold`), bays, `t.housed` (the hall it is in: no firing, no harm), `t.grace` after it. It can't fall.
+  Two of them: `src/garage.js` (`Garage`, `game.garage`, `MAP.garage`), the mechanic's in the Franciscan church, and `src/armoury.js` (`Armoury`, `game.armoury`, `MAP.armoury`), the weapon
+  shop in the Palača Urbanc (`src/counter.js`: `Counter extends Workshop`, its menu). Where there is one, a battle's weapons are sold only there and `toggleDesk` opens just questions (`slot.shop` null, `askOn`): agreed with the user.
+  Every open panel (but touch) has a place of its own on the screen, in a hall the one of its bay (`Hud.seats`, `.seat` in index.html, font from container units; the castle's shop is then `QuizView.stall`: icons, and the one picked in large letters); large text is the user's wish.
   `src/workshop.js`: a player's menu there (`Workshop`, stands in for `p.desk`) and the turning tank in it (`Preview`, drawn on the
   game's canvas behind the panel's window `.gview`). `src/avatars.js`: each person's animal, over a tank with an aerial.
 - `src/bank.js`: coins, bought items and tank parts per player name in localStorage (`Bank`) and, with the dev server, `data/bank.json` (`link`, `merge`), the shop's `ITEMS`. Also the
@@ -122,6 +125,9 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/detour.js`: how a monster on foot (`walkTo`) gets round what stops it: backs off in an arc, then drives the shorter path along the wall
   (`plan`, tried both ways first) until its target is free ahead. `z.jostled`/`z.crowded`: others were in the way, `z.lost`: no way round.
   Pushes between monsters go through `Coop.nudge`, never through a wall. The castle's courtyard is closed in castle defence (`Castle.ground`).
+- `src/fallen.js`: what those out of co-op do (`Fallen`, `coop.extras`; the user's wish): the first an airstrike every 30 s, the second the articulated LPP bus that takes 5 zombies and blows up,
+  the rest the strongest monster on the screen (`src/possess.js`): `z.rider` is its player; `Coop.updateZombies` skips it, nobody else hurts it, blows wear it. Its outline is child meshes (`outline`): drop them before the rig goes to remains.js.
+  Roles go by pad id, in the order they fell; `status` is on the player's chip, `news` in the prompt.
 - `src/castle.js`: castle defence (`Castle extends Coop`, `game.mode === 'castle'`, lobby -> prepare -> wave -> ... ->
   over; `game.horde` is whichever of the two is on). `Deck`: the wall-walk along `RING` (`WALK` wide, over the castle,
   which is lowered to `CASTLE_H` in this mode); `Lift`: the elevator. A tank's height is `t.z`, and `fieldFor(t)` gives
@@ -218,6 +224,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
   `piran` (streets, jumps, loot, facades, bot laps) and `townwall` (Piran's defence: a breach, every kind of monster running through it, lives).
   `snow`: what gets covered, tracks, blasts, picking up, filling in, melting.
   `mechanic`: into the church and out, buying, a preview, saving; nobody hurt inside. The bank goes to a temp file there too.
+  `armoury`: the weapon shop, and (as `mechanic`) every panel in its place on three screen sizes (`seats`). `fallen`: the airstrike and the bus.
   `air`: the plane and the teleporter: winning them, flying, bombs, guns, where one can land.
   `eight`: eight players: where they start, their colours and questions, nothing over anything else on the screen.
   `beasts`: the monsters of beasts.js in co-op and at the castle, and the vehicles.

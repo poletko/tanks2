@@ -29,7 +29,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (a, b, step) => a + Math.max(-step, Math.min(step, wrap(b - a)));
 
 // a little fighter in its player's colour, nose along x
-class PlaneRig extends Rig {
+export class PlaneRig extends Rig {
   constructor(scene, color) {
     super(scene);
     const paint = (k, add = 0) => this.look('#ffffff', { grain: 0.05, gloss: 0.2, coat: [k, add / 255, 0] });

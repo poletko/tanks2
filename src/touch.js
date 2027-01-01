@@ -118,7 +118,7 @@ class Touch {
     if (lobby && (mode === 'race' || mode === 'coop')) bar.push(['rb', '▶']);
     if (phase) bar.push(['start', '▶ VAL TAKOJ', 'go']);
     else if (run && (me || !others)) bar.push(['stop', performance.now() < this.sure ? '■ Res prekinem?' : '■ Prekini', performance.now() < this.sure ? 'sure' : '']);
-    if (me?.tank?.housed && !me.desk) bar.push(['back', '🔧 Mehanik']);
+    if (me?.tank?.housed && !me.desk) bar.push(['back', me.tank.housed === game.armoury ? '🚀 Orožje' : '🔧 Mehanik']);
     if (me && lobby) bar.push(['rename', '🔄 Igralec'], ['b', '✕ Izstop']);
     const special = lobby ? '' : weapon ? `<img src="${weapon.icon}" alt="">${weapon.n > 1 ? '×' + weapon.n : ''}` : '';
     const now = JSON.stringify([hide, others, bar, special]);

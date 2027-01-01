@@ -58,11 +58,11 @@ A Shanwan controller in its Android mode numbers its buttons its own way; the ga
 | Y | switch battle / race / co-op / castle |
 | LB / RB | previous / next track (race) or route (co-op) |
 | Start | start the game; during one, stop it (the only way to stop it); in the castle's prepare phase, start the wave |
-| Back | your own questions and shop, during a battle or castle defence only |
+| Back | your own questions for coins during a battle; questions and shop in castle defence |
 
 - **P1:** WASD drive, Q/E turret, Space join/fire, F special weapon, R next weapon, X leave
 - **P2:** arrows drive, `,` `.` turret, Right Ctrl join/fire, `/` special weapon, Right Shift next weapon, Delete leave
-- **Both:** Tab battle / race / co-op / castle (not during a game), 1–0 or Page Up/Down track, Enter start / abort, N snow; M / L own shop of the left / right player (battle and castle only)
+- **Both:** Tab battle / race / co-op / castle (not during a game), 1–0 or Page Up/Down track, Enter start / abort, N snow; M / L own questions (battle) or shop (castle) of the left / right player
 
 Shells bounce once off walls and fly over water. Shells and rockets fired ahead get 80 % of the tank's own speed on top. A tank carries 5 shells and gets one back every 3 seconds
 (the chip at the top shows them). Three hits destroy a tank; it comes back after 3 seconds, somewhere on screen.
@@ -78,6 +78,7 @@ on the track where it was lost, or just behind the last of the others if they ar
 
 - **Catch-up:** the further behind the leader, the faster a tank drives, turns and reloads, up to 40 %
   faster 200 m back; its gun is also truer (the leader's shells stray a little). The chip shows the boost.
+- **Green crates with shells on them** among the ? boxes, in every mode, refill the gun; ? boxes never do.
 - **? boxes** across the track every ~190 m give a random power-up (more often turbo the further behind):
   TURBO (1.5x speed for 3 s), TROJNI STREL (next 3 shots fire three shells), ŠČIT (5 s shield),
   POPRAVILO (full health), NABOJI (full ammo). A box comes back 6 s after it was taken.
@@ -117,7 +118,11 @@ dinosaur, and then round again. A boss has its usual hit points.
 take a side street. Zombies trickle in one at a time, ahead of the camera and behind it, few at first, then more and more, and more of
 them the more players are still in the game. They go for the nearest tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 2 hits (each hit slows it), and
 there's no friendly fire. The screen edge holds tanks in: a tank it pushes into a wall, left behind in a dead
-end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out.
+end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out. Meanwhile the first player out
+has an **airstrike** every 30 s (the stick moves the cross hairs, fire calls the plane: seven bombs in a row) and the second one
+an **articulated LPP bus** that picks up zombies: with five on board it blinks for 2.5 s, still driving, and blows up, hurting the monsters
+within 13 m; another one comes 12 s later. Everybody after them takes over the **strongest monster on the screen**, outlined in their colour: the stick drives it,
+fire strikes the other monsters (3 damage). Every blow that lands costs it a hit point; once it is worn out the next one is theirs 5 s later (`src/possess.js`). None of this hurts a teammate (`src/fallen.js`). With two players the game ends when the second is out, so the bus needs three.
 Start or Enter plays again.
 
 Other monsters join in as the game goes on (the first of each on time: a bunny at 15 s, a sheep at 25 s, a worm at 40 s, a hermit at 60 s, a spider
@@ -159,8 +164,9 @@ With `jezik: cs` in a player's file the game talks to them in Czech
 
 - A right answer earns **3 coins**, every third wrong try costs one. After 3 wrong tries the solution is shown
   and a new question asked.
-- After 3 right answers the break is over. The **shop** is not part of it: each player opens their own (Back, M, L) at the edge
-  of the screen, during a battle or castle defence only, while the game goes on. There 3 right answers open it: buy weapons
+- After 3 right answers the break is over. The **shop** is not part of it. In a battle in Ljubljana weapons are sold in the
+  weapon shop (below), and Back, M, L open just questions for coins. In castle defence, and in Piran's battles, the shop is each player's own (Back, M, L) at the
+  edge of the screen, while the game goes on: 3 right answers open it: buy weapons
   and power-ups, answer another question for more coins, or NAPREJ to close it.
 - Coins and bought items belong to the player's name and are kept in the browser (localStorage), so they last
   between visits. An item lasts until it is used, in any mode
@@ -176,10 +182,16 @@ With `jezik: cs` in a player's file the game talks to them in Czech
 | PLAMENOMET | 5 | 2 | burns for 2.5 s wherever the turret points, up to 16 m, not through walls: up to 2 damage to a tank, 1 every 0.35 s to a monster |
 | TURBO, ŠČIT, TROJNI STREL, POPRAVILO | 2-3 | 1 | as the race power-ups |
 
+### The weapon shop (Ljubljana, battle mode)
+
+In the Palača Urbanc, across the street from the church, with cross hairs painted before its door. Before or during a battle drive up to one of the
+eight counters and stop: left / right leaf through the weapons above, A buys, down is a question for coins; on a keyboard 1-9 and 0 (again: buy), Backspace the question.
+Nobody can fire or be hit inside, and the building can't fall. On show: rockets and bombs of every kind, a bronze dinosaur and Santa's poster.
+
 ### The mechanic (Ljubljana, battle mode)
 
-Before or during a battle drive from Prešernov trg into the Franciscan church and stop on one of the eight lifts: a menu opens at that player's edge of the
-screen, with their tank enlarged. Parts are bought with coins, stay for good and work in every mode and on both maps; parts
+Before or during a battle drive from Prešernov trg into the Franciscan church and stop on one of the eight lifts: that bay's panel opens, always in the same place on
+the screen and with the bay's number, with the tank enlarged and the part being picked in large letters. Parts are bought with coins, stay for good and work in every mode and on both maps; parts
 owned are swapped for free. Nobody can fire or be hit inside.
 
 | Part | Price | Better | Worse |

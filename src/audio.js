@@ -186,6 +186,8 @@ export const sound = {
   rocket() { burst(0.6, 3200, 0.3, 2); tone(0.5, 300, 900, 0.08, 'sawtooth'); },
   propeller() { tone(0.26, 92, 88, 0.06, 'sawtooth'); tone(0.26, 138, 131, 0.03, 'square'); },   // repeated while a plane flies
   gun() { burst(0.05, 2600, 0.14); },
+  honk() { tone(0.35, 311, 311, 0.09, 'square'); tone(0.35, 392, 392, 0.09, 'square'); },   // the bus
+  doors() { burst(0.25, 3800, 0.14, 1.5); tone(0.1, 620, 820, 0.06, 'triangle', 0.12); },   // somebody gets on
   whistle() { tone(0.7, 1500, 420, 0.08, 'sine'); },
   teleport() { tone(0.35, 300, 1800, 0.12, 'sine'); tone(0.35, 1500, 260, 0.08, 'triangle', 0.12); },
   mortar() { thump(0.35, 140, 0.55); burst(0.3, 1500, 0.25); },

@@ -191,31 +191,8 @@ async def mechanic(args, base, cdp_port):
     assert view and view[0] > 50 and view[1] > 50, view
     if args.shots:
         await page.shot(os.path.join(args.shots, 'mechanic.png'))
-    # everybody in there at once: no menu over another one or off the screen, whatever the screen and however many
-    for n in (2, 3, 4, 5, 8):
-        await page.eval("""(n => { const g = window.game, G = g.garage;
-          for (let i = g.players.length; i < n; i++) { const pad = { id: 'gpM' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} };
-            g.input.pads.set(pad.id, pad); g.battle = 'lobby'; g.join(pad.id); g.battle = 'play'; }
-          g.players.forEach((p, i) => Object.assign(p.tank, { x: G.bays[i][0], y: G.bays[i][1], invuln: 0 })); step(0.5); })(%d)""" % n)
-        for w, h in ((1280, 720), (1920, 1080), (1024, 768)):
-            await page.send('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=1, mobile=False)
-            await asyncio.sleep(0.7)
-            for shut in (False, True):   # the last one's menu closed: their shop's tab instead
-                if shut:
-                    await page.eval("(() => { const p = window.game.players.at(-1); p.kept = p.desk; p.desk = null; })()")
-                    await asyncio.sleep(0.4)
-                m = await page.eval("""(() => { const r = [...document.querySelectorAll('#desks .desk')].map(e => e.getBoundingClientRect()), bad = [];
-                  r.forEach((a, i) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) bad.push(['off', i]);
-                    r.slice(i + 1).forEach((b, j) => { if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) bad.push(['over', i, i + 1 + j]); }); });
-                  return { n: r.length, open: document.querySelectorAll('#desks .garage').length, bad, h: r.map(a => Math.round(a.height)),
-                           cut: [...document.querySelectorAll('#desks .gbody')].filter(e => e.scrollHeight > e.clientHeight + 1).length }; })()""")
-                print(f'mechanic, {n} players on {w}x{h}{", one closed" if shut else ""}:', m)
-                if args.shots and not shut:
-                    await page.shot(os.path.join(args.shots, f'mechanic-{n}-{w}.png'))
-                assert m['n'] == n and m['open'] == n - shut and not m['bad'] and not m['cut'], m
-            await page.eval("(() => { const p = window.game.players.at(-1); p.desk = p.kept; })()")
-    await page.send('Emulation.clearDeviceMetricsOverride')
-    out = await page.eval("""(() => { const g = window.game, p = g.players[0], G = g.garage; driveTo(G.at.door[0], G.bays[0][1]); const closed = !p.desk; driveTo(G.at.door[0], G.at.door[1] - 4);
+    await seats(args, page, 'garage')
+    out = await page.eval("""(() => { const g = window.game, p = g.players[0], G = g.garage; g.players.slice(1).forEach((q, i) => { q.tank.x = G.at.door[0] - 30; q.tank.y = G.at.door[1] - 30 - 5 * i; }); step(0.2); driveTo(G.at.door[0], G.bays[0][1]); const closed = !p.desk; driveTo(G.at.door[0], G.at.door[1] - 4);
       step(0.5); const cut = G.cut; g.setMode('race'); return { closed, cut, shut: g.map.tank.at(G.at.door[0], G.at.door[1] + 3) }; })()""")
     print('mechanic, out again:', out)
     assert out['closed'] and out['shut'] < 0, out
@@ -224,6 +201,164 @@ async def mechanic(args, base, cdp_port):
     page = await open_page(cdp_port, base + '?map=ljubljana')   # kept over a reload
     kept = await page.eval("Object.values(window.game.bank.data.people).map(p => p.fit?.gun)")
     assert 'quick' in kept, kept
+    await page.ws.close()
+
+
+async def armoury(args, base, cdp_port):
+    """the weapon shop in the Palača Urbanc: the door in the west, no harm inside, buying, questions; the only place a battle's weapons are sold"""
+    page = await open_page(cdp_port, base + '?map=ljubljana&snow=0')
+    r = await page.eval("""(() => { const g = window.game, real = g.update.bind(g), out = {}; g.update = () => {}; window.step = t => { for (let i = 0; i < Math.max(1, Math.round(t * 60)); i++) real(1 / 60); };
+      g.input.poll = () => {}; const mk = window.mk = (id, kind = 'pad') => { const pad = { id, kind, move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} }; g.input.pads.set(id, pad); return pad; };
+      const pad = mk('gpS'); g.join('gpS'); const p = g.players[0], A = g.armoury, [dx, dy] = A.at.door, f = g.map.tank;
+      const press = window.press = k => { pad.pressed = new Set([k]); step(1 / 60); pad.pressed = new Set(); step(1 / 60); };
+      const to = (x, y) => { for (let i = 0; i < 700; i++) { const t = p.tank, d = Math.hypot(x - t.x, y - t.y); if (d < 0.9) break; const m = Math.min(1, d / 3 + 0.2); pad.move = pad.stick = [(x - t.x) / d * m, -(y - t.y) / d * m]; step(1 / 60); } pad.move = pad.stick = [0, 0]; step(0.5); };
+      step(0.1); out.halls = g.halls.length; g.startBattle(); step(0.1); out.open = f.at(dx + 4, dy); out.shells = g.map.shot.at(dx + 4, dy);
+      out.bays = A.bays.map(b => +f.at(...b).toFixed(1)); out.apart = Math.min(...A.bays.flatMap((a, i) => A.bays.slice(i + 1).map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+      // from the square, by itself: along the street and in
+      Object.assign(p.tank, { x: dx - 9, y: dy, invuln: 0 }); g.cam.x = dx; g.cam.y = dy; g.cam.view = 120; step(0.1); out.before = A.cut; to(A.bays[0][0], dy); to(...A.bays[0]);
+      out.cut = A.cut; out.menu = p.desk?.constructor.name; out.housed = p.tank.housed === A; g.hitTank(p.tank, null, 1); out.hp = p.tank.maxHp - p.tank.hp;
+      const B = g.bank, n = p.name; B.person(n).coins = 0; press('a'); out.poor = [B.count(n, 'raketa'), /Manjka/.test(p.desk.msg?.[0])]; B.person(n).coins = 20; press('a'); out.rocket = [B.count(n, 'raketa'), B.coins(n)];
+      press('dright'); press('a'); out.mine = [B.count(n, 'mina'), B.coins(n)]; press('dleft'); press('dleft'); press('a'); out.last = [B.count(n, 'repair'), B.coins(n)];
+      press('ddown'); press('a'); out.asks = !!p.desk.quiz; press('b'); out.back = !!p.desk && !p.desk.quiz; press('b'); out.shut = !p.desk; press('back'); out.again = p.desk?.constructor.name;
+      // can't be shot down, and the way out
+      const S = g.destruction.state[A.i]; out.max = S.max === Infinity; to(A.bays[0][0], dy); out.left = !p.desk; to(dx - 9, dy); step(0.5); out.outside = [A.cut, p.tank.housed, p.tank.grace > 0];
+      // elsewhere in battle: questions only, one after another
+      press('back'); const s = p.desk.slots[0]; out.desk = [p.desk.constructor.name, s.shop, s.mode]; for (let i = 0; i < 4; i++) { if (s.options) s.pick = s.answer; else s.digits = String(s.answer).padStart(s.digits.length, '0').split('').map(Number); press('a'); step(2); } out.on = [!!p.desk, s.mode, B.coins(n)]; press('b'); out.closed = !p.desk;
+      // a keyboard: the digit looks at a weapon and then buys it, Backspace goes to the question
+      const kb = mk('kb1', 'kb1'); g.battle = 'lobby'; g.join('kb1'); const q = g.players[1]; Object.assign(q.tank, { x: A.bays[3][0], y: A.bays[3][1] }); g.battle = 'play'; step(0.3); B.person(q.name).coins = 12; const key = code => g.onKey({ code, repeat: false, preventDefault() {} });
+      key('Digit4'); out.looked = B.count(q.name, 'tesla'); key('Digit4'); key('Enter'); out.kb = [B.count(q.name, 'tesla'), B.coins(q.name)]; key('Backspace'); out.row = q.desk.row; key('Enter'); out.kbAsks = !!q.desk.quiz; q.desk = null; return out; })()""")
+    print('armoury:', r)
+    assert r['halls'] == 2 and r['open'] > 2 and r['shells'] < 0 and min(r['bays']) > 1.6 and r['apart'] > 4.9, r
+    assert r['before'] == 0 and r['cut'] == 1 and r['menu'] == r['again'] == 'Counter' and r['housed'] and r['hp'] == 0, r
+    assert r['poor'] == [0, True] and r['rocket'] == [3, 16] and r['mine'] == [3, 13] and r['last'] == [1, 10], r
+    assert r['asks'] and r['back'] and r['shut'] and r['max'] and r['left'] and r['outside'][:2] == [0, None], r
+    assert r['desk'] == ['Quiz', None, 'question'] and r['on'] == [True, 'question', 22] and r['closed'], r
+    assert r['looked'] == 0 and r['kb'] == [4, 2] and r['row'] == 1 and r['kbAsks'], r
+    # the statue's corner is shut, every bay can be got to, and a box of shells looks like one and gives only that
+    r = await page.eval("""(() => { const g = window.game, A = g.armoury, f = g.map.tank, [x, y] = A.statueAt, P = g.powerups, out = { statue: f.at(x, y), aisle: f.at(A.room[2] - 8, A.at.door[1]), seen: !!A.statue.root.parent && !!A.poster.parent };
+      P.show(null); const t = { x: 0, y: 0, player: {} }, got = { true: new Set(), false: new Set() }, looks = new Set(); P.add(0, 0); const b = P.boxes[0]; let shells = 0;
+      for (let i = 0; i < 2000; i++) { b.wait = 0; if (i % 2) P.fill(b, i % 4 === 1); const a = b.ammo; looks.add(a + (b.box.material === P.ammoMaterial ? ' crate' : ' ?')); got[a].add(P.update(0.01, 0, [t], () => i % 3 / 2)[0][1]); P.update(9, 0, [], () => 0); if (b.ammo) shells++; }
+      P.show(null); return { ...out, crate: [...got.true], mystery: [...got.false].sort(), looks: [...looks].sort(), share: shells / 2000 }; })()""")
+    print('armoury: on show, boxes', r)
+    assert r['statue'] < 0 and r['aisle'] > 3 and r['seen'], r
+    assert r['crate'] == ['ammo'] and r['mystery'] == ['repair', 'shield', 'triple', 'turbo'] and r['looks'] == ['false ?', 'true crate'] and 0.15 < r['share'] < 0.25, r
+    if args.shots:
+        await page.eval("""(() => { const g = window.game, A = g.armoury, [dx, dy] = A.at.door; g.players.forEach((p, i) => { p.desk = null; Object.assign(p.tank, { x: dx + 6, y: dy - 1.8 + i * 3.6 }); });
+          for (let k = 0; k < 4; k++) { g.powerups.add(dx - 5, dy - 6 + k * 4); g.powerups.fill(g.powerups.boxes[k], k % 2 === 1); } g.powerups.update(0.01, 1, [], () => 0); window.step(0.6);
+          g.camera.position.set(dx + 9, dy, 14 / Math.tan(g.camera.fov * Math.PI / 360)); })()""")
+        await asyncio.sleep(0.5)
+        await page.shot(os.path.join(args.shots, 'armoury-show.png'))
+        await page.eval("document.head.insertAdjacentHTML('beforeend', '<style id=bare>body * { visibility: hidden !important; } canvas { visibility: visible !important; }</style>')")
+        for name, y in (('south', 'A.room[1] + 2.5'), ('north', 'A.room[3] - 2.5')):
+            await page.eval("(() => { const g = window.game, A = g.armoury; g.camera.position.set((A.room[0] + A.room[2]) / 2, %s, 7.5 / Math.tan(g.camera.fov * Math.PI / 360)); })()" % y)
+            await asyncio.sleep(0.3)
+            await page.shot(os.path.join(args.shots, f'armoury-{name}.png'))
+        await page.eval("document.getElementById('bare').remove(); window.game.powerups.show(null)")
+    await seats(args, page, 'armoury')
+    await page.eval("window.game.setMode('race')")
+    assert await page.eval("window.game.map.tank.at(window.game.armoury.at.door[0] + 4, window.game.armoury.at.door[1])") < 0
+    assert not page.errors, page.errors
+    await page.ws.close()
+
+
+async def seats(args, page, hall):
+    """everybody in a hall at once: each panel in its own place, whatever else is open, nothing cut off, and the text large enough"""
+    for n in (1, 2, 3, 5, 8):
+        await page.eval("""(([n, hall]) => { const g = window.game, H = g[hall];
+          for (let i = g.players.length; i < n; i++) { const pad = { id: 'gpZ' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} };
+            g.input.pads.set(pad.id, pad); g.battle = 'lobby'; g.join(pad.id); g.battle = 'play'; }
+          g.players.forEach((p, i) => { p.desk = null; const b = i < n ? H.bays[i] : [H.at.door[0] - 6 * i, H.at.door[1] - 60]; if (p.tank) Object.assign(p.tank, { x: b[0], y: b[1], invuln: 0, bay: -1, served: false }); }); step(1.5); })(%s)""" % json.dumps([n, hall]))
+        for w, h in ((1920, 1080), (1280, 720), (1024, 768)):
+            await page.send('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=1, mobile=False)
+            await asyncio.sleep(0.5)
+            for part in ('menu', 'quiz') if n in (1, 8) else ('menu',):
+                if part == 'quiz':   # the longest question of each kind there is
+                    await page.eval("""(() => { const g = window.game; g.players.forEach((p, i) => { if (!(p.desk?.at >= 0 || p.desk?.fit)) return; p.desk.row = p.desk.constructor.name === 'Counter' ? 1 : 11; p.desk.choose(); const s = p.desk.quiz.slots[0];
+                      Object.assign(s, i % 2 ? { options: ['37 in 38', 'petkotnik ali šestkotnik', 'sedemnajst'], answer: 0, text: 'Katero od naštetih je pravilno, če prišteješ vsa števila iz naloge?' } : { options: null, answer: 7, unit: '€', text: 'Žiga ima 19 sličic, Klara pa 12 sličic. Koliko sličic ima Žiga več kot Klara?' }); }); })()""")
+                    await asyncio.sleep(0.4)
+                m = await page.eval("""(() => { const all = [...document.querySelectorAll('#desks .desk.seat')], r = all.map(e => e.getBoundingClientRect()), bad = [];
+                  const hud = [...document.querySelectorAll('.chip, #setbtn, #modes button.on')].map(e => e.getBoundingClientRect()), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+                  const box = all.map(e => { const k = [...e.children].map(c => c.getBoundingClientRect()); return { left: Math.min(...k.map(b => b.left)), right: Math.max(...k.map(b => b.right)), top: Math.min(...k.map(b => b.top)), bottom: Math.max(...k.map(b => b.bottom)) }; });
+                  box.forEach((a, i) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) bad.push(['off', i]); if (hud.some(b => hit(a, b))) bad.push(['hud', i]); box.slice(i + 1).forEach((b, j) => { if (hit(a, b)) bad.push(['over', i, i + 1 + j]); }); });
+                  const panels = all.map(e => e.querySelector('.garage')), view = [...document.querySelectorAll('.seat .gview, .seat .gware')].map(e => Math.round(e.getBoundingClientRect().height));
+                  return { n: all.length, bad, font: +Math.min(...panels.map(e => parseFloat(getComputedStyle(e).fontSize))).toFixed(1), cut: panels.filter(e => e.scrollHeight > e.clientHeight + 1).length, view: view.length ? Math.min(...view) : null,
+                           side: box.map(a => a.left + a.right < innerWidth ? 0 : 1).join(''), num: all.map(e => e.querySelector('.gbay')?.textContent).join('') }; })()""")
+                print(f'{hall}, {n} players, {part} on {w}x{h}:', m)
+                if args.shots:
+                    await page.shot(os.path.join(args.shots, f'{hall}-{n}-{part}-{w}.png'))
+                assert m['n'] == n and not m['bad'] and not m['cut'] and m['side'] == '01010101'[:n] and m['num'] == '12345678'[:n], m
+                assert m['font'] >= (11 if w == 1024 else 14 if w == 1280 else 20) and (part == 'quiz' or m['view'] > 30), m
+            await page.eval("window.game.players.forEach(p => { if (p.desk) p.desk.quiz = null; })")
+    await page.send('Emulation.clearDeviceMetricsOverride')
+
+
+async def fallen(args, base, cdp_port):
+    """co-op: the first one out has an airstrike every half a minute, the second one the bus that fills up with zombies and blows up"""
+    page = await open_page(cdp_port, base + '?map=ljubljana&snow=0')
+    r = await page.eval("""(() => { const g = window.game, real = g.update.bind(g), out = {}; g.update = () => {}; const pads = [], st = window.step = (t, f) => { for (let i = 0; i < Math.max(1, Math.round(t * 60)); i++) { if (f) f(); real(1 / 60); } };
+      g.input.poll = () => {}; g.quizClock = 0; for (let i = 0; i < 4; i++) { const pad = { id: 'gpF' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} }; pads.push(pad); g.input.pads.set(pad.id, pad); g.join(pad.id); }
+      g.setMode('coop'); st(0.1); g.startCoop(); st(0.1); const c = g.coop, F = c.extras, P = g.players, f = g.map.tank;
+      // a roomy place on the route, the camera there
+      let D = null; for (let d = 0; d < 1800 && D == null; d += 4) { const [x, y] = c.at(d); let ok = true; for (let k = -14; k <= 24 && ok; k++) ok = f.at(x + k, y) > 3.2 && g.map.water.at(x + k, y) > 5; if (ok) D = d; }
+      const [X, Y] = c.at(D); let n = 0; const quiet = window.quiet = () => { if (!window.beasts && F.of(P[1])) F.of(P[1]).wait = 9; c.d = D; c.speed = 0; c.spawnTimer = 9; P.forEach((p, i) => { if (p.tank?.alive) Object.assign(p.tank, { x: X + 4 * i - 8, y: Y, invuln: 9 }); }); }; window.at = [X, Y]; window.F = F; window.pads = pads;
+      const fresh = () => { for (const z of c.zombies) z.dead = true; st(0.05, quiet); }, press = (i, k) => { pads[i].pressed = new Set([k]); st(1 / 60, quiet); pads[i].pressed = new Set(); }; window.fresh = fresh; st(3, quiet); fresh();
+      const kill = i => { P[i].tank.invuln = 0; g.killTank(P[i].tank); st(1 / 60, quiet); }; out.none = F.roles.size; kill(2); kill(0); kill(1); out.roles = [2, 0, 1].map(i => F.of(P[i]).kind); out.chips = [2, 0, 1].map(i => F.status(P[i])); st(0.6, quiet);
+      // the airstrike: the stick moves the cross hairs, never off the screen; what is under it dies, the tank under it doesn't
+      const a = F.of(P[2]), b0 = c.bounds(); pads[2].move = [1, 0]; st(3, quiet); out.edge = a.x <= b0[2] && a.x > b0[2] - 5; pads[2].move = [0, 0]; Object.assign(a, { x: X, y: Y, a: 0 });
+      const z = [c.addMonster('zombie', X + 8, Y), c.addMonster('spider', X - 9, Y + 2), c.addMonster('zombie', X, Y + 30)]; const hold = () => { quiet(); z.forEach((m, i) => Object.assign(m, { x: X + [8, -9, 0][i], y: Y + [0, 2, 30][i] })); }, hp = P[3].tank.hp;
+      pads[2].pressed = new Set(['fire']); st(1 / 60, hold); pads[2].pressed = new Set(); out.called = [F.strikes.length, a.wait > 29]; st(3.3, hold); out.hit = [z[0].dead, z[1].dead, !!z[2].dead, hp - P[3].tank.hp, P[2].score]; P[2].seen = F.strikes.length;
+      fresh(); press(2, 'fire'); out.early = F.strikes.length; a.wait = 0.5; st(1, quiet); press(2, 'fire'); out.again = F.strikes.length; st(3.3, quiet); out.gone = F.strikes.length;
+      // the bus: drives, stays off the walls and the water, picks up zombies only
+      st(1, quiet); const r = F.of(P[0]), b = r.bus; out.bus = !!b; fresh(); Object.assign(b, { x: X - 6, y: Y, a: 0, ra: 0, rx: X - 13, ry: Y, v: 0 }); pads[0].move = [1, 0]; const x = b.x; st(0.8, quiet); out.drove = b.x - x;
+      let bent = 0, wall = 9, wet = 9; for (let k = 0; k < 40; k++) { const q = k * 1.9; pads[0].move = [Math.cos(q), Math.sin(q)]; st(0.25, quiet); bent = Math.max(bent, Math.abs(Math.atan2(Math.sin(b.a - b.ra), Math.cos(b.a - b.ra)))); wall = Math.min(wall, f.at(b.x, b.y)); wet = Math.min(wet, g.map.water.at(b.x, b.y)); } pads[0].move = [0, 0]; out.course = [bent, wall, wet];
+      fresh(); Object.assign(b, { x: X, y: Y, a: 0, ra: 0, rx: X - 7, ry: Y, v: 0 }); c.addMonster('spider', X + 1, Y); st(1 / 60, quiet); out.spider = b.riders; fresh(); const kills = c.kills, score = P[0].score;
+      for (let k = 0; k < 4; k++) { c.addMonster('zombie', b.x + 2, b.y); st(0.05, quiet); } out.four = [b.riders, b.fuse, c.kills - kills, F.status(P[0])]; c.addMonster('zombie', b.rx, b.ry); st(0.05, quiet); out.full = [b.riders, b.fuse > 2];
+      const near = c.addMonster('dino', X + 9, Y), far = c.addMonster('spider', X, Y + 34), dhp = near.hp; c.addMonster('zombie', b.x + 2, b.y); let lit = new Set(); window.hold2 = () => { quiet(); Object.assign(near, { x: X + 9, y: Y, state: 'stalk' }); Object.assign(far, { x: X, y: Y + 34 }); lit.add(!!b.lit); };
+      st(1.2, hold2); out.more = b.riders; const t3 = P[3].tank.hp; st(1.6, hold2); out.blown = [!r.bus, lit.size, near.dead || dhp - near.hp, !!far.dead, t3 - P[3].tank.hp, P[0].score - score >= 5, r.wait > 10]; fresh(); r.wait = 0.2; st(0.5, quiet); out.next = [!!r.bus, r.bus?.riders];
+      // somebody who leaves takes theirs along, and it is theirs again when they come back
+      return out; })()""")
+    print('fallen:', r)
+    assert r['none'] == 0 and r['roles'] == ['strike', 'bus', 'beast'] and r['chips'][0] == '✈️ NAPAD!' and r['chips'][2] == '👹 čaka pošast', r
+    assert r['edge'] and r['called'] == [1, True] and r['hit'] == [True, True, False, 0, 5] and r['early'] == 0 and r['again'] == 1 and r['gone'] == 0, r
+    assert r['bus'] and r['drove'] > 7 and 0.3 < r['course'][0] <= 1.11 and r['course'][1] > 1.5 and r['course'][2] > 0.5, r
+    assert r['spider'] == 0 and r['four'] == [4, 0, 0, '🚌 4/5'] and r['full'] == [5, True] and r['more'] == 5, r
+    assert r['blown'][0] and r['blown'][1] == 2 and (r['blown'][2] is True or r['blown'][2] >= 8) and r['blown'][3:] == [False, 0, True, True] and r['next'] == [True, 0], r
+    if args.shots:
+        await page.send('Emulation.setDeviceMetricsOverride', width=1280, height=720, deviceScaleFactor=2, mobile=False)
+        await page.eval("""(() => { const g = window.game, c = g.coop, [X, Y] = at, b = F.of(g.players[0]).bus, a = F.of(g.players[2]); Object.assign(b, { x: X + 4, y: Y + 1, a: 0.9, ra: 0.1, rx: X - 1.2, ry: Y - 1.9, v: 0 }); for (let i = 0; i < 7; i++) c.addMonster('zombie', X + 14 + i * 2, Y - 3 + i); Object.assign(a, { x: X + 22, y: Y + 2, a: 0.4, wait: 0, since: g.time - 2 }); step(0.05, quiet); })()""")
+        await asyncio.sleep(0.5)
+        await page.shot(os.path.join(args.shots, 'fallen-bus.png'))
+        await page.eval("pads[2].pressed = new Set(['fire']); step(1 / 60, quiet); pads[2].pressed = new Set(); step(1.25, quiet)")
+        await asyncio.sleep(0.3)
+        await page.shot(os.path.join(args.shots, 'fallen-strike.png'))
+    # the third one: each kind of monster in turn is driven, strikes the others and is worn by it, leaves teammates alone and is left alone by them
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, [X, Y] = at, p = g.players[1], r = F.of(p), t = g.players[3].tank, out = { kinds: {} }, pad = pads[1]; window.beasts = true; g.players[0].out = g.players[2].out = false;
+      const clear = () => { r.wait = 9; for (const z of c.zombies) { z.rider = null; z.dead = true; } step(0.05, quiet); };
+      for (const kind of ['dino', 'spider', 'alien', 'yeti', 'santa', 'snake', 'beetle', 'hermit', 'zombie']) {
+        clear(); const z = c.addMonster(kind, X - 4, Y), hp = z.hp; c.addMonster('zombie', X + 14, Y); r.wait = 0; step(0.05, quiet); const mine = r.z === z, lines = r.edge?.made.length;
+        pad.move = [1, 0]; z.x = X - 4; z.y = Y; z.angle = 0; step(0.5, quiet); const went = z.x - X + 4; pad.move = [0, 0]; let hurt = 0; const hitTank = g.hitTank; g.hitTank = (o, by, ...k) => { if (by === z) hurt++; else if (o !== t) hitTank.call(g, o, by, ...k); };
+        z.x = X - 4; z.y = Y; z.angle = 0; const foe = c.addMonster('dino', X - 4 + z.r + 3.2, Y), fhp = foe.hp; pad.pressed = new Set(['fire']); step(1 / 60, () => { foe.x = X - 4 + z.r + 3.2; foe.y = Y; }); pad.pressed = new Set();
+        g.damage(z, 5, t); const shot = c.zombieAt(z.x, z.y, 0.3) === z || g.foe(t, z); delete g.hitTank; foe.dead = true; out.kinds[kind] = [mine, lines > 0, went > 4, fhp - foe.hp, hp - z.hp, shot, hurt, c.zombies.every(o => o === z || !o.rider)]; }
+      // the strongest of several, not one off the screen; worn out, then the next one
+      clear(); const b = c.bounds(), far = c.addMonster('dino', b[2] + 8, Y), weak = c.addMonster('zombie', X, Y), strong = c.addMonster('spider', X + 6, Y); r.wait = 0; step(1 / 60, quiet); out.pick = r.z === strong; far.dead = true; step(1 / 60, quiet);
+      pad.move = [1, 0]; step(4, quiet); out.edge = strong.x < b[2]; pad.move = [0, 0]; strong.hp = 1; const foe = c.addMonster('yeti', strong.x - 1, strong.y), n = g.scene.children.length; pad.pressed = new Set(['fire']); step(1 / 60, quiet); pad.pressed = new Set(); out.worn = [strong.dead, !r.z, r.wait > 4, F.status(p)]; for (const o of c.zombies) if (o.kind !== 'yeti') o.dead = true; r.wait = 0.1; Object.assign(foe, { x: X, y: Y }); step(0.3, quiet); out.next = r.z === foe;
+      // one that leaves it: it is by itself again
+      F.rest(r); out.freed = [!foe.rider, foe.rig.root.children.length > 0]; clear(); return out; })()""")
+    print('fallen, monsters:', r)
+    assert all(v == [True, True, True, 3, 1, False, 0, True] for v in r['kinds'].values()), r
+    assert r['pick'] and r['edge'] and r['worn'][:3] == [True, True, True] and r['worn'][3] == '👹 5 s' and r['next'] and r['freed'] == [True, True], r
+    if args.shots:
+        for kind in ('dino', 'spider', 'alien', 'santa', 'snake', 'zombie'):
+            await page.eval("(() => { const g = window.game, c = g.coop, [X, Y] = at, r = F.of(g.players[1]); F.rest(r); for (const z of c.zombies) z.dead = true; r.wait = 9; step(0.05, quiet); const z = c.addMonster('%s', X, Y + 1); r.wait = 0; step(0.1, quiet); pads[1].move = [1, 0.15]; step(0.5, quiet); pads[1].move = [0, 0]; c.addMonster('zombie', z.x + 5, z.y + 2); step(0.05, quiet); g.camera.position.set(z.x, z.y, 12 / Math.tan(g.camera.fov * Math.PI / 360)); })()" % kind)
+            await asyncio.sleep(0.4)
+            await page.shot(os.path.join(args.shots, f'beast-{kind}.png'))
+    await page.eval("(() => { const g = window.game; for (const z of g.coop.zombies) z.dead = true; F.rest(F.of(g.players[1])); g.players[0].out = g.players[2].out = true; })()")
+    # over with the last one; nothing left behind, and a new game starts without them
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, n = () => g.scene.children.length; g.players[3].tank.invuln = 0; g.killTank(g.players[3].tank); step(0.1); const out = { state: c.state, roles: F.roles.size, strikes: F.strikes.length };
+      g.startCoop(); step(0.2); out.back = [c.state, g.players.every(p => !p.out), F.roles.size]; g.setMode('battle'); step(0.1); return out; })()""")
+    print('fallen, over:', r)
+    assert r == {'state': 'over', 'roles': 0, 'strikes': 0, 'back': ['play', True, 0]}, r
+    assert not page.errors, page.errors
     await page.ws.close()
 
 
@@ -325,6 +460,20 @@ async def eight(args, base, cdp_port):
                 await page.shot(os.path.join(args.shots, f'eight-{name}-{w}.png'))
             assert m[0] == n and not m[1], (name, w, m)
         await page.eval("(() => { const g = window.game; g.setMode('battle'); step(0.2); })()")
+    await page.send('Emulation.clearDeviceMetricsOverride')
+    # the castle's shop, one's or two people's or everybody's: all of it on the screen, clear of the other panels
+    for w, h in ((1920, 1080), (1280, 720)):
+        await page.send('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=1, mobile=False)
+        for n in (1, 2, 8):
+            await page.eval("(() => { const g = window.game; g.quizClock = 0; g.setMode('castle'); if (!g.castle.playing) g.castle.start(); step(0.1); g.players.forEach((p, i) => { p.desk = null; if (i < %d) { g.toggleDesk(p); p.desk.slots[0].mode = 'shop'; } }); step(0.05); })()" % n)
+            await asyncio.sleep(0.6)
+            m = await page.eval(see % '#desks .seat > *, .chip, #setbtn')
+            tall = await page.eval("Math.max(...[...document.querySelectorAll('#desks .desk:not(.tab)')].map(e => Math.round(e.getBoundingClientRect().height)))")
+            print(f'eight, castle shop of {n} on {w}x{h}:', m, tall)
+            if args.shots:
+                await page.shot(os.path.join(args.shots, f'castle-shop-{n}-{w}.png'))
+            assert not m[1] and m[0] == 2 * n + 9 and tall > 200, (n, w, m)
+        await page.eval("(() => { const g = window.game; g.players.forEach(p => { p.desk = null; }); g.setMode('battle'); step(0.2); })()")
     await page.send('Emulation.clearDeviceMetricsOverride')
     # six players (and eight): the button goes through every name, one somebody has is swapped, and they get it back when it goes on;
     # who is busy at their panel is left alone
@@ -602,11 +751,15 @@ async def controls(args, base, cdp_port):
     # the shop: three right answers (options tapped, numbers on the keypad), then something bought; and the break
     r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, p = g.players[0];
       const answer = (s, root) => { const n = s.options ? null : String(s.answer).padStart(2, '0'); if (s.options) tapOn(`${root} [data-opt="${s.answer}"]`); else { for (const d of n) tapOn(`${root} [data-pad="${d}"]`); tapOn(`${root} [data-pad="OK"]`); } step(90); };
-      window.answer = answer; tapOn('.desk.tab'); out.open = !!p.desk; const s = p.desk.slots[0]; Object.assign(s, { options: null, text: '7 + 5 = ?', answer: 12, unit: '' }); step();
+      window.answer = answer; g.armoury.ok = false; tapOn('.desk.tab'); out.open = !!p.desk; const s = p.desk.slots[0]; Object.assign(s, { options: null, text: '7 + 5 = ?', answer: 12, unit: '' }); step();
       for (let i = 0; i < 3; i++) answer(s, '.desk'); out.mode = s.mode; g.bank.person(p.name).coins = 200; step();
-      const i = s.shop.indexOf('raketa'), n = g.bank.count(p.name, 'raketa'); tapOn(`.desk [data-tile="${i}"]`); out.bought = g.bank.count(p.name, 'raketa') - n; tapOn('.shut'); out.closed = !p.desk;
+      const i = s.shop.indexOf('raketa'), n = g.bank.count(p.name, 'raketa'); tapOn(`.desk [data-tile="${i}"]`); out.bought = g.bank.count(p.name, 'raketa') - n; tapOn('.shut'); out.closed = !p.desk; g.armoury.ok = true;
+      // the weapon shop by touch: an icon, buying, closing
+      const A = g.armoury; Object.assign(p.tank, { x: A.bays[0][0], y: A.bays[0][1], invuln: 0 }); g.cam.x = p.tank.x; g.cam.y = p.tank.y; step(60); out.counter = p.desk?.constructor.name; const mines = g.bank.count(p.name, 'mina'); tapOn('.desk [data-g="ware 1"]'); tapOn('.desk [data-g=choose]'); out.mines = g.bank.count(p.name, 'mina') - mines;
+      tapOn('.desk [data-g=back]'); out.counterShut = !p.desk; Object.assign(p.tank, { x: A.at.door[0] - 8, y: A.at.door[1] }); step(5);
       g.openQuiz(); step(); out.over = $('#touch').hidden; for (let i = 0; i < 3 && g.quiz; i++) answer(g.quiz.slots[0], '#quiz'); step(5); out.done = !g.quiz; return out; })()""")
     print('touch, shop and break:', r)
+    assert r['counter'] == 'Counter' and r['mines'] == 3 and r['counterShut'], r
     assert r['open'] and r['mode'] == 'shop' and r['bought'] > 0 and r['closed'] and r['over'] and r['done'], r
     # the mechanic: rows, arrows, buying, the mixer, a question, closing and opening again
     r = await page.eval("""(() => { const g = window.game, $ = s => document.querySelector(s), out = {}, p = g.players[0], G = g.garage; g.bank.person(p.name).coins = 200;
@@ -916,8 +1069,9 @@ async def taunts(args, base, cdp_port):
       g.update = () => {}; g.updateDemoPads = () => {};
       const st = window.__st = (s, f) => { for (let i = 0; i < s * 60; i++) { if (f) f(i); real(1 / 60); } };
       g.fakePads.forEach(p => { p.move = [0, 0]; p.held = new Set(); p.aim = null; });
-      st(0.2); const [a, b] = g.players.map(p => p.tank), line = a.outline;
-      st(0.1, () => {}); for (let i = 0; i < 60 && !(a.alive && !a.sinking && b.alive && !b.sinking); i++) st(0.1);   // one that drove into the river before this began
+      st(0.3); const fit = t => t && t.alive && !t.sinking && !t.housed;
+      for (let i = 0; i < 80 && !g.players.every(p => fit(p.tank)); i++) st(0.1);   // one in the river, or shot before this began: back with a new tank
+      const [a, b] = g.players.map(p => p.tank), line = a.outline; b.grace = 0;
       out.line = [line.parent === a.ghost, a.ghost.visible, line.material.depthFunc === a.ghost.material.depthFunc, !!line.material.map];
       b.invuln = b.shield = 0; b.hp = 1; const turret = a.turret, score = a.player.score; g.hitTank(b, a);
       let spun = 0, high = 0; st(1.4, () => { a.sync(); spun = Math.max(spun, Math.abs(a.model.turret.rotation.z - (a.turret - a.angle))); high = Math.max(high, a.model.root.position.z); });
@@ -1430,6 +1584,7 @@ async def shop(args, base, cdp_port):
     closed += await page.eval('[!!window.game.quiz, !!window.game.players[0].desk]')
     assert closed == [False] * 4, closed
     await tap(page, 'Enter', 'Enter', 13)
+    await page.eval('window.game.armoury.ok = false; 1')   # as on a map without a weapon shop, where it is in the player's own panel
     await tap(page, 'KeyM', 'm', 77)
     await page.eval("window.game.players[0].desk.slots[0].mode = 'shop'; 1")
     if args.shots:
@@ -1469,7 +1624,7 @@ async def shop(args, base, cdp_port):
       const place = () => g.players.forEach((p, i) => { const t = p.tank;
         if (!t || !t.alive) { g.spawn(p); }
         const k = [[0, 0], [20, 0], [22.5, 0], [45, 0]][i];
-        Object.assign(p.tank, { x: x + k[0], y: y + k[1], angle: 0, turret: 0, invuln: 0, hp: 3, shield: 0, sinking: 0 }); });
+        Object.assign(p.tank, { x: x + k[0], y: y + k[1], angle: 0, turret: 0, invuln: 0, hp: 3, shield: 0, sinking: 0, housed: null, grace: 0 }); });   // (a bot may have been in one of the halls just now)
       const clear = window.__reset;
       window.__reset = () => { clear(); place(); };
       window.__step = s => { for (let i = 0; i < s * 60; i++) { g.update(1 / 60); g.players.forEach(p => p.respawn = 99); } };
@@ -1991,7 +2146,7 @@ async def coop(args, base, cdp_port):
     # leaves a trail, bursts up where it felt a tank and is hurt twice as much there as under the
     # ground, a spider climbs onto a roof and can be shot down, an alien floats over it and grabs a tank
     r = await page.eval("""(() => { const g = window.game, c = g.coop, t = g.players[0].tank, out = {};
-      const st = n => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+      const D = c.d, st = n => { for (let i = 0; i < n; i++) { c.d = D; g.update(1 / 60); } };   // the camera waits: its edge would push the tanks along
       const fresh = () => { for (const p of g.players) Object.assign(p.tank, { hp: 5, invuln: 0 }); };
       for (const z of c.zombies) z.dead = true;
       c.spawnTimer = 1e9; st(1); fresh();
@@ -2098,6 +2253,10 @@ async def coop(args, base, cdp_port):
       const a0 = g.players[0].score; g.damage(al, 99, t); out.alienDead = [al.dead, g.players[0].score - a0];
       st(2); fresh();
       // a hermit: fires at a tank standing still; at where a tank was 2 s before, not where it is
+      // (the other tank on the far side, so this one is the nearest to what comes)
+      let aside = [t.x, t.y], most = 0; for (let a = 0; a < 6.3; a += 0.2) for (const d of [5, 7, 9]) { const x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d, far = Math.hypot(x - t.x - Math.cos(way) * 8, y - t.y - Math.sin(way) * 8);
+        if (g.map.tank.at(x, y) > 2 && g.map.water.at(x, y) > 3 && far > most) { most = far; aside = [x, y]; } }
+      for (const p of g.players) if (p.tank !== t) [p.tank.x, p.tank.y] = aside; t.past = [];   // and it has stood here all along, not been in the alien's arm
       const he = c.addMonster('hermit', t.x + Math.cos(way) * 8, t.y + Math.sin(way) * 8);
       he.cool = 0; i = 0;
       while (t.hp === 5 && i < 180) { st(1); i++; }
@@ -2699,6 +2858,10 @@ async def run(args, base, cdp_port):
 
     if want('mechanic'):
         await mechanic(args, base, cdp_port)
+    if want('armoury'):
+        await armoury(args, base, cdp_port)
+    if want('fallen'):
+        await fallen(args, base, cdp_port)
     if want('air'):
         await air(args, base, cdp_port)
     if want('achievements'):
@@ -2727,7 +2890,7 @@ def main():
     ap.add_argument('--shots', help='directory for screenshots')
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--only', choices=['eight', 'beasts', 'demo', 'keyboard', 'editor', 'river', 'help', 'respawn', 'races', 'destruction', 'shop', 'castle', 'coop',
-                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'air', 'achievements', 'controls', 'city', 'zeliv'],
+                                       'tracks', 'piran', 'townwall', 'taunts', 'snow', 'facades', 'mechanic', 'armoury', 'fallen', 'air', 'achievements', 'controls', 'city', 'zeliv'],
                     help='run one section (keyboard includes the controller, races the ammo check, shop the weapons)')
     ap.add_argument('--gpu', action='store_true', help='draw on the real graphics card, where the software renderer is too slow')
     args = ap.parse_args()

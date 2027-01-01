@@ -93,7 +93,7 @@ function updateMosquito(c, z, dt, tanks) {
 
 // ---- yeti
 
-const free = o => o.kind === 'zombie' && !o.dead && !o.held && !o.air && !o.falling && !(o.stop > 0) && !(o.taunt > 0);
+const free = o => o.kind === 'zombie' && !o.dead && !o.rider && !o.held && !o.air && !o.falling && !(o.stop > 0) && !(o.taunt > 0);
 
 function updateYeti(c, z, dt, target, dist) {
   const g = c.game, ease = (want, rate) => { z.arms += (want - z.arms) * Math.min(1, dt * rate); };
@@ -258,6 +258,11 @@ function updateSnake(c, z, dt, target, dist) {
     return;
   }
   c.walk(z, dt, target);
+  trailSnake(z);
+}
+
+// the way its head came, for its body to follow
+export function trailSnake(z) {
   const [px, py] = z.path[0], d = Math.hypot(z.x - px, z.y - py);
   if (d > 12) z.path = [[z.x, z.y]];   // put elsewhere
   else if (d > 0.3) {
