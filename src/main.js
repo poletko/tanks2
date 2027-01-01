@@ -336,7 +336,7 @@ class Hud {
     const news = c.state === 'play' && c.extras.news();
     if (news) {
       const [p, kind] = news, fire = game.livePad(p)?.kind === 'pad' ? btn('fire') : 'strel';
-      return { big: false, prompt: `<div class="news"><b>${p.shown}</b>: ` + (kind === 'strike' ? `✈️ letalski napad! Premakni merek, <b>${fire}</b> pokliče letalo (vsakih ${STRIKE_EVERY} s).`
+      return { big: false, prompt: `<div class="news"><b>${p.shown}</b>: ` + (kind === 'strike' ? `✈️ letalski napad! <b>${fire}</b> pokliče letalo (vsakih ${STRIKE_EVERY} s), palica ga vodi, <b>${fire}</b> spusti bombo na merek.`
         : kind === 'beast' ? `👹 najmočnejša pošast je tvoja! Palica jo vodi, <b>${fire}</b> udari druge pošasti.`
         : `🚌 avtobus LPP! Poberi ${BUS_FULL} zombijev, potem ga zapelji med pošasti: eksplodira!`) + '</div>' };
     }

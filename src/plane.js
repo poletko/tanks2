@@ -58,7 +58,7 @@ export class PlaneRig extends Rig {
   }
 }
 
-function shadowTexture() {
+export function shadowTexture() {
   const c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = c.height = 64;
   g.fillStyle = '#000';

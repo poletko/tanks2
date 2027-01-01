@@ -1,21 +1,21 @@
-// Co-op: what those who are out may still do (the user's wish; `coop.extras`). The first one out calls in an airstrike where their cross hairs
-// are, every STRIKE_EVERY seconds. The second one drives an articulated city bus and picks up zombies; with BUS_FULL of them on board it
+// Co-op: what those who are out may still do (the user's wish; `coop.extras`). The first one out flies a bomber, called every STRIKE_EVERY
+// seconds: its cross hairs lie on the ground ahead of it, past the edge of the screen it comes back in on the other side, and once its bombs are
+// gone it flies off by itself. The second one drives an articulated city bus and picks up zombies; with BUS_FULL of them on board it
 // blinks, can still be driven into the monsters for BUS_FUSE seconds, and blows up. Another one comes after BUS_WAIT. All the others
 // take over monsters (possess.js). None of it hurts a teammate's tank, and the monsters leave the bus alone.
 import * as THREE from '../vendor/three.module.js';
 import { Rig, part, BALL, BOX, DRUM } from './rig.js';
-import { PlaneRig } from './plane.js';
+import { PlaneRig, shadowTexture } from './plane.js';
 import { sound } from './audio.js';
 import { Z } from './world.js';
 import { possess, free, ride, strongest, BEAST_NAMES } from './possess.js';
 
 export const STRIKE_EVERY = 30, BUS_FULL = 5;
-const AIM_SPEED = 55;            // m/s the cross hairs move
-const BOMBS = 7, BOMB_GAP = 5;   // in a row, metres apart
-const STRIKE_DELAY = 0.9;        // seconds from the call to the first bomb, and from one to the next
-const BOMB_TICK = 0.11;
+const BOMBS = 7, BOMB_TICK = 0.22;   // held down, one every BOMB_TICK seconds
+const JET_SPEED = 30, JET_TURN = 2.6, JET_UP = 60, JET_SCALE = 1.6;
+const JET_OUT = 8;               // metres past the edge of the screen, all of it is out of sight
+const BOMB_FALL = 0.65, LEAD = JET_SPEED * BOMB_FALL;   // a bomb comes down where the cross hairs were, as the plane gets there
 const STRIKE_R = 6.5, STRIKE_DAMAGE = 3;   // on top of an ordinary blast (weapons.js)
-const JET_SPEED = BOMB_GAP / BOMB_TICK, JET_UP = 60;
 const BUS_SPEED = 20, BUS_TURN = 2.7, BUS_R = 1.9, BUS_PICK = 2.5;
 const BUS_FUSE = 2.5, BUS_WAIT = 12;
 const BUS_BLAST = 13, BUS_DAMAGE = 8;
@@ -44,24 +44,18 @@ const flat = (w, h, opts) => {
 };
 const drop = m => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); };
 
-// cross hairs over the strip the bombs will fall on, along x
-const aimTexture = () => canvasTexture(512, 192, g => {
-  g.strokeStyle = g.fillStyle = '#fff';
-  g.globalAlpha = 0.16;
-  g.fillRect(16, 32, 480, 128);
-  g.globalAlpha = 1;
-  g.lineWidth = 6;
-  g.setLineDash([22, 14]);
-  g.strokeRect(16, 32, 480, 128);
-  g.setLineDash([]);
-  g.lineWidth = 9;
-  g.beginPath();
-  g.arc(256, 96, 44, 0, 7);
-  g.stroke();
-  for (const [x, y, w, h] of [[251, 30, 10, 42], [251, 120, 10, 42], [190, 91, 42, 10], [280, 91, 42, 10]]) g.fillRect(x, y, w, h);
-  g.beginPath();   // which way the plane flies
-  g.moveTo(440, 66); g.lineTo(482, 96); g.lineTo(440, 126);
-  g.fill();
+// cross hairs as wide as a bomb reaches
+const aimTexture = () => canvasTexture(256, 256, g => {
+  const lines = (w, style) => {
+    g.strokeStyle = style;
+    g.lineWidth = w;
+    for (const r of [112, 42]) { g.beginPath(); g.arc(128, 128, r, 0, 7); g.stroke(); }
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.beginPath(); g.moveTo(128 + x * 18, 128 + y * 18); g.lineTo(128 + x * 122, 128 + y * 122); g.stroke(); }
+  };
+  lines(17, 'rgba(0, 0, 0, 0.6)');
+  lines(9, '#fff');
+  g.fillStyle = '#fff';
+  g.beginPath(); g.arc(128, 128, 7, 0, 7); g.fill();
 });
 
 const roofTexture = (text, size) => canvasTexture(256, 96, g => {
@@ -121,8 +115,8 @@ export class Fallen {
   constructor(coop) {
     this.coop = coop;
     this.roles = new Map();    // pad id -> { kind: 'strike' | 'bus' | 'beast', ... }
-    this.strikes = [];
-    this.looks = { aim: aimTexture(), lpp: roofTexture('LPP', 84), line: roofTexture('6 ČRNUČE', 50) };
+    this.bombs = [];           // on their way down
+    this.looks = { aim: aimTexture(), shade: shadowTexture(), lpp: roofTexture('LPP', 84), line: roofTexture('6 ČRNUČE', 50) };
   }
 
   get game() { return this.coop.game; }
@@ -131,24 +125,29 @@ export class Fallen {
 
   clear() {
     for (const r of this.roles.values()) this.rest(r);
-    for (const s of this.strikes) s.rig.remove();
+    for (const b of this.bombs) drop(b.mesh);
     this.roles.clear();
-    this.strikes = [];
+    this.bombs = [];
   }
 
   // nothing of role r on the map
   rest(r) {
     free(r);
-    if (r.mark) { for (const m of [...r.mark.children]) drop(m); r.mark.removeFromParent(); r.mark = null; }
+    if (r.plane) {
+      for (const m of [...r.plane.mark.children, r.plane.shadow]) drop(m);
+      r.plane.mark.removeFromParent();
+      r.plane.rig.remove();
+      r.plane = null;
+    }
     if (r.bus) { for (const k of ['front', 'rear', 'bellows']) r.bus[k].remove(); r.bus = null; }
   }
 
   update(dt) {
-    const { players, cam } = this.game;
+    const { players } = this.game;
     for (const p of players) {
       if (!p.out || this.of(p)) continue;
       const kinds = [...this.roles.values()].map(r => r.kind), kind = ['strike', 'bus'].find(k => !kinds.includes(k)) || 'beast';
-      this.roles.set(p.padId, { kind, since: this.game.time, wait: kind === 'bus' ? 1.5 : 0, x: cam.x, y: cam.y, a: 0 });
+      this.roles.set(p.padId, { kind, since: this.game.time, wait: kind === 'bus' ? 1.5 : 0 });
       sound.good();
     }
     for (const [id, r] of this.roles) {
@@ -156,12 +155,16 @@ export class Fallen {
       if (!p || !p.out) { this.rest(r); continue; }   // gone; the role is theirs if they come back
       const pad = this.game.livePad(p);
       r.wait = Math.max(0, r.wait - dt);
-      if (r.kind === 'strike') this.aim(p, r, pad, dt);
+      if (r.kind === 'strike') this.strike(p, r, pad, dt);
       else if (r.kind === 'bus') this.drive(p, r, pad, dt);
       else this.haunt(p, r, pad, dt);
     }
-    for (const s of this.strikes) this.fly(s, dt);
-    this.strikes = this.strikes.filter(s => !s.over);
+    for (const b of this.bombs) {
+      if ((b.left -= dt) > 0) continue;
+      this.bang(b.p, b.x, b.y, STRIKE_R, STRIKE_DAMAGE);
+      drop(b.mesh);
+    }
+    this.bombs = this.bombs.filter(b => b.left > 0);
   }
 
   // ------------------------------------------------------------------ a monster
@@ -177,54 +180,59 @@ export class Fallen {
 
   // ------------------------------------------------------------------ the airstrike
 
-  aim(p, r, pad, dt) {
-    const g = this.game, [x0, y0, x1, y1] = this.coop.bounds(), [mx, my] = pad?.move || [0, 0], { cam } = g;
-    if (!r.mark) {
-      const color = new THREE.Color(...p.color.map(v => Math.min(1, v / 255 + 0.15)));
-      r.mark = new THREE.Group();
-      r.strip = flat(40, 15, { map: this.looks.aim, color });
-      r.back = flat(9, 1.2, { color: 0x14161a, opacity: 0.8 });
-      r.bar = flat(8.6, 0.8, { color });
-      r.mark.add(r.strip, r.back, r.bar);
-      g.scene.add(r.mark);
-      r.cam = [cam.x, cam.y];
-    }
-    // along with the camera, and where the stick says
-    r.x = clamp(r.x + cam.x - r.cam[0] + mx * AIM_SPEED * dt, x0 + 3, x1 - 3);
-    r.y = clamp(r.y + cam.y - r.cam[1] - my * AIM_SPEED * dt, y0 + 3, y1 - 3);
-    r.cam = [cam.x, cam.y];
-    if (Math.hypot(mx, my) > 0.4) r.a += clamp(wrap(Math.atan2(-my, mx) - r.a), -5 * dt, 5 * dt);
-    const fire = pad && (pad.pressed.has('fire') || pad.pressed.has('special'));
-    if (fire && r.wait > 0 && g.time - r.since > 1) sound.wall();
-    if (fire && !r.wait && g.time - r.since > 0.5) this.strike(p, r);
-    r.mark.position.set(r.x, r.y, Z.fx);
-    r.strip.rotation.z = r.a;
-    r.strip.material.opacity = r.wait ? 0.35 : 0.75 + 0.25 * Math.sin(g.time * 6);
-    const k = 1 - r.wait / STRIKE_EVERY;
-    r.bar.visible = r.back.visible = r.wait > 0;
-    r.bar.scale.x = Math.max(0.001, k);
-    r.bar.position.set(-4.3 * (1 - k), -9, 0);
-    r.back.position.y = -9;
+  strike(p, r, pad, dt) {
+    const g = this.game, pressed = pad && (pad.pressed.has('fire') || pad.pressed.has('special'));
+    if (r.plane) return this.fly(p, r, pad, pressed, dt);
+    if (!pressed || g.time - r.since < 0.5) return;
+    if (r.wait > 0) sound.wall();
+    else this.takeOff(p, r, pad);
   }
 
-  strike(p, r) {
+  // in from the edge of the screen, the way the stick points (else to the right), through the middle
+  takeOff(p, r, pad) {
+    const g = this.game, [x0, y0, x1, y1] = this.coop.bounds(), [mx, my] = pad.move, a = mx || my ? Math.atan2(-my, mx) : 0, c = Math.cos(a), s = Math.sin(a);
+    const far = Math.min(((x1 - x0) / 2 + JET_OUT) / Math.max(1e-6, Math.abs(c)), ((y1 - y0) / 2 + JET_OUT) / Math.max(1e-6, Math.abs(s)));
+    const color = new THREE.Color(...p.color.map(v => Math.min(1, v / 255 + 0.15))), mark = new THREE.Group(), cross = flat(STRIKE_R * 2.3, STRIKE_R * 2.3, { map: this.looks.aim, color });
+    // the bombs left, under the cross hairs
+    const back = flat(BOMBS * 1.7 + 0.6, 2, { color: 0x14161a, opacity: 0.8 }), dots = Array.from({ length: BOMBS }, () => flat(1.2, 1.2, { color: 0xffd23a }));
+    back.position.y = -STRIKE_R - 2.6;
+    dots.forEach((d, i) => d.position.set((i - (BOMBS - 1) / 2) * 1.7, back.position.y, 0));
+    mark.add(cross, back, ...dots);
+    r.plane = { x: (x0 + x1) / 2 - c * far, y: (y0 + y1) / 2 - s * far, a, bank: 0, bombs: BOMBS, tick: 0, hum: 0, armed: false, rig: new PlaneRig(g.scene, p.color), mark, dots,
+                shadow: flat(10, 10, { map: this.looks.shade, opacity: 0.3 }) };
+    g.scene.add(mark, r.plane.shadow);
     r.wait = STRIKE_EVERY;
-    const from = -(BOMBS - 1) / 2 * BOMB_GAP, rig = new PlaneRig(this.game.scene, p.color);
-    this.strikes.push({ p, x: r.x, y: r.y, a: r.a, from, t: -STRIKE_DELAY, bombs: 0, rig });
-    sound.whistle();
-    sound.propeller();
-    this.game.pad(p)?.rumble(0.4, 0.4, 200);
+    g.pad(p)?.rumble(0.4, 0.4, 200);
   }
 
-  // the plane passes over the strip, a bomb going off below it every BOMB_TICK
-  fly(s, dt) {
-    const g = this.game;
-    s.t += dt;
-    while (s.bombs < BOMBS && s.t >= s.bombs * BOMB_TICK) {
-      const d = s.from + s.bombs++ * BOMB_GAP, side = (Math.random() - 0.5) * 3, c = Math.cos(s.a), n = Math.sin(s.a);
-      this.bang(s.p, s.x + c * d - n * side, s.y + n * d + c * side, STRIKE_R, STRIKE_DAMAGE);
-    }
-    if (s.t > 2.2) { s.over = true; s.rig.remove(); }
+  fly(p, r, pad, pressed, dt) {
+    const f = r.plane, [x0, y0, x1, y1] = this.coop.bounds(), [mx, my] = pad?.move || [0, 0], was = f.a;
+    if (f.bombs && Math.hypot(mx, my) > 0.1) f.a += clamp(wrap(Math.atan2(-my, mx) - f.a), -JET_TURN * dt, JET_TURN * dt);
+    const c = Math.cos(f.a), s = Math.sin(f.a);
+    f.x += c * JET_SPEED * dt;
+    f.y += s * JET_SPEED * dt;
+    f.bank += (clamp(wrap(f.a - was) / (JET_TURN * dt), -1, 1) * 0.6 - f.bank) * Math.min(1, dt * 6);
+    if ((f.hum -= dt) <= 0) { f.hum = 0.22; sound.propeller(); }
+    // out of sight: in again on the other side, or gone for good without bombs; the camera moving on never leaves it behind
+    const out = (v, lo, hi, d) => (d > 0 ? v > hi + JET_OUT : v < lo - JET_OUT), ox = out(f.x, x0, x1, c), oy = out(f.y, y0, y1, s);
+    if (!f.bombs && (ox || oy)) return this.rest(r);
+    f.x = ox ? (c > 0 ? x0 - JET_OUT : x1 + JET_OUT) : clamp(f.x, x0 - JET_OUT, x1 + JET_OUT);
+    f.y = oy ? (s > 0 ? y0 - JET_OUT : y1 + JET_OUT) : clamp(f.y, y0 - JET_OUT, y1 + JET_OUT);
+    // the button that called it has to be let go first; no bomb is wasted on what nobody sees
+    const held = pad && (pad.held.has('fire') || pad.held.has('special'));
+    f.tick -= dt;
+    if (!f.armed) { f.armed = !held; return; }
+    if (!f.bombs || !(pressed || (held && f.tick <= 0))) return;
+    const x = f.x + c * LEAD, y = f.y + s * LEAD;
+    if (x < x0 || x > x1 || y < y0 || y > y1) { if (pressed) sound.wall(); return; }
+    f.bombs--;
+    f.tick = BOMB_TICK;
+    const mesh = flat(2.6, 1.2, { color: 0x1d2020 });
+    mesh.rotation.z = f.a;
+    this.game.scene.add(mesh);
+    this.bombs.push({ p, x, y, fx: f.x, fy: f.y, left: BOMB_FALL, mesh });
+    sound.whistle();
+    this.game.pad(p)?.rumble(0.3, 0.3, 100);
   }
 
   bang(p, x, y, reach, damage) {
@@ -332,15 +340,31 @@ export class Fallen {
     });
   }
 
-  // the planes high over the strip (Game.frame, once the camera has moved)
+  // the planes and their bombs, drawn high over their spot on the ground (Game.frame, once the camera has moved)
   sync() {
-    const { position: eye } = this.game.camera, z = Math.min(JET_UP, eye.z * 0.5), k = 1 - z / eye.z;
-    for (const s of this.strikes) {
-      const d = s.from + s.t * JET_SPEED, x = s.x + Math.cos(s.a) * d, y = s.y + Math.sin(s.a) * d;
-      s.rig.root.position.set(eye.x + (x - eye.x) * k, eye.y + (y - eye.y) * k, z);
-      s.rig.root.scale.setScalar(k * 1.9);
-      s.rig.root.rotation.z = s.a;
-      s.rig.prop.rotation.x = s.t * 31;
+    const { position: eye } = this.game.camera, high = Math.min(JET_UP, eye.z * 0.5);
+    const put = (o, x, y, up, size) => {
+      const k = 1 - up / eye.z;
+      o.position.set(eye.x + (x - eye.x) * k, eye.y + (y - eye.y) * k, up);
+      o.scale.setScalar(k * size);
+    };
+    for (const { plane: f } of this.roles.values()) {
+      if (!f) continue;
+      const { root } = f.rig;
+      put(root, f.x, f.y, high, JET_SCALE);
+      root.rotation.set(0, 0, 0);
+      root.rotateZ(f.a);
+      root.rotateX(-f.bank);
+      f.rig.prop.rotation.x = this.game.time * 31;
+      f.shadow.position.set(f.x + 4, f.y - 4, Z.fx);
+      f.shadow.rotation.z = f.a;
+      f.mark.visible = f.bombs > 0;
+      f.mark.position.set(f.x + Math.cos(f.a) * LEAD, f.y + Math.sin(f.a) * LEAD, Z.fx);
+      f.dots.forEach((d, i) => { d.visible = i < f.bombs; });
+    }
+    for (const b of this.bombs) {
+      const u = Math.max(0, b.left / BOMB_FALL);
+      put(b.mesh, b.x + (b.fx - b.x) * u, b.y + (b.fy - b.y) * u, high * u, 0.7 + 0.8 * u);
     }
   }
 
@@ -350,6 +374,7 @@ export class Fallen {
     if (!r) return 'izpadel';
     if (r.kind === 'beast') return r.z ? `👹 ${BEAST_NAMES[r.z.kind]} ${r.z.hp}` : r.wait ? `👹 ${Math.ceil(r.wait)} s` : '👹 čaka pošast';
     const left = `${Math.ceil(r.wait)} s`;
+    if (r.plane) return `✈️ 💣 ${r.plane.bombs}`;
     if (r.kind === 'strike') return r.wait ? `✈️ ${left}` : '✈️ NAPAD!';
     return r.bus ? (r.bus.fuse > 0 ? '🚌 BUM!' : `🚌 ${r.bus.riders}/${BUS_FULL}`) : `🚌 ${left}`;
   }

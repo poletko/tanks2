@@ -125,7 +125,7 @@ no build step, no npm). Driving, controls and tuning follow Tank Arena (`../game
 - `src/detour.js`: how a monster on foot (`walkTo`) gets round what stops it: backs off in an arc, then drives the shorter path along the wall
   (`plan`, tried both ways first) until its target is free ahead. `z.jostled`/`z.crowded`: others were in the way, `z.lost`: no way round.
   Pushes between monsters go through `Coop.nudge`, never through a wall. The castle's courtyard is closed in castle defence (`Castle.ground`).
-- `src/fallen.js`: what those out of co-op do (`Fallen`, `coop.extras`; the user's wish): the first an airstrike every 30 s, the second the articulated LPP bus that takes 5 zombies and blows up,
+- `src/fallen.js`: what those out of co-op do (`Fallen`, `coop.extras`; the user's wish): the first an airstrike every 30 s (`r.plane`, flown by the player, bombs fall on the cross hairs `LEAD` ahead, wraps round the screen until they are gone), the second the articulated LPP bus that takes 5 zombies and blows up,
   the rest the strongest monster on the screen (`src/possess.js`): `z.rider` is its player; `Coop.updateZombies` skips it, nobody else hurts it, blows wear it. Its outline is child meshes (`outline`): drop them before the rig goes to remains.js.
   Roles go by pad id, in the order they fell; `status` is on the player's chip, `news` in the prompt.
 - `src/castle.js`: castle defence (`Castle extends Coop`, `game.mode === 'castle'`, lobby -> prepare -> wave -> ... ->

@@ -293,7 +293,7 @@ async def seats(args, page, hall):
 
 
 async def fallen(args, base, cdp_port):
-    """co-op: the first one out has an airstrike every half a minute, the second one the bus that fills up with zombies and blows up"""
+    """co-op: the first one out flies a bomber every half a minute, the second one the bus that fills up with zombies and blows up"""
     page = await open_page(cdp_port, base + '?map=ljubljana&snow=0')
     r = await page.eval("""(() => { const g = window.game, real = g.update.bind(g), out = {}; g.update = () => {}; const pads = [], st = window.step = (t, f) => { for (let i = 0; i < Math.max(1, Math.round(t * 60)); i++) { if (f) f(); real(1 / 60); } };
       g.input.poll = () => {}; g.quizClock = 0; for (let i = 0; i < 4; i++) { const pad = { id: 'gpF' + i, kind: 'pad', move: [0, 0], stick: [0, 0], aim: null, turretRot: 0, held: new Set(), pressed: new Set(), connected: true, rumble() {} }; pads.push(pad); g.input.pads.set(pad.id, pad); g.join(pad.id); }
@@ -303,11 +303,19 @@ async def fallen(args, base, cdp_port):
       const [X, Y] = c.at(D); let n = 0; const quiet = window.quiet = () => { if (!window.beasts && F.of(P[1])) F.of(P[1]).wait = 9; c.d = D; c.speed = 0; c.spawnTimer = 9; P.forEach((p, i) => { if (p.tank?.alive) Object.assign(p.tank, { x: X + 4 * i - 8, y: Y, invuln: 9 }); }); }; window.at = [X, Y]; window.F = F; window.pads = pads;
       const fresh = () => { for (const z of c.zombies) z.dead = true; st(0.05, quiet); }, press = (i, k) => { pads[i].pressed = new Set([k]); st(1 / 60, quiet); pads[i].pressed = new Set(); }; window.fresh = fresh; st(3, quiet); fresh();
       const kill = i => { P[i].tank.invuln = 0; g.killTank(P[i].tank); st(1 / 60, quiet); }; out.none = F.roles.size; kill(2); kill(0); kill(1); out.roles = [2, 0, 1].map(i => F.of(P[i]).kind); out.chips = [2, 0, 1].map(i => F.status(P[i])); st(0.6, quiet);
-      // the airstrike: the stick moves the cross hairs, never off the screen; what is under it dies, the tank under it doesn't
-      const a = F.of(P[2]), b0 = c.bounds(); pads[2].move = [1, 0]; st(3, quiet); out.edge = a.x <= b0[2] && a.x > b0[2] - 5; pads[2].move = [0, 0]; Object.assign(a, { x: X, y: Y, a: 0 });
-      const z = [c.addMonster('zombie', X + 8, Y), c.addMonster('spider', X - 9, Y + 2), c.addMonster('zombie', X, Y + 30)]; const hold = () => { quiet(); z.forEach((m, i) => Object.assign(m, { x: X + [8, -9, 0][i], y: Y + [0, 2, 30][i] })); }, hp = P[3].tank.hp;
-      pads[2].pressed = new Set(['fire']); st(1 / 60, hold); pads[2].pressed = new Set(); out.called = [F.strikes.length, a.wait > 29]; st(3.3, hold); out.hit = [z[0].dead, z[1].dead, !!z[2].dead, hp - P[3].tank.hp, P[2].score]; P[2].seen = F.strikes.length;
-      fresh(); press(2, 'fire'); out.early = F.strikes.length; a.wait = 0.5; st(1, quiet); press(2, 'fire'); out.again = F.strikes.length; st(3.3, quiet); out.gone = F.strikes.length;
+      // the airstrike: fire calls the plane, in from the edge the stick points away from; the same press drops no bomb
+      { const a = F.of(P[2]), grip = s => { pads[2].held = new Set(s ? ['fire'] : []); }, fly = (x, y, k) => Object.assign(a.plane, { x, y, a: k }), B = () => c.bounds(), LEAD = 19.5; pads[2].move = [-1, 0]; grip(1); press(2, 'fire');
+      out.called = [a.plane?.bombs, a.wait > 29, a.plane.x > B()[2], Math.abs(a.plane.a) > 3]; st(1.5, quiet); out.kept = a.plane.bombs; grip(0); st(0.1, quiet);
+      // the stick turns it; with bombs left it goes out on one side and comes in on the other, every way, and is never long out of sight
+      fly(X, Y, 0); pads[2].move = [0, -1]; st(1, quiet); out.turned = Math.abs(a.plane.a - Math.PI / 2) < 0.05; pads[2].move = [0, 0];
+      out.round = [0, 1, 2, 3].map(k => { fly(X, Y, k * Math.PI / 2); let hops = 0, far = 0, [px, py] = [X, Y]; st(8, () => { quiet(); const q = a.plane, [x0, y0, x1, y1] = B(); if (Math.hypot(q.x - px, q.y - py) > 20) hops++; [px, py] = [q.x, q.y]; far = Math.max(far, x0 - q.x, q.x - x1, y0 - q.y, q.y - y1); }); return hops > 0 && far < 9 && a.plane.bombs === 7; });
+      fly(B()[2] - 5, Y, 0); press(2, 'fire'); out.unseen = a.plane.bombs;
+      // a bomb comes down on the cross hairs: what is there dies, a tank there doesn't
+      fresh(); const z = [c.addMonster('zombie', X + 8, Y), c.addMonster('zombie', X, Y + 30)], hold = () => { quiet(); z.forEach((m, i) => Object.assign(m, { x: X + [8, 0][i], y: Y + [0, 30][i] })); }, hp = P[3].tank.hp, score = P[2].score;
+      fly(X + 7.5 - LEAD, Y, 0); pads[2].pressed = new Set(['fire']); st(1 / 60, hold); pads[2].pressed = new Set(); g.frame && F.sync(); out.mark = Math.hypot(a.plane.mark.position.x - X - 8, a.plane.mark.position.y - Y) < 1; st(0.5, hold); out.falling = [F.bombs.length, !!z[0].dead]; st(0.3, hold); out.hit = [z[0].dead, !!z[1].dead, hp - P[3].tank.hp, P[2].score - score, a.plane.bombs];
+      // held down: the rest in a row; then it flies off by itself, whatever the stick says, and is gone until the half minute is over
+      fly(X - 30, Y, 0); grip(1); st(1.6, quiet); grip(0); out.empty = a.plane?.bombs; pads[2].move = [-1, 0]; let t = 0; while (a.plane && t < 9) { st(1 / 60, quiet); t += 1 / 60; } out.left = [t > 0.3 && t < 4, F.bombs.length]; pads[2].move = [0, 0];
+      fresh(); a.wait = 20; press(2, 'fire'); out.early = !!a.plane; a.wait = 0.5; st(1, quiet); press(2, 'fire'); out.again = a.plane?.bombs; const kids = g.scene.children.length; F.rest(a); out.gone = [!a.plane, kids - g.scene.children.length]; }
       // the bus: drives, stays off the walls and the water, picks up zombies only
       st(1, quiet); const r = F.of(P[0]), b = r.bus; out.bus = !!b; fresh(); Object.assign(b, { x: X - 6, y: Y, a: 0, ra: 0, rx: X - 13, ry: Y, v: 0 }); pads[0].move = [1, 0]; const x = b.x; st(0.8, quiet); out.drove = b.x - x;
       let bent = 0, wall = 9, wet = 9; for (let k = 0; k < 40; k++) { const q = k * 1.9; pads[0].move = [Math.cos(q), Math.sin(q)]; st(0.25, quiet); bent = Math.max(bent, Math.abs(Math.atan2(Math.sin(b.a - b.ra), Math.cos(b.a - b.ra)))); wall = Math.min(wall, f.at(b.x, b.y)); wet = Math.min(wet, g.map.water.at(b.x, b.y)); } pads[0].move = [0, 0]; out.course = [bent, wall, wet];
@@ -319,16 +327,18 @@ async def fallen(args, base, cdp_port):
       return out; })()""")
     print('fallen:', r)
     assert r['none'] == 0 and r['roles'] == ['strike', 'bus', 'beast'] and r['chips'][0] == '✈️ NAPAD!' and r['chips'][2] == '👹 čaka pošast', r
-    assert r['edge'] and r['called'] == [1, True] and r['hit'] == [True, True, False, 0, 5] and r['early'] == 0 and r['again'] == 1 and r['gone'] == 0, r
+    assert r['called'] == [7, True, True, True] and r['kept'] == 7 and r['turned'] and r['round'] == [True] * 4 and r['unseen'] == 7, r
+    assert r['mark'] and r['falling'] == [1, False] and r['hit'] == [True, False, 0, 1, 6], r
+    assert r['empty'] == 0 and r['left'] == [True, 0] and not r['early'] and r['again'] == 7 and r['gone'] == [True, 3], r
     assert r['bus'] and r['drove'] > 7 and 0.3 < r['course'][0] <= 1.11 and r['course'][1] > 1.5 and r['course'][2] > 0.5, r
     assert r['spider'] == 0 and r['four'] == [4, 0, 0, '🚌 4/5'] and r['full'] == [5, True] and r['more'] == 5, r
     assert r['blown'][0] and r['blown'][1] == 2 and (r['blown'][2] is True or r['blown'][2] >= 8) and r['blown'][3:] == [False, 0, True, True] and r['next'] == [True, 0], r
     if args.shots:
         await page.send('Emulation.setDeviceMetricsOverride', width=1280, height=720, deviceScaleFactor=2, mobile=False)
-        await page.eval("""(() => { const g = window.game, c = g.coop, [X, Y] = at, b = F.of(g.players[0]).bus, a = F.of(g.players[2]); Object.assign(b, { x: X + 4, y: Y + 1, a: 0.9, ra: 0.1, rx: X - 1.2, ry: Y - 1.9, v: 0 }); for (let i = 0; i < 7; i++) c.addMonster('zombie', X + 14 + i * 2, Y - 3 + i); Object.assign(a, { x: X + 22, y: Y + 2, a: 0.4, wait: 0, since: g.time - 2 }); step(0.05, quiet); })()""")
+        await page.eval("""(() => { const g = window.game, c = g.coop, [X, Y] = at, b = F.of(g.players[0]).bus, a = F.of(g.players[2]); Object.assign(b, { x: X + 4, y: Y + 1, a: 0.9, ra: 0.1, rx: X - 1.2, ry: Y - 1.9, v: 0 }); for (let i = 0; i < 7; i++) c.addMonster('zombie', X + 14 + i * 2, Y - 3 + i); a.wait = 0; a.since = g.time - 2; step(0.05, quiet); })()""")
         await asyncio.sleep(0.5)
         await page.shot(os.path.join(args.shots, 'fallen-bus.png'))
-        await page.eval("pads[2].pressed = new Set(['fire']); step(1 / 60, quiet); pads[2].pressed = new Set(); step(1.25, quiet)")
+        await page.eval("pads[2].pressed = new Set(['fire']); step(1 / 60, quiet); pads[2].pressed = new Set(); step(0.1, quiet); Object.assign(F.of(game.players[2]).plane, { x: at[0] - 12, y: at[1] + 4, a: 0.1 }); pads[2].held = new Set(['fire']); step(0.75, quiet); pads[2].held = new Set()")
         await asyncio.sleep(0.3)
         await page.shot(os.path.join(args.shots, 'fallen-strike.png'))
     # the third one: each kind of monster in turn is driven, strikes the others and is worn by it, leaves teammates alone and is left alone by them
@@ -354,7 +364,7 @@ async def fallen(args, base, cdp_port):
             await page.shot(os.path.join(args.shots, f'beast-{kind}.png'))
     await page.eval("(() => { const g = window.game; for (const z of g.coop.zombies) z.dead = true; F.rest(F.of(g.players[1])); g.players[0].out = g.players[2].out = true; })()")
     # over with the last one; nothing left behind, and a new game starts without them
-    r = await page.eval("""(() => { const g = window.game, c = g.coop, n = () => g.scene.children.length; g.players[3].tank.invuln = 0; g.killTank(g.players[3].tank); step(0.1); const out = { state: c.state, roles: F.roles.size, strikes: F.strikes.length };
+    r = await page.eval("""(() => { const g = window.game, c = g.coop, n = () => g.scene.children.length; g.players[3].tank.invuln = 0; g.killTank(g.players[3].tank); step(0.1); const out = { state: c.state, roles: F.roles.size, strikes: F.bombs.length };
       g.startCoop(); step(0.2); out.back = [c.state, g.players.every(p => !p.out), F.roles.size]; g.setMode('battle'); step(0.1); return out; })()""")
     print('fallen, over:', r)
     assert r == {'state': 'over', 'roles': 0, 'strikes': 0, 'back': ['play', True, 0]}, r

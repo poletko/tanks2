@@ -119,7 +119,8 @@ take a side street. Zombies trickle in one at a time, ahead of the camera and be
 them the more players are still in the game. They go for the nearest tank; a bite costs 1 of the tank's 5 hit points. Shells kill a zombie with 2 hits (each hit slows it), and
 there's no friendly fire. The screen edge holds tanks in: a tank it pushes into a wall, left behind in a dead
 end, is crushed. A destroyed or crushed tank is out until the game ends, which is when every tank is out. Meanwhile the first player out
-has an **airstrike** every 30 s (the stick moves the cross hairs, fire calls the plane: seven bombs in a row) and the second one
+has an **airstrike** every 30 s (fire calls the plane, the stick flies it, fire drops one of its seven bombs on the cross hairs on the ground ahead of it; while any are left
+it comes back in on the other side of the screen, then it flies off by itself) and the second one
 an **articulated LPP bus** that picks up zombies: with five on board it blinks for 2.5 s, still driving, and blows up, hurting the monsters
 within 13 m; another one comes 12 s later. Everybody after them takes over the **strongest monster on the screen**, outlined in their colour: the stick drives it,
 fire strikes the other monsters (3 damage). Every blow that lands costs it a hit point; once it is worn out the next one is theirs 5 s later (`src/possess.js`). None of this hurts a teammate (`src/fallen.js`). With two players the game ends when the second is out, so the bus needs three.
